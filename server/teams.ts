@@ -1,5 +1,7 @@
 import * as XLSX from "xlsx";
+import type { DashboardData, VehicleTeam } from "../src/types";
 import { nameParts, normalizeKey } from "./keys";
+import { onVercel, store as defaultStore, type Store } from "./storage";
 
 export { normalizeKey };
 
@@ -114,4 +116,107 @@ export function matchTeams(devices: Array<{ id: string; name: string }>, teams: 
     ambiguousTeams,
     unmatchedDeviceIds: devices.filter((device) => !byDevice.has(device.id)).map((device) => device.id)
   };
+}
+
+// ---------------------------------------------------------------------------
+// Guarda do cadastro, anexo ao painel e status
+// ---------------------------------------------------------------------------
+
+const TEAMS_KEY = "teams/equipes.json";
+
+export async function loadTeams(deps: { store?: Store } = {}): Promise<{ teams: TeamRecord[]; updatedAt: number | null }> {
+  try {
+    const bytes = await (deps.store ?? defaultStore).getBytes(TEAMS_KEY);
+    if (!bytes) return { teams: [], updatedAt: null };
+    const parsed = JSON.parse(new TextDecoder().decode(bytes)) as { teams?: TeamRecord[]; updatedAt?: number };
+    return { teams: Array.isArray(parsed.teams) ? parsed.teams : [], updatedAt: parsed.updatedAt ?? null };
+  } catch {
+    return { teams: [], updatedAt: null };
+  }
+}
+
+/** Substitui o cadastro inteiro. Devolve o instante da gravação. */
+export async function saveTeams(teams: TeamRecord[], deps: { store?: Store } = {}) {
+  const updatedAt = Date.now();
+  await (deps.store ?? defaultStore).putBytes(
+    TEAMS_KEY,
+    new TextEncoder().encode(JSON.stringify({ updatedAt, teams })),
+    "application/json"
+  );
+  cache = null;
+  return updatedAt;
+}
+
+function toVehicleTeam(team: TeamRecord): VehicleTeam {
+  const { prefix, name, responsavel, supervisor, coordenador, gerencia, base, processo } = team;
+  return { prefix, name, responsavel, supervisor, coordenador, gerencia, base, processo };
+}
+
+/** Cópia do painel com `team` nos veículos que casam com uma equipe ativa do cadastro. */
+export function attachTeams(dashboard: DashboardData, teams: TeamRecord[]): DashboardData {
+  if (!teams.length) return dashboard;
+  const { byDevice } = matchTeams(
+    dashboard.vehicles.map((vehicle) => ({ id: vehicle.id, name: vehicle.name })),
+    teams
+  );
+  return {
+    ...dashboard,
+    vehicles: dashboard.vehicles.map((vehicle) => {
+      const team = byDevice.get(vehicle.id);
+      return team ? { ...vehicle, team: toVehicleTeam(team) } : vehicle;
+    })
+  };
+}
+
+let cache: { teams: TeamRecord[]; checkedAt: number } | null = null;
+/** No Vercel cada leitura vai ao armazenamento: confere com menos frequência. */
+const CACHE_MS = onVercel ? 30_000 : 3_000;
+
+/** `attachTeams` com o cadastro lido (e guardado em memória por alguns segundos). */
+export async function withTeams(dashboard: DashboardData, deps: { store?: Store } = {}): Promise<DashboardData> {
+  if (!cache || Date.now() - cache.checkedAt > CACHE_MS) {
+    cache = { teams: (await loadTeams(deps)).teams, checkedAt: Date.now() };
+  }
+  return attachTeams(dashboard, cache.teams);
+}
+
+export interface TeamsStatus {
+  configured: boolean;
+  updatedAt: number | null;
+  /** Linhas do cadastro (ativas e inativas). */
+  teams: number;
+  /** Aparelhos ligados a uma equipe. */
+  matched: number;
+  unmatchedTeams: string[];
+  ambiguousTeams: string[];
+  devicesWithoutTeam: number;
+}
+
+export function buildTeamsStatus(
+  vehicles: Array<{ id: string; name: string }>,
+  teams: TeamRecord[],
+  updatedAt: number | null
+): TeamsStatus {
+  const match = matchTeams(vehicles, teams);
+  return {
+    configured: teams.length > 0,
+    updatedAt,
+    teams: teams.length,
+    matched: match.byDevice.size,
+    unmatchedTeams: match.unmatchedTeams.map((team) => team.prefix),
+    ambiguousTeams: match.ambiguousTeams.map((team) => team.prefix),
+    devicesWithoutTeam: match.unmatchedDeviceIds.length
+  };
+}
+
+/** Lê a planilha, substitui o cadastro e devolve o status. Planilha inválida lança e não altera nada. */
+export async function importTeams(
+  bytes: ArrayBuffer | Buffer,
+  vehicles: Array<{ id: string; name: string }>,
+  deps: { store?: Store } = {}
+): Promise<TeamsStatus> {
+  const teams = parseTeamsWorkbook(bytes);
+  if (!teams.length) throw new Error("A planilha não tem nenhuma equipe.");
+  const updatedAt = await saveTeams(teams, deps);
+  return buildTeamsStatus(vehicles, teams, updatedAt);
 }

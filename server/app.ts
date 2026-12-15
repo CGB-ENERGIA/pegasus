@@ -28,6 +28,7 @@ import { getLiveDashboard } from "./live";
 import { buildDayPlan, isSgpoConfigured, readDayPlan, syncSgpo } from "./sgpo";
 import { getRouteAvailableDays, getRoutePlayback, getVehicleDayTrace, loadRouteDashboard } from "./route-report";
 import { onVercel, store } from "./storage";
+import { buildTeamsStatus, importTeams, loadTeams, withTeams } from "./teams";
 import { getDailyMileage, getLiveVehicleDay, getPlayback, isTrackceoConfigured } from "./trackceo";
 import { readTrackceoSyncStatus, runSyncSlice, startTrackceoSync } from "./trackceo-sync";
 import {
@@ -61,7 +62,12 @@ async function withSpeedingAlerts(route: DashboardData | null): Promise<Dashboar
   return { ...route, alerts, generatedAt: Date.now() };
 }
 
+/** Painel com a equipe (gerência, supervisor, processo) anexada a cada veículo. */
 async function getPreferredDashboard(selectedDay: string | null = null): Promise<DashboardData> {
+  return withTeams(await getRawDashboard(selectedDay));
+}
+
+async function getRawDashboard(selectedDay: string | null = null): Promise<DashboardData> {
   // Sem dia escolhido: prioriza a posição ao vivo da Open API.
   if (!selectedDay && isTrackceoConfigured()) {
     try {
@@ -405,6 +411,28 @@ export async function handle(request: Request): Promise<Response | null> {
       return json({ route: await getPlayback(imei, begin, end) });
     } catch (error) {
       return failure(error, "Não foi possível consultar o histórico.");
+    }
+  }
+
+  if (pathname === "/api/teams/status") {
+    try {
+      const [{ teams, updatedAt }, dashboard] = await Promise.all([loadTeams(), getPreferredDashboard()]);
+      return json(buildTeamsStatus(dashboard.vehicles.map((vehicle) => ({ id: vehicle.id, name: vehicle.name })), teams, updatedAt));
+    } catch (error) {
+      return failure(error, "Não foi possível ler o cadastro de equipes.");
+    }
+  }
+
+  if (pathname === "/api/teams" && request.method === "POST") {
+    const bytes = new Uint8Array(await request.arrayBuffer());
+    if (!bytes.length) return json({ error: "Planilha vazia." }, 400);
+    if (bytes.length > 4_000_000) return json({ error: "Planilha grande demais (limite de 4 MB)." }, 413);
+    try {
+      const dashboard = await getPreferredDashboard();
+      return json(await importTeams(Buffer.from(bytes), dashboard.vehicles.map((vehicle) => ({ id: vehicle.id, name: vehicle.name }))));
+    } catch (error) {
+      // Planilha inválida: a mensagem nomeia a coluna que falta.
+      return json({ error: error instanceof Error ? error.message : "Não foi possível ler a planilha." }, 400);
     }
   }
 

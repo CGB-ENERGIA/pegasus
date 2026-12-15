@@ -89,6 +89,19 @@ export interface Vehicle {
   route: Coordinate[];
   stops: StopPoint[];
   repeatedSegments: number;
+  /** Equipe do cadastro (gerência, coordenação, supervisor, processo), quando o veículo casa com uma. */
+  team?: VehicleTeam;
+}
+
+export interface VehicleTeam {
+  prefix: string;
+  name: string;
+  responsavel: string;
+  supervisor: string;
+  coordenador: string;
+  gerencia: string;
+  base: string;
+  processo: string;
 }
 
 export interface OperationAlert {
