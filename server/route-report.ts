@@ -5,6 +5,7 @@ import type {
   StopPoint,
   Vehicle
 } from "../src/types";
+import { lunchKm, lunchTrips } from "../src/map/lunch";
 import { parseDateTime } from "./import-shared";
 import { loadHistoryReport } from "./history";
 import { ensureMileageDays, makeMileageLookup } from "./trackceo";
@@ -441,6 +442,7 @@ export function routeReportToDashboard(
     );
     const status = last.state === "drive" ? ("moving" as const) : ("stopped" as const);
     const stops = buildStops(daySegments, day, 40);
+    const lunch = day ? lunchTrips(buildRoute(daySegments, day, true), day) : [];
 
     vehicles.push({
       id: item.id,
@@ -459,7 +461,8 @@ export function routeReportToDashboard(
       distanceTodayKm: Number(distanceTodayKm.toFixed(1)),
       route: buildRoute(daySegments, day, false),
       stops,
-      repeatedSegments: countRepeatedSegments(daySegments)
+      repeatedSegments: countRepeatedSegments(daySegments),
+      ...(lunch.length ? { lunch: { km: lunchKm(lunch), trips: lunch } } : {})
     });
   }
 
