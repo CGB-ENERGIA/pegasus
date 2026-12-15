@@ -135,6 +135,20 @@ test("consulta de um dia usa o parâmetro data", async () => {
   expect(new URL(url).searchParams.get("data")).toBe("2026-12-16");
 });
 
+test("token e endereço colados com crases, aspas ou espaços são limpos", async () => {
+  let visto: { url: string; token: string | null } | null = null;
+  const fetchImpl = (async (url: string, init?: RequestInit) => {
+    visto = { url, token: new Headers(init?.headers).get("X-Integracao-Token") };
+    return Response.json(AMOSTRA);
+  }) as unknown as typeof fetch;
+  await fetchProgramacoes(
+    { day: "2026-12-16" },
+    { fetchImpl, url: " `https://sgpo.exemplo/api/x` ", token: " `t0ken-de-teste`\r\n" }
+  );
+  expect(visto!.token).toBe("t0ken-de-teste");
+  expect(new URL(visto!.url).hostname).toBe("sgpo.exemplo");
+});
+
 test("erros do SGPO viram mensagens claras e sem o token", async () => {
   const com = (status: number) => ({
     fetchImpl: (async () => new Response("{}", { status })) as unknown as typeof fetch,

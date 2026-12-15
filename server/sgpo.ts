@@ -31,8 +31,21 @@ export interface SgpoProgramacao {
   atualizadoEm: string;
 }
 
+/** Tira espaços, quebras de linha e crases/aspas que vêm junto quando o valor é copiado de um texto. */
+function cleanSetting(value: string | undefined) {
+  return (value ?? "").trim().replace(/^[`'"\s]+|[`'"\s]+$/g, "");
+}
+
+function settings(deps: { url?: string; token?: string } = {}) {
+  return {
+    url: cleanSetting(deps.url ?? process.env.SGPO_URL),
+    token: cleanSetting(deps.token ?? process.env.SGPO_TOKEN)
+  };
+}
+
 export function isSgpoConfigured() {
-  return Boolean(process.env.SGPO_URL && process.env.SGPO_TOKEN);
+  const { url, token } = settings();
+  return Boolean(url && token);
 }
 
 /** Fora das rotas: cancelada, a cancelar e a antiga de uma reprogramação. */
@@ -156,11 +169,15 @@ export async function fetchProgramacoes(
   query: SgpoQuery,
   deps: SgpoDeps = {}
 ): Promise<{ items: SgpoProgramacao[]; truncated: boolean }> {
-  const base = deps.url ?? process.env.SGPO_URL ?? "";
-  const token = deps.token ?? process.env.SGPO_TOKEN ?? "";
+  const { url: base, token } = settings(deps);
   if (!base || !token) throw new Error("SGPO não configurado.");
 
-  const url = new URL(base);
+  let url: URL;
+  try {
+    url = new URL(base);
+  } catch {
+    throw new Error("O endereço do SGPO (SGPO_URL) não é um endereço válido.");
+  }
   const params: Array<[string, string | undefined]> = [
     ["data", query.day],
     ["de", query.from],
@@ -282,8 +299,8 @@ export async function syncSgpo(
   options: SyncOptions = {},
   deps: SgpoDeps & { store?: Store } = {}
 ): Promise<{ skipped?: string; fetched: number; days: number }> {
-  const configured = Boolean((deps.url ?? process.env.SGPO_URL) && (deps.token ?? process.env.SGPO_TOKEN));
-  if (!configured) return { skipped: "SGPO não configurado.", fetched: 0, days: 0 };
+  const { url: configuredUrl, token: configuredToken } = settings(deps);
+  if (!configuredUrl || !configuredToken) return { skipped: "SGPO não configurado.", fetched: 0, days: 0 };
 
   const store = deps.store ?? defaultStore;
   const now = options.now ?? Date.now();
