@@ -474,7 +474,7 @@ export default function App() {
   const [alertsView, setAlertsView] = useState<AlertsInsightView>("todos");
   const [filters, setFilters] = useState<TeamFilters>(loadTeamFilters);
   const [counterFocus, setCounterFocus] = useState<"rodaram" | "nao" | null>(null);
-  const [sideMenuOpen, setSideMenuOpen] = useState(() => window.matchMedia("(min-width: 1000px)").matches);
+  const [sideMenuOpen, setSideMenuOpen] = useState(() => window.matchMedia("(min-width: 1500px)").matches);
   const [lunchLayer, setLunchLayer] = useState(false);
   const [teamsConfigured, setTeamsConfigured] = useState(false);
   const [insightVehicleId, setInsightVehicleId] = useState<string | null>(null);
@@ -3320,6 +3320,7 @@ export default function App() {
               </div>
             </div>
 
+          <div className="map-area">
             {loading ? (
               <div className="map-skeleton" aria-label="Carregando mapa">
                 <span />
@@ -3364,6 +3365,7 @@ export default function App() {
                   total={data.vehicles.length}
                   onChange={(next) => setFilters(normalizeFilters(next, filterOptions(data.vehicles, next)))}
                   onClear={() => setFilters(NO_FILTERS)}
+                  onOpenSettings={() => goToSection("configuracoes")}
                 />
                 <CounterPills
                   rodaram={counts.rodaram}
@@ -3393,8 +3395,6 @@ export default function App() {
                   </button>
                 </div>
               )}
-            </div>
-
             {selectedVehicle && (
               <article
                 className={`vehicle-summary ${summaryMinimized ? "is-minimized" : ""}`}
@@ -3604,6 +3604,9 @@ export default function App() {
                 )}
               </article>
             )}
+            </div>
+          </div>
+
           </div>
 
         </section>

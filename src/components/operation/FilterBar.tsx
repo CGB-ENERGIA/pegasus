@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { ChevronDown, Filter, X } from "lucide-react";
+import { ChevronDown, Filter, Settings, X } from "lucide-react";
 import { hasActiveFilters, type FilterOptions, type TeamFilters } from "../../map/team-filter";
 import "./operation.css";
 
@@ -8,10 +8,11 @@ export interface FilterBarProps {
   options: FilterOptions;
   onChange: (filters: TeamFilters) => void;
   onClear: () => void;
-  /** false: filtros desativados com aviso para enviar a planilha de equipes. */
+  /** false: sem cadastro de equipes, mostra só o aviso com o atalho para Configurações. */
   registryReady: boolean;
   shown: number;
   total: number;
+  onOpenSettings?: () => void;
 }
 
 const LABELS: Record<keyof TeamFilters, string> = {
@@ -38,7 +39,7 @@ function Select({
 }) {
   const id = useId();
   return (
-    <div className="op-select">
+    <div className="op-select" data-active={Boolean(value)}>
       <label htmlFor={id} className="op-sr-only">
         {label}
       </label>
@@ -60,11 +61,19 @@ function Select({
   );
 }
 
-export function FilterBar({ filters, options, onChange, onClear, registryReady, shown, total }: FilterBarProps) {
+export function FilterBar({
+  filters,
+  options,
+  onChange,
+  onClear,
+  registryReady,
+  shown,
+  total,
+  onOpenSettings
+}: FilterBarProps) {
   const [open, setOpen] = useState(false);
   const bodyId = useId();
   const active = (Object.keys(LABELS) as Array<keyof TeamFilters>).filter((key) => filters[key]);
-  const off = !registryReady;
 
   // Mudar um nível limpa os de baixo da hierarquia; a tela normaliza o restante com as opções novas.
   const pickGerencia = (value: string | null) =>
@@ -83,102 +92,100 @@ export function FilterBar({ filters, options, onChange, onClear, registryReady, 
         <Filter size={15} aria-hidden="true" />
         Filtros
         {active.length > 0 && <span className="op-badge">{active.length}</span>}
+        <span className="op-filters__toggle-count" aria-hidden="true">
+          {shown} de {total}
+        </span>
+        <ChevronDown size={14} aria-hidden="true" className="op-filters__toggle-caret" />
       </button>
 
       <div id={bodyId} className="op-filters__body">
-        {off && (
+        {!registryReady ? (
           <p className="op-filters__notice" role="status">
-            Envie a planilha de equipes em Configurações para usar os filtros.
+            <span>Envie a planilha de equipes para filtrar por gerência, supervisor e tipo.</span>
+            {onOpenSettings && (
+              <button type="button" onClick={onOpenSettings}>
+                <Settings size={13} aria-hidden="true" /> Abrir Configurações
+              </button>
+            )}
           </p>
-        )}
+        ) : (
+          <>
+            <div className="op-filters__fields">
+              <div className="op-field" role="group" aria-label="Gerência e Coordenador">
+                <Select
+                  label="Gerência"
+                  value={filters.gerencia}
+                  placeholder="Todas as gerências"
+                  values={options.gerencias}
+                  onPick={pickGerencia}
+                />
+                <Select
+                  label="Coordenador"
+                  value={filters.coordenador}
+                  placeholder="Todos os coordenadores"
+                  values={options.coordenadores}
+                  disabled={!filters.gerencia}
+                  onPick={pickCoordenador}
+                />
+              </div>
 
-        <div className="op-filters__fields" aria-disabled={off}>
-          <div className="op-field" role="group" aria-label="Gerência e Coordenador">
-            <span className="op-field__label" aria-hidden="true">
-              Gerência/Coord.
-            </span>
-            <div className="op-field__pair">
-              <Select
-                label="Gerência"
-                value={filters.gerencia}
-                placeholder="Todas as gerências"
-                values={options.gerencias}
-                disabled={off}
-                onPick={pickGerencia}
-              />
-              <Select
-                label="Coordenador"
-                value={filters.coordenador}
-                placeholder="Todos os coordenadores"
-                values={options.coordenadores}
-                disabled={off || !filters.gerencia}
-                onPick={pickCoordenador}
-              />
-            </div>
-          </div>
+              <div className="op-field">
+                <Select
+                  label="Supervisor"
+                  value={filters.supervisor}
+                  placeholder="Todos os supervisores"
+                  values={options.supervisores}
+                  onPick={(value) => onChange({ ...filters, supervisor: value })}
+                />
+              </div>
 
-          <div className="op-field">
-            <span className="op-field__label" aria-hidden="true">
-              Supervisor
-            </span>
-            <Select
-              label="Supervisor"
-              value={filters.supervisor}
-              placeholder="Todos os supervisores"
-              values={options.supervisores}
-              disabled={off}
-              onPick={(value) => onChange({ ...filters, supervisor: value })}
-            />
-          </div>
-
-          <div className="op-field" role="group" aria-label="Tipo de processo">
-            <span className="op-field__label" aria-hidden="true">
-              Tipo
-            </span>
-            <div className="op-seg">
-              {options.processos.map((processo) => (
-                <button
-                  key={processo}
-                  type="button"
-                  aria-pressed={filters.processo === processo}
-                  disabled={off}
-                  onClick={() => onChange({ ...filters, processo: filters.processo === processo ? null : processo })}
-                >
-                  {processo}
-                </button>
-              ))}
-              {!options.processos.length && <span className="op-seg__empty">—</span>}
-            </div>
-          </div>
-        </div>
-
-        <div className="op-filters__summary">
-          <p className="op-count" aria-live="polite">
-            Mostrando <strong>{shown}</strong> de <strong>{total}</strong>
-          </p>
-          {active.length > 0 && (
-            <ul className="op-tags" aria-label="Filtros ativos">
-              {active.map((key) => (
-                <li key={key}>
+              <div className="op-seg" role="group" aria-label="Tipo de processo">
+                <span className="op-seg__label" aria-hidden="true">
+                  Tipo
+                </span>
+                {options.processos.map((processo) => (
                   <button
+                    key={processo}
                     type="button"
-                    className="op-tag"
-                    aria-label={`Remover filtro ${LABELS[key]}: ${filters[key]}`}
-                    onClick={() => onChange({ ...filters, [key]: null })}
+                    aria-pressed={filters.processo === processo}
+                    onClick={() => onChange({ ...filters, processo: filters.processo === processo ? null : processo })}
                   >
-                    <span>{filters[key]}</span>
-                    <X size={12} aria-hidden="true" />
+                    {processo}
                   </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          {hasActiveFilters(filters) && (
-            <button type="button" className="op-link" onClick={onClear}>
-              Limpar filtros
-            </button>
-          )}
-        </div>
+                ))}
+              </div>
+
+              <p className="op-count" aria-live="polite">
+                Mostrando <strong>{shown}</strong> de <strong>{total}</strong>
+              </p>
+            </div>
+
+            {active.length > 0 && (
+              <div className="op-filters__active">
+                <ul className="op-tags" aria-label="Filtros ativos">
+                  {active.map((key) => (
+                    <li key={key}>
+                      <button
+                        type="button"
+                        className="op-tag"
+                        aria-label={`Remover filtro ${LABELS[key]}: ${filters[key]}`}
+                        onClick={() => onChange({ ...filters, [key]: null })}
+                      >
+                        <span>{filters[key]}</span>
+                        <X size={12} aria-hidden="true" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                {hasActiveFilters(filters) && (
+                  <button type="button" className="op-link" onClick={onClear}>
+                    Limpar filtros
+                  </button>
+                )}
+              </div>
+            )}
+          </>
+        )}
       </div>
     </section>
   );

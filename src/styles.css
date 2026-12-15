@@ -509,11 +509,9 @@ button {
 }
 
 .map-toolbar {
-  position: absolute;
+  position: relative;
   z-index: 6;
-  top: 0;
-  right: 0;
-  left: 0;
+  flex: 0 0 auto;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -3304,17 +3302,21 @@ button {
   color: var(--warn);
 }
 
-/* Tela principal: filtros, contadores e menu lateral sobre o mapa (abaixo da barra de ferramentas). */
-.map-panel > .op-overlay {
-  position: absolute;
-  z-index: 5;
-  inset: 52px 0 0 0;
-  height: auto;
+/* Tela principal: a área do mapa fica abaixo da barra de ferramentas; filtros, contadores, menu e cartão
+   do veículo flutuam sobre ela (ver operation.css). */
+.map-area {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
 }
 
-.map-panel:has(.op-side[data-open="true"]) .vehicle-summary {
-  left: 330px;
-  width: min(400px, calc(100% - 330px - 24px));
+.map-area > .op-overlay {
+  position: absolute;
+  z-index: 5;
+  inset: 0;
+  height: auto;
 }
 
 .summary-team {
@@ -3355,44 +3357,4 @@ button {
 
 .op-noresult button:hover {
   background: var(--accent-strong);
-}
-
-.app-shell.map-maximized .op-overlay {
-  top: 52px;
-}
-
-@media (max-width: 999px) {
-  .map-panel:has(.op-side[data-open="true"]) .vehicle-summary {
-    left: 18px;
-    width: min(400px, calc(100% - 36px));
-    bottom: 12px;
-  }
-}
-
-@container map-panel (max-width: 760px) {
-  .map-panel > .op-overlay {
-    top: 78px;
-  }
-}
-
-/* O card do veículo não pode passar por cima dos filtros e contadores: limita a altura e rola por dentro. */
-.map-panel .vehicle-summary {
-  max-height: calc(100% - 300px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
-.map-panel .vehicle-summary .summary-heading {
-  position: sticky;
-  top: -12px;
-  z-index: 1;
-  margin-top: -12px;
-  padding-top: 12px;
-  background: rgba(25, 22, 23, 0.98);
-}
-
-@container map-panel (max-width: 760px) {
-  .map-panel .vehicle-summary {
-    max-height: calc(100% - 330px);
-  }
 }
