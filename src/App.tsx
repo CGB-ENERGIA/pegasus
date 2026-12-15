@@ -7,7 +7,6 @@ import {
   BusFront,
   CarFront,
   ChevronDown,
-  ClipboardList,
   ChevronLeft,
   ChevronUp,
   Clock3,
@@ -26,7 +25,6 @@ import {
   Satellite,
   Search,
   Settings,
-  SlidersHorizontal,
   Users,
   X
 } from "lucide-react";
@@ -42,6 +40,18 @@ import {
 } from "./map/fuel-refills";
 import { buildFuelAudit, type FuelAudit } from "./map/fuel-audit";
 import { vehicleMoved } from "./map/movement";
+import { lunchKm, lunchTrips as computeLunchTrips } from "./map/lunch";
+import {
+  applyTeamFilters,
+  countRodaram,
+  filterOptions,
+  NO_FILTERS,
+  normalizeFilters,
+  type TeamFilters
+} from "./map/team-filter";
+import { FilterBar } from "./components/operation/FilterBar";
+import { CounterPills } from "./components/operation/CounterPills";
+import { SideMenu, type RankingSection } from "./components/operation/SideMenu";
 import { progressAtTimestamp, readableRoute } from "./map/playback";
 import { annotateStopsWithHotels } from "./map/hotels";
 import type { BasemapId } from "./map/basemaps";
@@ -190,7 +200,23 @@ type AlertsInsightView =
   | "jornada"
   | "menosProdutivas"
   | "foraDoCampo";
-type ExceptionPanelView = "excecoes" | "postos" | "hoteis" | "campo" | "deslocamento";
+const TEAM_FILTERS_KEY = "pegasus.teamFilters";
+
+function loadTeamFilters(): TeamFilters {
+  try {
+    const raw = JSON.parse(localStorage.getItem(TEAM_FILTERS_KEY) ?? "null") as Partial<TeamFilters> | null;
+    if (!raw || typeof raw !== "object") return NO_FILTERS;
+    const text = (value: unknown) => (typeof value === "string" && value ? value : null);
+    return {
+      gerencia: text(raw.gerencia),
+      coordenador: text(raw.coordenador),
+      supervisor: text(raw.supervisor),
+      processo: text(raw.processo)
+    };
+  } catch {
+    return NO_FILTERS;
+  }
+}
 
 type DayRankRow = {
   vehicleId: string;
@@ -445,7 +471,11 @@ export default function App() {
   const [alertSeverityFilter, setAlertSeverityFilter] = useState<AlertSeverity | "all">("all");
   const [alertSearch, setAlertSearch] = useState("");
   const [alertsView, setAlertsView] = useState<AlertsInsightView>("todos");
-  const [exceptionView, setExceptionView] = useState<ExceptionPanelView>("excecoes");
+  const [filters, setFilters] = useState<TeamFilters>(loadTeamFilters);
+  const [counterFocus, setCounterFocus] = useState<"rodaram" | "nao" | null>(null);
+  const [sideMenuOpen, setSideMenuOpen] = useState(() => window.matchMedia("(min-width: 1000px)").matches);
+  const [lunchLayer, setLunchLayer] = useState(false);
+  const [teamsConfigured, setTeamsConfigured] = useState(false);
   const [insightVehicleId, setInsightVehicleId] = useState<string | null>(null);
   const [orientations, setOrientations] = useState<OrientationNote[]>(() => loadOrientations());
   const [orientationDraft, setOrientationDraft] = useState("");
@@ -493,7 +523,6 @@ export default function App() {
     playbackProgressRef.current = next;
     setPlaybackProgress(next);
   };
-  const exceptionsRef = useRef<HTMLElement>(null);
 
   const loadDashboard = useCallback(
     async (background = false, day = selectedDay) => {
@@ -779,16 +808,20 @@ export default function App() {
   const selectedVehicle = data.vehicles.find((vehicle) => vehicle.id === selectedId) ?? null;
   const selectedIdle = Boolean(selectedVehicle && !vehicleMoved(selectedVehicle));
 
+  const registryReady = teamsConfigured || data.vehicles.some((vehicle) => vehicle.team);
+  const teamVehicles = useMemo(() => applyTeamFilters(data.vehicles, filters), [data.vehicles, filters]);
+  const teamFilterOptions = useMemo(() => filterOptions(data.vehicles, filters), [data.vehicles, filters]);
+
   const visibleVehicles = useMemo(() => {
     const term = search.trim().toLocaleLowerCase("pt-BR");
-    return data.vehicles.filter((vehicle) => {
+    return teamVehicles.filter((vehicle) => {
       const matchesStatus = statusFilter === "all" || vehicle.status === statusFilter;
       const matchesTerm =
         !term ||
         `${vehicle.name} ${vehicle.plate} ${vehicle.driver}`.toLocaleLowerCase("pt-BR").includes(term);
       return matchesStatus && matchesTerm;
     });
-  }, [data.vehicles, search, statusFilter]);
+  }, [teamVehicles, search, statusFilter]);
 
   const mappedVehicles = useMemo(() => {
     const cutoff =
@@ -803,6 +836,51 @@ export default function App() {
       route: cutoff ? vehicle.route.filter((point) => point.timestamp >= cutoff) : vehicle.route
     }));
   }, [timeRange, visibleVehicles]);
+
+  const counts = useMemo(() => countRodaram(teamVehicles), [teamVehicles]);
+  const highlightIds = useMemo(
+    () =>
+      counterFocus
+        ? new Set(
+            teamVehicles
+              .filter((vehicle) => (counterFocus === "rodaram") === vehicleMoved(vehicle))
+              .map((vehicle) => vehicle.id)
+          )
+        : null,
+    [counterFocus, teamVehicles]
+  );
+
+  const isLiveView = data.source !== "import";
+  const lunchLayerTrips = useMemo(() => {
+    if (!lunchLayer) return [] as Coordinate[][];
+    if (!isLiveView) return visibleVehicles.flatMap((vehicle) => vehicle.lunch?.trips ?? []);
+    return selectedVehicle && playbackRoute.length >= 2 ? computeLunchTrips(playbackRoute, planDayKey) : [];
+  }, [isLiveView, lunchLayer, planDayKey, playbackRoute, selectedVehicle, visibleVehicles]);
+  const lunchSummary = useMemo(() => {
+    const available = !isLiveView || Boolean(selectedVehicle && playbackRoute.length >= 2);
+    const byTeam = new globalThis.Map<string, number>();
+    let totalKm = 0;
+    if (isLiveView) {
+      totalKm = lunchKm(lunchLayerTrips);
+    } else {
+      for (const vehicle of visibleVehicles) {
+        if (!vehicle.lunch) continue;
+        totalKm += vehicle.lunch.km;
+        const label = vehicle.team?.name ?? vehicle.name;
+        byTeam.set(label, (byTeam.get(label) ?? 0) + vehicle.lunch.km);
+      }
+    }
+    return {
+      enabled: lunchLayer,
+      onToggle: () => setLunchLayer((value) => !value),
+      available,
+      totalKm: Number(totalKm.toFixed(1)),
+      byTeam: [...byTeam.entries()]
+        .map(([label, km]) => ({ label, km: Number(km.toFixed(1)) }))
+        .sort((a, b) => b.km - a.km)
+        .slice(0, 10)
+    };
+  }, [isLiveView, lunchLayer, lunchLayerTrips, playbackRoute, selectedVehicle, visibleVehicles]);
 
   const selectedPlateRefills = useMemo(() => {
     if (!selectedVehicle) return [] as FuelRefill[];
@@ -1118,6 +1196,38 @@ export default function App() {
     const distance = data.vehicles.reduce((sum, vehicle) => sum + vehicle.distanceTodayKm, 0);
     return { moving, stopped, excess, repeated, distance };
   }, [data.alerts, data.vehicles]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(TEAM_FILTERS_KEY, JSON.stringify(filters));
+    } catch {
+      // Armazenamento indisponível: o filtro vale só nesta sessão.
+    }
+  }, [filters]);
+
+  // Filtro salvo que não existe mais (nova planilha, outro dia) é descartado em vez de esvaziar o mapa.
+  useEffect(() => {
+    if (!data.vehicles.some((vehicle) => vehicle.team)) return;
+    const next = normalizeFilters(filters, filterOptions(data.vehicles, filters));
+    if (JSON.stringify(next) !== JSON.stringify(filters)) setFilters(next);
+  }, [data.vehicles, filters]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/teams/status")
+      .then((response) => (response.ok ? response.json() : null))
+      .then((status: { configured?: boolean } | null) => {
+        if (!cancelled && status) setTeamsConfigured(Boolean(status.configured));
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (selectedId && !teamVehicles.some((vehicle) => vehicle.id === selectedId)) setSelectedId(null);
+  }, [selectedId, teamVehicles]);
 
   const selectVehicle = (id: string) => {
     setSelectedId(id);
@@ -1610,13 +1720,56 @@ export default function App() {
     };
   }, [data.vehicles, fuelRefills, fuelStations, hotels]);
 
-  const exceptionRows = useMemo(() => {
-    if (exceptionView === "postos") return dayRankings.postos;
-    if (exceptionView === "hoteis") return dayRankings.hoteis;
-    if (exceptionView === "campo") return dayRankings.campo;
-    if (exceptionView === "deslocamento") return dayRankings.deslocamento;
-    return [] as DayRankRow[];
-  }, [dayRankings, exceptionView]);
+  const rankingSections = useMemo<RankingSection[]>(() => {
+    const ids = new Set(teamVehicles.map((vehicle) => vehicle.id));
+    const byId = new globalThis.Map(teamVehicles.map((vehicle) => [vehicle.id, vehicle]));
+    const who = (row: DayRankRow, place?: string) => {
+      const team = byId.get(row.vehicleId)?.team;
+      const owner = team ? `${team.supervisor} · ${team.processo}` : "Sem equipe";
+      return place ? `${place} · ${owner}` : owner;
+    };
+    const top = (rows: DayRankRow[]) => rows.filter((row) => ids.has(row.vehicleId)).slice(0, 10);
+    const liveText = "Disponível no histórico: o ao vivo não calcula paradas por veículo.";
+    return [
+      {
+        id: "deslocamento",
+        title: "Maior deslocamento",
+        items: top(dayRankings.deslocamento).map((row) => ({
+          vehicleId: row.vehicleId,
+          title: row.name,
+          subtitle: who(row),
+          value: `${formatNumber(row.distanceKm, 1)} km`
+        })),
+        emptyText: "Nenhum veículo rodou nesta seleção."
+      },
+      {
+        id: "posto",
+        title: "Maior parada posto",
+        items: isLiveView
+          ? []
+          : top(dayRankings.postos).map((row) => ({
+              vehicleId: row.vehicleId,
+              title: row.name,
+              subtitle: who(row, row.fuelPlace),
+              value: formatDurationMinutes(row.fuelMinutes)
+            })),
+        emptyText: isLiveView ? liveText : !stationsReady ? "Classificando paradas…" : "Nenhuma parada em posto nesta seleção."
+      },
+      {
+        id: "hotel",
+        title: "Maior parada hotel",
+        items: isLiveView
+          ? []
+          : top(dayRankings.hoteis).map((row) => ({
+              vehicleId: row.vehicleId,
+              title: row.name,
+              subtitle: who(row, row.hotelPlace),
+              value: formatDurationMinutes(row.hotelMinutes)
+            })),
+        emptyText: isLiveView ? liveText : !hotelsReady ? "Classificando paradas…" : "Nenhuma parada em hotel nesta seleção."
+      }
+    ];
+  }, [dayRankings, hotelsReady, isLiveView, stationsReady, teamVehicles]);
 
   const timeSlices = useMemo<TimeSlice[]>(
     () => [
@@ -3004,51 +3157,6 @@ export default function App() {
           </section>
         ) : (
           <>
-        <section className="metrics-strip" aria-label="Indicadores do turno">
-          <div className="metric">
-            <span>
-              {data.source === "import" && data.importKind === "excess-speed"
-                ? "Veículos com excesso"
-                : "Em rota"}
-            </span>
-            <strong>{metrics.moving}</strong>
-            <small>de {data.vehicles.length} ativos</small>
-          </div>
-          <div className="metric warning">
-            <span>
-              {data.source === "import" && data.importKind === "excess-speed"
-                ? "Excesso de velocidade"
-                : "Paradas longas"}
-            </span>
-            <strong>
-              {data.source === "import" && data.importKind === "excess-speed"
-                ? metrics.excess
-                : metrics.stopped}
-            </strong>
-            <small>
-              {data.source === "import" && data.importKind === "excess-speed"
-                ? "no relatório"
-                : "requerem verificação"}
-            </small>
-          </div>
-          <div className="metric">
-            <span>Trechos repetidos</span>
-            <strong>{metrics.repeated}</strong>
-            <small>
-              {data.source === "import" && data.importKind === "route" ? "no dia" : "detectados hoje"}
-            </small>
-          </div>
-          <div className="metric">
-            <span>Distância</span>
-            <strong>{formatNumber(metrics.distance)} km</strong>
-            <small>
-              {data.source === "import" && data.importKind === "route"
-                ? "equipes do dia"
-                : "todas as equipes"}
-            </small>
-          </div>
-        </section>
-
         {error && (
           <div className="error-banner" role="alert">
             <AlertTriangle size={18} />
@@ -3159,15 +3267,6 @@ export default function App() {
                   )}
                 </div>
                 <button
-                  className="compact-button filter-button"
-                  onClick={() => goToSection("equipes")}
-                  aria-label="Filtros"
-                  title="Filtros"
-                >
-                  <SlidersHorizontal size={15} />
-                  <span className="map-chrome-label">Filtros</span>
-                </button>
-                <button
                   className={`compact-button ${basemap === "satellite" ? "is-active" : ""}`}
                   onClick={() =>
                     setBasemap((current) => (current === "satellite" ? "dark" : "satellite"))
@@ -3199,28 +3298,6 @@ export default function App() {
                 >
                   <BedDouble size={15} />
                   <span className="map-chrome-label">Hotéis</span>
-                </button>
-                <button
-                  className={`compact-button ${showPlan ? "is-active" : ""}`}
-                  onClick={() => setShowPlan((value) => !value)}
-                  aria-pressed={showPlan}
-                  disabled={planDay?.configured === false}
-                  aria-label={
-                    planDay?.configured === false
-                      ? "Programação indisponível: SGPO não configurado"
-                      : `${showPlan ? "Ocultar" : "Mostrar"} programação das equipes${planDay?.stale ? " (desatualizada)" : ""}`
-                  }
-                  title={
-                    planDay?.configured === false
-                      ? "SGPO não configurado"
-                      : planDay?.stale
-                        ? "Programação desatualizada"
-                        : "Programação das equipes (SGPO)"
-                  }
-                >
-                  <ClipboardList size={15} />
-                  <span className="map-chrome-label">Programação</span>
-                  {planDay?.stale && planDay.configured ? <i className="plan-stale-dot" aria-hidden="true" /> : null}
                 </button>
                 <button
                   className="compact-button"
@@ -3257,6 +3334,9 @@ export default function App() {
                   fuelStations={showFuelStations ? fuelStations : []}
                   hotels={showHotels ? hotels : []}
                   plan={showPlan ? (planDay?.teams ?? []) : []}
+                  highlightIds={highlightIds}
+                  lunchTrips={lunchLayerTrips}
+                  fitKey={`${JSON.stringify(filters)}|${selectedDay ?? data.selectedDay ?? "ao-vivo"}`}
                 />
               </Suspense>
             ) : (
@@ -3266,6 +3346,47 @@ export default function App() {
                 <p>Remova os filtros ou aguarde: o histórico está sendo montado pela API da Trackceo.</p>
               </div>
             )}
+
+            <div className="op-stage op-overlay">
+              <div className="op-top">
+                <FilterBar
+                  filters={filters}
+                  options={teamFilterOptions}
+                  registryReady={registryReady}
+                  shown={teamVehicles.length}
+                  total={data.vehicles.length}
+                  onChange={(next) => setFilters(normalizeFilters(next, filterOptions(data.vehicles, next)))}
+                  onClear={() => setFilters(NO_FILTERS)}
+                />
+                <CounterPills
+                  rodaram={counts.rodaram}
+                  naoRodaram={counts.naoRodaram}
+                  active={counterFocus}
+                  onToggle={(kind) => setCounterFocus((current) => (current === kind ? null : kind))}
+                />
+              </div>
+              <SideMenu
+                open={sideMenuOpen}
+                onToggle={() => setSideMenuOpen((value) => !value)}
+                sections={rankingSections}
+                onSelect={selectVehicle}
+                lunch={lunchSummary}
+                plan={{
+                  enabled: showPlan,
+                  onToggle: () => setShowPlan((value) => !value),
+                  available: Boolean(planDay?.configured),
+                  stale: Boolean(planDay?.stale)
+                }}
+              />
+              {!loading && data.vehicles.length > 0 && teamVehicles.length === 0 && (
+                <div className="op-noresult" role="status">
+                  <strong>Nenhum veículo nesta seleção</strong>
+                  <button type="button" onClick={() => setFilters(NO_FILTERS)}>
+                    Limpar filtros
+                  </button>
+                </div>
+              )}
+            </div>
 
             {selectedVehicle && (
               <article
@@ -3280,6 +3401,13 @@ export default function App() {
                     <small>
                       {vehicleSubtitle(selectedVehicle.plate, selectedVehicle.driver)}
                     </small>
+                    {selectedVehicle.team ? (
+                      <small className="summary-team">
+                        {selectedVehicle.team.gerencia} · {selectedVehicle.team.supervisor} · {selectedVehicle.team.processo}
+                      </small>
+                    ) : registryReady ? (
+                      <small className="summary-team">Sem equipe</small>
+                    ) : null}
                   </div>
                   <div className="summary-heading-actions">
                     <button
@@ -3471,156 +3599,6 @@ export default function App() {
             )}
           </div>
 
-          <aside className="exceptions-panel" ref={exceptionsRef}>
-            <div className="panel-heading">
-              <div>
-                <h2>
-                  {exceptionView === "postos"
-                    ? "Postos"
-                    : exceptionView === "hoteis"
-                      ? "Hotéis"
-                      : exceptionView === "campo"
-                        ? "Menos produtivas"
-                        : exceptionView === "deslocamento"
-                          ? "Deslocamento"
-                          : "Exceções"}
-                </h2>
-                <p>
-                  {exceptionView === "postos"
-                    ? "Mais tempo em posto"
-                    : exceptionView === "hoteis"
-                      ? "Mais tempo em hotel"
-                      : exceptionView === "campo"
-                        ? "Menor tempo em campo"
-                        : exceptionView === "deslocamento"
-                          ? "Maior distância no dia"
-                          : "Ordenadas por consequência"}
-                </p>
-              </div>
-              <span className="alert-count">
-                {exceptionView === "excecoes" ? data.alerts.length : exceptionRows.length}
-              </span>
-            </div>
-            <div className="exception-views" role="tablist" aria-label="Visões do painel">
-              {(
-                [
-                  ["excecoes", "Exceções"],
-                  ["postos", "Postos"],
-                  ["hoteis", "Hotéis"],
-                  ["campo", "Menos produtivas"],
-                  ["deslocamento", "Deslocamento"]
-                ] as const
-              ).map(([value, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  role="tab"
-                  aria-selected={exceptionView === value}
-                  className={exceptionView === value ? "active" : ""}
-                  onClick={() => setExceptionView(value)}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            <div className="exception-list">
-              {exceptionView === "excecoes" ? (
-                data.alerts.length ? (
-                  data.alerts.map((alert) => {
-                    const vehicle = data.vehicles.find((item) => item.id === alert.vehicleId);
-                    return (
-                      <button
-                        className={`exception-item ${alert.severity}`}
-                        key={alert.id}
-                        onClick={() => selectVehicle(alert.vehicleId)}
-                      >
-                        <span className="severity-icon">
-                          {alert.severity === "critical" ? (
-                            <AlertTriangle size={17} />
-                          ) : alert.severity === "warning" ? (
-                            <Clock3 size={17} />
-                          ) : (
-                            <Route size={17} />
-                          )}
-                        </span>
-                        <span className="exception-copy">
-                          <strong>{alert.title}</strong>
-                          <span>{vehicle?.name}</span>
-                          <small>{alert.detail}</small>
-                          <em>
-                            {formatEventTime(alert.occurredAt)} · {alert.action}
-                          </em>
-                        </span>
-                      </button>
-                    );
-                  })
-                ) : (
-                  <div className="clear-state">
-                    <LocateFixed size={28} />
-                    <strong>Operação sem exceções</strong>
-                    <span>Novos eventos aparecerão aqui.</span>
-                  </div>
-                )
-              ) : (exceptionView === "postos" && !stationsReady) ||
-                (exceptionView === "hoteis" && !hotelsReady) ? (
-                <div className="clear-state">
-                  <LocateFixed size={28} />
-                  <strong>Classificando paradas</strong>
-                  <span>Postos e hotéis deste dia entram no ranking assim que a leitura terminar.</span>
-                </div>
-              ) : exceptionRows.length ? (
-                exceptionRows.map((row, index) => (
-                  <button
-                    className="exception-item"
-                    key={`${exceptionView}-${row.vehicleId}`}
-                    onClick={() => selectVehicle(row.vehicleId)}
-                  >
-                    <span className="severity-icon rank-icon">{index + 1}</span>
-                    <span className="exception-copy">
-                      <strong>{row.name}</strong>
-                      <span>
-                        {exceptionView === "postos"
-                          ? row.fuelPlace
-                          : exceptionView === "hoteis"
-                            ? row.hotelPlace
-                            : exceptionView === "campo"
-                              ? "Atividade em campo"
-                              : "Deslocamento no dia"}
-                      </span>
-                      <small>
-                        {exceptionView === "postos"
-                          ? `${formatDurationMinutes(row.fuelMinutes)} em posto · ${row.fuelStops} parada${row.fuelStops === 1 ? "" : "s"}`
-                          : exceptionView === "hoteis"
-                            ? `${formatDurationMinutes(row.hotelMinutes)} em hotel · ${row.hotelStops} parada${row.hotelStops === 1 ? "" : "s"}`
-                            : exceptionView === "campo"
-                              ? `${formatDurationMinutes(row.fieldMinutes)} em campo · ${
-                                  row.observedMinutes
-                                    ? Math.round((row.fieldMinutes / row.observedMinutes) * 100)
-                                    : 0
-                                }% do tempo`
-                              : `${formatNumber(row.distanceKm, 1)} km · ${formatDurationMinutes(row.movingMinutes)}`}
-                      </small>
-                      <em>Ver no mapa</em>
-                    </span>
-                  </button>
-                ))
-              ) : (
-                <div className="clear-state">
-                  <LocateFixed size={28} />
-                  <strong>
-                    {exceptionView === "postos"
-                      ? "Nenhuma parada em posto"
-                      : exceptionView === "hoteis"
-                        ? "Nenhuma parada em hotel"
-                        : exceptionView === "campo"
-                          ? "Sem tempo observado"
-                          : "Sem deslocamento no dia"}
-                  </strong>
-                  <span>As equipes deste dia aparecem aqui quando houver leitura.</span>
-                </div>
-              )}
-            </div>
-          </aside>
         </section>
           </>
         )}
