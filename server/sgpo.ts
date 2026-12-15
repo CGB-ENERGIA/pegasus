@@ -1,4 +1,5 @@
 import type { DayPlan, PlannedWork, TeamPlan } from "../src/types";
+import { nameParts, normalizeKey } from "./keys";
 import { store as defaultStore, type Store } from "./storage";
 
 /**
@@ -351,14 +352,6 @@ export async function syncSgpo(
 // Agrupar por equipe e casar com o veículo
 // ---------------------------------------------------------------------------
 
-/** Maiúsculas, só letras e números. */
-export function normalizeKey(value: string) {
-  return value.toUpperCase().replace(/[^A-Z0-9]/g, "");
-}
-
-/** Pedaços do nome do aparelho: "UHW1C33 -MA-BCB-O001M- 64621" → placa, prefixo da equipe, código. */
-const NAME_SEPARATOR = /\s+-\s*|\s*-\s+|\s+·\s+/;
-
 /**
  * Liga cada prefixo de equipe ao veículo cujo nome o traz como pedaço exato; sem pedaço exato, só
  * quando um único veículo contém o prefixo. Dois candidatos (ou dois prefixos disputando o mesmo
@@ -368,7 +361,7 @@ export function matchVehicles(prefixes: string[], vehicles: Array<{ id: string; 
   const prepared = vehicles.map((vehicle) => ({
     id: vehicle.id,
     whole: normalizeKey(vehicle.name),
-    parts: new Set(vehicle.name.split(NAME_SEPARATOR).map(normalizeKey).filter(Boolean))
+    parts: nameParts(vehicle.name)
   }));
 
   const result = new Map<string, string>();
