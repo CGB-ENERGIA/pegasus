@@ -37,3 +37,6 @@ data/history-meta/
 
 .vercel
 .env*
+
+# Execução de planos (livro de registro e briefs)
+.superpowers/
