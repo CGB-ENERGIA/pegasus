@@ -5,7 +5,7 @@ import type {
   StopPoint,
   Vehicle
 } from "../src/types";
-import { lunchKm, lunchTrips } from "../src/map/lunch";
+import { compactLunchTrips, lunchKm, lunchTrips } from "../src/map/lunch";
 import { parseDateTime } from "./import-shared";
 import { loadHistoryReport } from "./history";
 import { ensureMileageDays, makeMileageLookup } from "./trackceo";
@@ -462,7 +462,7 @@ export function routeReportToDashboard(
       route: buildRoute(daySegments, day, false),
       stops,
       repeatedSegments: countRepeatedSegments(daySegments),
-      ...(lunch.length ? { lunch: { km: lunchKm(lunch), trips: lunch } } : {})
+      ...(lunch.length ? { lunch: { km: lunchKm(lunch), trips: compactLunchTrips(lunch) } } : {})
     });
   }
 

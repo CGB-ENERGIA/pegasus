@@ -56,3 +56,32 @@ function pathMeters(points: Coordinate[]) {
 export function lunchKm(trips: Coordinate[][]): number {
   return Number((trips.reduce((sum, trip) => sum + pathMeters(trip), 0) / 1000).toFixed(1));
 }
+
+const KEEP_EVERY_METERS = 25;
+
+/** Caminho enxuto de um trecho: só [latitude, longitude]. */
+export type LunchPath = Array<[number, number]>;
+
+/**
+ * Versão leve para enviar ao navegador: só [latitude, longitude] com 5 casas (~1 m) e sem pontos
+ * a menos de 25 m do último mantido. As pontas do trecho ficam sempre.
+ */
+export function compactLunchTrips(trips: Coordinate[][]): LunchPath[] {
+  return trips.map((trip) => {
+    const kept: Coordinate[] = [];
+    const path: LunchPath = [];
+    trip.forEach((point, index) => {
+      const last = kept[kept.length - 1];
+      const isEdge = index === 0 || index === trip.length - 1;
+      if (
+        isEdge ||
+        !last ||
+        distanceMeters(last.latitude, last.longitude, point.latitude, point.longitude) >= KEEP_EVERY_METERS
+      ) {
+        kept.push(point);
+        path.push([Number(point.latitude.toFixed(5)), Number(point.longitude.toFixed(5))]);
+      }
+    });
+    return path;
+  });
+}

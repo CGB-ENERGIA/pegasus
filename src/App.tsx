@@ -854,7 +854,13 @@ export default function App() {
   const isLiveView = data.source !== "import";
   const lunchLayerTrips = useMemo(() => {
     if (!lunchLayer) return [] as Coordinate[][];
-    if (!isLiveView) return visibleVehicles.flatMap((vehicle) => vehicle.lunch?.trips ?? []);
+    if (!isLiveView) {
+      return visibleVehicles.flatMap((vehicle) =>
+        (vehicle.lunch?.trips ?? []).map((path) =>
+          path.map(([latitude, longitude]) => ({ latitude, longitude, timestamp: 0, speed: 0 }))
+        )
+      );
+    }
     return selectedVehicle && playbackRoute.length >= 2 ? computeLunchTrips(playbackRoute, planDayKey) : [];
   }, [isLiveView, lunchLayer, planDayKey, playbackRoute, selectedVehicle, visibleVehicles]);
   const lunchSummary = useMemo(() => {

@@ -90,7 +90,7 @@ export interface Vehicle {
   stops: StopPoint[];
   repeatedSegments: number;
   /** Deslocamento entre 11h e 14h (trechos ≥ 2 km); ausente quando não houve. */
-  lunch?: { km: number; trips: Coordinate[][] };
+  lunch?: { km: number; trips: Array<Array<[number, number]>> };
   /** Equipe do cadastro (gerência, coordenação, supervisor, processo), quando o veículo casa com uma. */
   team?: VehicleTeam;
 }

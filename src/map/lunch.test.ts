@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { lunchKm, lunchTrips } from "./lunch";
+import { compactLunchTrips, lunchKm, lunchTrips } from "./lunch";
 
 const DAY = "2026-12-14";
 const at = (hhmm: string) => Date.parse(`${DAY}T${hhmm}:00-03:00`);
@@ -60,4 +60,22 @@ test("pontos parados nas pontas não contam como deslocamento", () => {
 test("sem pontos não há trechos nem quilômetros", () => {
   expect(lunchTrips([], DAY)).toEqual([]);
   expect(lunchKm([])).toBe(0);
+});
+
+test("compactLunchTrips: só [lat, lon] com 5 casas, sem pontos colados e com as pontas", () => {
+  const dense = trip("12:00", 30, 0.00002); // pontos a ~2 m um do outro, ~58 m no total
+  const [compact] = compactLunchTrips([dense]);
+  expect(compact.length).toBeLessThan(dense.length / 4);
+  expect(compact[0]).toEqual([Number(dense[0].latitude.toFixed(5)), Number(dense[0].longitude.toFixed(5))]);
+  const last = dense[dense.length - 1];
+  expect(compact[compact.length - 1]).toEqual([Number(last.latitude.toFixed(5)), Number(last.longitude.toFixed(5))]);
+  expect(compact.every(([lat, lon]) => Number(lat.toFixed(5)) === lat && Number(lon.toFixed(5)) === lon)).toBe(true);
+});
+
+test("compactLunchTrips preserva a distância do trecho (±2%)", () => {
+  const original = lunchTrips(trip("12:00", 30, 0.0009), DAY);
+  const asCoords = compactLunchTrips(original).map((path) =>
+    path.map(([latitude, longitude]) => ({ latitude, longitude, timestamp: 0, speed: 30 }))
+  );
+  expect(lunchKm(asCoords)).toBeGreaterThanOrEqual(lunchKm(original) * 0.98);
 });

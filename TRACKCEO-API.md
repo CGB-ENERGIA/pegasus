@@ -132,3 +132,4 @@ Doc oficial: https://gps.trackceo.com/api.jsp#API1
 - Doc oficial: https://gps.trackceo.com/api.jsp
 - PDF recebido (`trackceo_API.pdf`) cobre só `/api/user/validate` (2.17 daquele documento), não a Open API.
 - Programações das equipes (SGPO): `docs/integracao-sgpo-localizacoes.md`.
+- Filtros por equipe (Gerência, Coordenador, Supervisor, Processo): vêm do cadastro de equipes, enviado como planilha `.xlsx` em Configurações (guardado em `teams/equipes.json` no armazenamento: `data/` local, Blob na Vercel). O Prefixo da planilha é casado com o nome de cada aparelho da TrackCEO.

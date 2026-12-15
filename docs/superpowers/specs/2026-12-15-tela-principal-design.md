@@ -1,6 +1,6 @@
 # Tela principal do Pegasus: mapa com filtros por equipe
 
-Data: 15/12/2026. Status: aguardando aprovação.
+Data: 15/12/2026. Status: implementado (branch `tela-principal`).
 
 ## Intenção
 
