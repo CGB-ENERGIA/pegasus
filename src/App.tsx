@@ -63,6 +63,7 @@ import {
 import { MileageStrip } from "./components/MileageStrip";
 import { PlanList } from "./components/PlanList";
 import { FuelUpload } from "./components/FuelUpload";
+import { TeamsUpload } from "./components/TeamsUpload";
 import { AuthContext } from "./auth/AuthGate";
 import type {
   AlertSeverity,
@@ -4038,6 +4039,12 @@ export default function App() {
             </li>
           </ul>
           {fuelSync?.manualUpload ? <FuelUpload onUploaded={() => setFuelSyncTick((tick) => tick + 1)} /> : null}
+          <TeamsUpload
+            onUploaded={() => {
+              setTeamsConfigured(true);
+              void loadDashboard(true);
+            }}
+          />
           {fuelSync?.needsAccess ? (
             <form
               className="settings-form"
