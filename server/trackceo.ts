@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { getJson, onVercel, putJson } from "./storage";
 import type { Coordinate, DashboardData, StopPoint, Vehicle } from "../src/types";
 
 const API_URL = "https://api.trackceo.com/api";
@@ -25,6 +25,27 @@ interface TrackRecord {
 }
 
 let tokenCache: { value: string; expiresAt: number } | null = null;
+const TOKEN_KEY = "cache/trackceo-token.json";
+/** Token que a API recusou: não reaproveitar do armazenamento. */
+let rejectedToken: string | null = null;
+
+/**
+ * Quem fala com a Open API. A API sustenta ~1 chamada/s e cada instância do Vercel tem seu próprio
+ * ritmo, então no Vercel só a tarefa agendada ("dono") consulta a TrackCEO; as requisições dos
+ * usuários só leem o que ela gravou. Fora do Vercel todo processo é dono.
+ */
+let ownerDepth = onVercel ? 0 : 1;
+export function isApiOwner() {
+  return ownerDepth > 0;
+}
+export async function asApiOwner<T>(work: () => Promise<T>): Promise<T> {
+  ownerDepth += 1;
+  try {
+    return await work();
+  } finally {
+    ownerDepth -= 1;
+  }
+}
 
 function md5(value: string) {
   return new Bun.CryptoHasher("md5").update(value).digest("hex");
@@ -71,28 +92,28 @@ interface ApiDevice {
 const DEVICE_CACHE_MS = 10 * 60_000;
 const MAX_ACCOUNT_DEPTH = 3;
 const DEVICE_STALE_MS = 24 * 60 * 60_000;
-const DEVICES_FILE = new URL("../data/cache/trackceo-devices.json", import.meta.url);
-let deviceCache: { devices: DeviceConfig[]; savedAt: number } | null = loadDeviceCache();
+const DEVICES_KEY = "cache/trackceo-devices.json";
+const READER_REFRESH_MS = 60_000;
+let deviceCache: { devices: DeviceConfig[]; savedAt: number } | null = null;
+let deviceCacheCheckedAt = 0;
 let deviceRefresh: Promise<DeviceConfig[]> | null = null;
 
-function loadDeviceCache() {
-  try {
-    const raw = JSON.parse(readFileSync(DEVICES_FILE, "utf8")) as {
-      devices: DeviceConfig[];
-      savedAt: number;
-    };
-    if (Array.isArray(raw.devices) && Date.now() - raw.savedAt < DEVICE_STALE_MS) return raw;
-  } catch {
-    // Sem cache em disco: a primeira carga faz a descoberta completa.
+/** Lê a lista de aparelhos guardada (e relê de tempos em tempos quando só lemos). */
+async function loadDeviceCache() {
+  const due = Date.now() - deviceCacheCheckedAt >= (isApiOwner() ? Infinity : READER_REFRESH_MS);
+  if (deviceCacheCheckedAt && !due) return;
+  deviceCacheCheckedAt = Date.now();
+  const raw = await getJson<{ devices: DeviceConfig[]; savedAt: number }>(DEVICES_KEY);
+  if (raw && Array.isArray(raw.devices) && Date.now() - raw.savedAt < DEVICE_STALE_MS) {
+    if (!deviceCache || raw.savedAt >= deviceCache.savedAt) deviceCache = raw;
   }
-  return null;
 }
 
-function saveDeviceCache(cache: { devices: DeviceConfig[]; savedAt: number }) {
+async function saveDeviceCache(cache: { devices: DeviceConfig[]; savedAt: number }) {
   try {
-    writeFileSync(DEVICES_FILE, JSON.stringify(cache));
+    await putJson(DEVICES_KEY, cache);
   } catch {
-    // Cache em disco é só otimização.
+    // Cache é só otimização.
   }
 }
 
@@ -142,6 +163,7 @@ async function apiGet<T extends { code: number; message?: string }>(
     callGapMs = Math.max(MIN_GAP_MS, Math.round(callGapMs * 0.98));
 
     if (INVALID_TOKEN_CODES.has(payload.code) && attempt < 2) {
+      rejectedToken = token;
       tokenCache = null;
       continue;
     }
@@ -188,10 +210,13 @@ export async function getDevices(): Promise<DeviceConfig[]> {
   const configured = getConfiguredDevices();
   if (configured.length) return configured;
   if (!credentials()) return [];
+  await loadDeviceCache();
+
+  if (!deviceCache && !isApiOwner()) return []; // quem só lê espera a tarefa agendada descobrir
 
   if (deviceCache) {
     // Lista recente serve direto; vencida serve do cache e atualiza em segundo plano.
-    if (Date.now() - deviceCache.savedAt >= DEVICE_CACHE_MS && !deviceRefresh) {
+    if (isApiOwner() && Date.now() - deviceCache.savedAt >= DEVICE_CACHE_MS && !deviceRefresh) {
       deviceRefresh = discoverDevices()
         .catch(() => deviceCache?.devices ?? [])
         .finally(() => {
@@ -250,13 +275,24 @@ async function discoverDevices(): Promise<DeviceConfig[]> {
     name: device.name || `Equipe ${String(index + 1).padStart(2, "0")}`
   }));
   deviceCache = { devices: list, savedAt: Date.now() };
-  saveDeviceCache(deviceCache);
+  await saveDeviceCache(deviceCache);
   return list;
 }
 
 async function getAccessToken() {
-  if (tokenCache && tokenCache.expiresAt > Date.now() + 5 * 60_000) {
+  if (tokenCache && tokenCache.expiresAt > Date.now() + 5 * 60_000 && tokenCache.value !== rejectedToken) {
     return tokenCache.value;
+  }
+
+  // Outro processo/instância pode já ter pedido um token (pedir outro invalida o anterior).
+  const shared = await getJson<{ value: string; expiresAt: number }>(TOKEN_KEY);
+  if (
+    shared &&
+    shared.expiresAt > Date.now() + 5 * 60_000 &&
+    shared.value !== rejectedToken
+  ) {
+    tokenCache = shared;
+    return shared.value;
   }
 
   const auth = credentials();
@@ -289,6 +325,11 @@ async function getAccessToken() {
     value: payload.record.access_token,
     expiresAt: Date.now() + payload.record.expires_in * 1000
   };
+  try {
+    await putJson(TOKEN_KEY, tokenCache);
+  } catch {
+    // Sem armazenamento, cada processo usa o seu token.
+  }
   return tokenCache.value;
 }
 
@@ -296,24 +337,23 @@ async function getAccessToken() {
 const SKIPPABLE_TRACK_CODES = new Set([10013, 20005, 20046, 20089]);
 
 const UNREACHABLE_TTL_MS = 6 * 60 * 60_000;
-const UNREACHABLE_FILE = new URL("../data/cache/trackceo-unreachable.json", import.meta.url);
-const unreachable = new Map<string, number>(loadUnreachable());
+const UNREACHABLE_KEY = "cache/trackceo-unreachable.json";
+const unreachable = new Map<string, number>();
+let unreachableLoaded = false;
 
-function loadUnreachable(): Array<[string, number]> {
-  try {
-    const raw = JSON.parse(readFileSync(UNREACHABLE_FILE, "utf8")) as Record<string, number>;
-    const now = Date.now();
-    return Object.entries(raw).filter(([, until]) => Number(until) > now);
-  } catch {
-    return [];
-  }
+async function loadUnreachable() {
+  if (unreachableLoaded) return;
+  unreachableLoaded = true;
+  const raw = await getJson<Record<string, number>>(UNREACHABLE_KEY);
+  const now = Date.now();
+  for (const [imei, until] of Object.entries(raw ?? {})) if (Number(until) > now) unreachable.set(imei, Number(until));
 }
 
-function saveUnreachable() {
+async function saveUnreachable() {
   try {
-    writeFileSync(UNREACHABLE_FILE, JSON.stringify(Object.fromEntries(unreachable)));
+    await putJson(UNREACHABLE_KEY, Object.fromEntries(unreachable));
   } catch {
-    // Cache em disco é só otimização.
+    // Cache é só otimização.
   }
 }
 
@@ -355,6 +395,7 @@ async function trackBatch(imeis: string[], skipped: string[]): Promise<TrackReco
 async function getCurrentPositions(devices: DeviceConfig[]) {
   const records: TrackRecord[] = [];
   const skipped: string[] = [];
+  await loadUnreachable();
   const now = Date.now();
   for (const [imei, until] of unreachable) if (until <= now) unreachable.delete(imei);
   const queryable = devices.filter((device) => !unreachable.has(device.imei));
@@ -364,7 +405,7 @@ async function getCurrentPositions(devices: DeviceConfig[]) {
     records.push(...(await trackBatch(batch, skipped)));
   }
 
-  if (skipped.length) saveUnreachable();
+  if (skipped.length) await saveUnreachable();
   if (skipped.length) {
     console.warn(`Trackceo: ${skipped.length} aparelho(s) sem acesso para consulta de posição (ignorados por 6 h).`);
   }
@@ -559,18 +600,19 @@ export async function getLiveVehicleDay(imei: string) {
 // ---- Quilometragem diária (/api/device/mileage) ----
 // A API só aceita dias já fechados (até 00:00 de hoje, fuso -03:00); dias fechados não mudam,
 // então ficam em disco e cada dia é consultado uma única vez.
-const MILEAGE_FILE = new URL("../data/cache/trackceo-mileage.json", import.meta.url);
+const MILEAGE_KEY = "cache/trackceo-mileage.json";
 const MILEAGE_KEEP_DAYS = 45;
 type MileageByDay = Record<string, Record<string, number>>;
-let mileageCache: MileageByDay = loadMileageCache();
+let mileageCache: MileageByDay = {};
+let mileageCheckedAt = 0;
 let mileageQueue: Promise<void> = Promise.resolve();
 
-function loadMileageCache(): MileageByDay {
-  try {
-    return JSON.parse(readFileSync(MILEAGE_FILE, "utf8")) as MileageByDay;
-  } catch {
-    return {};
-  }
+/** Lê a quilometragem guardada; quem só lê relê de tempos em tempos para ver dias novos. */
+async function loadMileageCache() {
+  if (mileageCheckedAt && (isApiOwner() || Date.now() - mileageCheckedAt < READER_REFRESH_MS)) return;
+  mileageCheckedAt = Date.now();
+  const stored = await getJson<MileageByDay>(MILEAGE_KEY);
+  if (stored) mileageCache = { ...stored, ...mileageCache };
 }
 
 function brtDayKey(offsetDays: number) {
@@ -614,9 +656,9 @@ async function fillMileage(days: string[]) {
   const keep = Object.keys(mileageCache).sort().slice(-MILEAGE_KEEP_DAYS);
   mileageCache = Object.fromEntries(keep.map((day) => [day, mileageCache[day]]));
   try {
-    writeFileSync(MILEAGE_FILE, JSON.stringify(mileageCache));
+    await putJson(MILEAGE_KEY, mileageCache);
   } catch {
-    // Cache em disco é só otimização.
+    // Cache é só otimização.
   }
 }
 
@@ -634,6 +676,9 @@ export async function ensureMileageDays(days: string[]): Promise<boolean> {
   if (!credentials()) return true;
   const wanted = closedDays(days);
   if (!wanted.length) return true;
+  await loadMileageCache();
+  await loadDeviceCache(); // a consulta por placa precisa da lista de aparelhos
+  if (!isApiOwner()) return wanted.every((day) => Boolean(mileageCache[day])); // só a tarefa agendada consulta a API
   mileageQueue = mileageQueue.then(() => fillMileage(wanted)).catch(() => undefined);
   await mileageQueue;
   return wanted.every((day) => Boolean(mileageCache[day]));
@@ -663,6 +708,7 @@ export function makeMileageLookup(day: string) {
 
 /** Quilometragem por dia (km) dos últimos `days` dias fechados, do mais antigo ao mais recente. */
 export async function getDailyMileage(days = 7) {
+  await loadMileageCache();
   const count = Math.min(Math.max(Math.floor(days) || 7, 1), MILEAGE_KEEP_DAYS);
   const keys = Array.from({ length: count }, (_, index) => brtDayKey(count - index));
   await ensureMileageDays(keys);

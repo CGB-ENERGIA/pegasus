@@ -1,0 +1,404 @@
+import * as XLSX from "xlsx";
+import type { DashboardData } from "../src/types";
+import { buildRangeAnalytics, listAvailableMonths } from "./analytics";
+import {
+  authConfigured,
+  authRequired,
+  clearedSessionCookie,
+  clearLoginFailures,
+  createSessionToken,
+  isAuthenticated,
+  loginAllowed,
+  passwordMatches,
+  recordLoginFailure,
+  sessionCookie
+} from "./auth";
+import { demoDashboard } from "./demo";
+import {
+  FUEL_REFILLS_KEY,
+  fuelRefillStats,
+  getFuelRefillsForDay,
+  getFuelRefillsForPlateDay,
+  getFuelRefillsForRange
+} from "./fuel-refills";
+import { fetchFuelStations } from "./fuel-stations";
+import { pendingHistoryDays, speedingAlertsForDay, SPEED_LIMIT_KMH } from "./history";
+import { fetchHotels } from "./hotels";
+import { getLiveDashboard } from "./live";
+import { getRouteAvailableDays, getRoutePlayback, getVehicleDayTrace, loadRouteDashboard } from "./route-report";
+import { onVercel, store } from "./storage";
+import { getDailyMileage, getLiveVehicleDay, getPlayback, isTrackceoConfigured } from "./trackceo";
+import { readTrackceoSyncStatus, runSyncSlice, startTrackceoSync } from "./trackceo-sync";
+import {
+  readTicketlogSyncStatus,
+  saveTicketlogAccess,
+  startTicketlogSync,
+  submitTicketlogOtp
+} from "./ticketlog-sync";
+
+const headers = {
+  "Access-Control-Allow-Origin": process.env.APP_ORIGIN || "http://127.0.0.1:5173",
+  "Access-Control-Allow-Headers": "Content-Type",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Cache-Control": "no-store"
+};
+
+function json(data: unknown, status = 200, extra: Record<string, string> = {}) {
+  return Response.json(data, { status, headers: { ...headers, ...extra } });
+}
+
+function demoPlayback(imei: string) {
+  return demoDashboard.vehicles.find((vehicle) => vehicle.imei === imei)?.route ?? [];
+}
+
+/** Histórico do dia (API) com os alertas de excesso de velocidade calculados do GPS. */
+async function withSpeedingAlerts(route: DashboardData | null): Promise<DashboardData | null> {
+  if (!route) return null;
+  const day = route.selectedDay;
+  const excessAlerts = day ? await speedingAlertsForDay(day) : [];
+  const alerts = [...excessAlerts, ...route.alerts].sort((a, b) => b.occurredAt - a.occurredAt).slice(0, 120);
+  return { ...route, alerts, generatedAt: Date.now() };
+}
+
+async function getPreferredDashboard(selectedDay: string | null = null): Promise<DashboardData> {
+  // Sem dia escolhido: prioriza a posição ao vivo da Open API.
+  if (!selectedDay && isTrackceoConfigured()) {
+    try {
+      const [live, availableDays] = await Promise.all([
+        getLiveDashboard(),
+        getRouteAvailableDays().catch(() => [] as string[])
+      ]);
+      // Dias do histórico continuam disponíveis para consulta e análises.
+      return { ...live, availableDays, selectedDay: null };
+    } catch {
+      // Open API indisponível: segue para o histórico.
+    }
+  }
+
+  const imported = await withSpeedingAlerts(await loadRouteDashboard(selectedDay));
+  if (imported) return imported;
+
+  if (isTrackceoConfigured()) {
+    try {
+      return await getLiveDashboard();
+    } catch {
+      // Conta sem Open API / falha de autenticação.
+    }
+  }
+
+  return demoDashboard;
+}
+
+function failure(error: unknown, label: string, status = 502) {
+  const message = error instanceof Error ? error.message : "Falha desconhecida.";
+  return json({ error: label, detail: message }, status);
+}
+
+/**
+ * Caminho da API. No Vercel a função recebe o endereço reescrito: se o caminho original não vier
+ * no `pathname`, ele vem em `x-vercel-original-path` ou no parâmetro `path`.
+ */
+export function apiPathname(request: Request) {
+  const url = new URL(request.url);
+  if (url.pathname.startsWith("/api/") && url.pathname !== "/api/server") return url.pathname;
+  const original = request.headers.get("x-vercel-original-path") || request.headers.get("x-invoke-path");
+  if (original?.startsWith("/api/")) return original.split("?")[0];
+  const param = url.searchParams.get("path");
+  if (param) return `/api/${param.replace(/^\/+/, "")}`;
+  return url.pathname;
+}
+
+function clientOf(request: Request) {
+  return request.headers.get("x-forwarded-for")?.split(",")[0].trim() || "local";
+}
+
+function isSecure(request: Request) {
+  return onVercel || new URL(request.url).protocol === "https:";
+}
+
+const UPLOAD_PART_PREFIX = "imports/_upload/";
+const MAX_UPLOAD_PARTS = 12;
+
+async function handleFuelUpload(request: Request, url: URL) {
+  const id = (url.searchParams.get("id") ?? "").replace(/[^a-zA-Z0-9-]/g, "").slice(0, 40);
+  const part = Number(url.searchParams.get("part"));
+  const total = Number(url.searchParams.get("total"));
+  if (!id || !Number.isInteger(part) || !Number.isInteger(total) || part < 1 || part > total || total > MAX_UPLOAD_PARTS) {
+    return json({ error: "Envio inválido." }, 400);
+  }
+  const bytes = new Uint8Array(await request.arrayBuffer());
+  if (!bytes.length) return json({ error: "Arquivo vazio." }, 400);
+  await store.putBytes(`${UPLOAD_PART_PREFIX}${id}/${String(part).padStart(3, "0")}`, bytes, "application/octet-stream");
+  if (part < total) return json({ ok: true, received: part, total });
+
+  // Última parte: monta, confere se é a planilha de abastecimentos e publica.
+  const chunks: Uint8Array[] = [];
+  for (let index = 1; index <= total; index += 1) {
+    const piece = await store.getBytes(`${UPLOAD_PART_PREFIX}${id}/${String(index).padStart(3, "0")}`);
+    if (!piece) return json({ error: `Faltou a parte ${index} do envio.` }, 400);
+    chunks.push(piece);
+  }
+  const whole = new Uint8Array(chunks.reduce((sum, piece) => sum + piece.length, 0));
+  let offset = 0;
+  for (const piece of chunks) {
+    whole.set(piece, offset);
+    offset += piece.length;
+  }
+  for (let index = 1; index <= total; index += 1) {
+    await store.del(`${UPLOAD_PART_PREFIX}${id}/${String(index).padStart(3, "0")}`);
+  }
+
+  try {
+    const workbook = XLSX.read(Buffer.from(whole), { type: "buffer" });
+    const sheetName = workbook.SheetNames.find((name) => /transa/i.test(name)) ?? workbook.SheetNames[0];
+    const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(workbook.Sheets[sheetName], { defval: null });
+    const first = rows[0] ?? {};
+    const missing = ["PLACA", "DATA TRANSACAO", "LITROS"].filter((column) => !(column in first));
+    if (!rows.length || missing.length) {
+      return json({ error: `Planilha de abastecimentos inválida: falta a coluna ${missing.join(", ") || "de dados"}.` }, 400);
+    }
+  } catch {
+    return json({ error: "O arquivo não é uma planilha do Excel." }, 400);
+  }
+  await store.putBytes(FUEL_REFILLS_KEY, whole, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+  const stats = await fuelRefillStats();
+  return json({ ok: true, transactions: stats.count, plates: stats.plates, days: stats.days.length });
+}
+
+/**
+ * Atende as rotas `/api/*`. Devolve `null` para qualquer outro caminho (o servidor local serve a
+ * interface por conta própria; no Vercel só `/api/*` chega aqui).
+ */
+export async function handle(request: Request): Promise<Response | null> {
+  const url = new URL(request.url);
+  const pathname = apiPathname(request);
+  if (!pathname.startsWith("/api/")) return null;
+
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
+
+  if (pathname === "/api/health") return json({ ok: true, time: Date.now() });
+
+  // --- Rotina agendada do Vercel: autentica por CRON_SECRET, não por cookie ---------------
+  if (pathname === "/api/cron/sync") {
+    // Localmente o processo contínuo já faz esse trabalho; duas rotinas juntas se atropelariam.
+    if (!onVercel) return json({ skipped: "A rotina agendada só roda no Vercel." });
+    const secret = process.env.CRON_SECRET;
+    if (!secret) return json({ error: "CRON_SECRET não configurado." }, 503);
+    if (request.headers.get("authorization") !== `Bearer ${secret}`) return json({ error: "Não autorizado." }, 401);
+    try {
+      return json(await runSyncSlice(Number(process.env.CRON_BUDGET_MS) || 240_000));
+    } catch (error) {
+      return failure(error, "A rodada de sincronização falhou.", 500);
+    }
+  }
+
+  // --- Login -------------------------------------------------------------------------------
+  if (pathname === "/api/auth/session") {
+    return json({ required: authRequired(), configured: authConfigured(), authenticated: await isAuthenticated(request) });
+  }
+  if (pathname === "/api/auth/login" && request.method === "POST") {
+    if (!authConfigured()) return json({ error: "Acesso não configurado: defina APP_PASSWORD." }, 503);
+    const client = clientOf(request);
+    if (!loginAllowed(client)) return json({ error: "Muitas tentativas. Aguarde um minuto." }, 429);
+    let candidate = "";
+    try {
+      candidate = String(((await request.json()) as { password?: string }).password ?? "");
+    } catch {
+      return json({ error: "Informe a senha." }, 400);
+    }
+    if (!passwordMatches(candidate)) {
+      recordLoginFailure(client);
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      return json({ error: "Senha incorreta." }, 401);
+    }
+    clearLoginFailures(client);
+    return json({ ok: true }, 200, { "Set-Cookie": sessionCookie(await createSessionToken(), isSecure(request)) });
+  }
+  if (pathname === "/api/auth/logout" && request.method === "POST") {
+    return json({ ok: true }, 200, { "Set-Cookie": clearedSessionCookie(isSecure(request)) });
+  }
+
+  // --- Tudo o mais exige sessão ----------------------------------------------------------
+  if (!(await isAuthenticated(request))) {
+    return json({ error: "Faça login para continuar.", loginRequired: true }, 401);
+  }
+
+  if (pathname === "/api/dashboard") {
+    try {
+      return json(await getPreferredDashboard(url.searchParams.get("day")));
+    } catch (error) {
+      return failure(error, "Não foi possível montar o painel.");
+    }
+  }
+
+  if (pathname === "/api/fuel-refills") {
+    try {
+      const day = url.searchParams.get("day");
+      const from = url.searchParams.get("from");
+      const to = url.searchParams.get("to");
+      const plate = url.searchParams.get("plate");
+      const refills = plate
+        ? await getFuelRefillsForPlateDay(plate, day)
+        : from && to
+          ? await getFuelRefillsForRange(from, to)
+          : await getFuelRefillsForDay(day);
+      const stats = await fuelRefillStats();
+      return json({
+        refills,
+        count: refills.length,
+        availableDays: stats.days,
+        totalTransactions: stats.count,
+        totalPlates: stats.plates,
+        totalStations: stats.stations
+      });
+    } catch (error) {
+      return failure(error, "Não foi possível ler abastecimentos.");
+    }
+  }
+
+  if (pathname === "/api/fuel/upload" && request.method === "POST") {
+    try {
+      return await handleFuelUpload(request, url);
+    } catch (error) {
+      return failure(error, "Não foi possível guardar o arquivo.", 500);
+    }
+  }
+
+  if (pathname === "/api/analytics") {
+    try {
+      const from = url.searchParams.get("from");
+      const to = url.searchParams.get("to");
+      if (!from || !to) return json({ error: "Informe from e to (YYYY-MM-DD)." }, 400);
+      const analytics = await buildRangeAnalytics(from, to);
+      if (!analytics) return json({ error: "Sem dados de percurso para o período." }, 404);
+      const probe = await loadRouteDashboard(null);
+      return json({
+        ...analytics,
+        availableDays: probe?.availableDays ?? analytics.days,
+        availableMonths: listAvailableMonths(probe?.availableDays ?? [])
+      });
+    } catch (error) {
+      return failure(error, "Não foi possível agregar o período.");
+    }
+  }
+
+  if (pathname === "/api/fuel-stations") {
+    const [west, south, east, north] = ["west", "south", "east", "north"].map((key) => Number(url.searchParams.get(key)));
+    if (![west, south, east, north].every(Number.isFinite)) return json({ error: "Informe west, south, east e north." }, 400);
+    try {
+      const stations = await fetchFuelStations({ west, south, east, north });
+      return json({ stations, count: stations.length });
+    } catch (error) {
+      return failure(error, "Não foi possível consultar postos.");
+    }
+  }
+
+  if (pathname === "/api/hotels") {
+    const [west, south, east, north] = ["west", "south", "east", "north"].map((key) => Number(url.searchParams.get(key)));
+    if (![west, south, east, north].every(Number.isFinite)) return json({ error: "Informe west, south, east e north." }, 400);
+    const probes = (url.searchParams.get("probes") ?? "")
+      .split(";")
+      .map((item) => item.trim())
+      .filter(Boolean)
+      .map((item) => {
+        const [lat, lng] = item.split(",").map(Number);
+        return { latitude: lat, longitude: lng };
+      })
+      .filter((point) => Number.isFinite(point.latitude) && Number.isFinite(point.longitude))
+      .slice(0, 6);
+    try {
+      const hotels = await fetchHotels({ west, south, east, north }, probes);
+      return json({ hotels, count: hotels.length });
+    } catch (error) {
+      return failure(error, "Não foi possível consultar hotéis.");
+    }
+  }
+
+  if (pathname === "/api/sync/status") {
+    const [trackceo, ticketlog] = await Promise.all([readTrackceoSyncStatus(), readTicketlogSyncStatus()]);
+    return json({ ...trackceo, trackceo, ticketlog });
+  }
+  if (pathname === "/api/sync/trackceo" && request.method === "POST") return json(await startTrackceoSync("manual"));
+  if (pathname === "/api/sync/ticketlog" && request.method === "POST") return json(await startTicketlogSync("manual"));
+
+  if (pathname === "/api/sync/ticketlog/access" && request.method === "POST") {
+    try {
+      const body = (await request.json()) as { user?: string; password?: string };
+      return json(await saveTicketlogAccess(body.user ?? "", body.password ?? ""));
+    } catch (error) {
+      return failure(error, error instanceof Error ? error.message : "Não foi possível guardar o acesso.", 400);
+    }
+  }
+  if (pathname === "/api/sync/ticketlog/otp" && request.method === "POST") {
+    try {
+      const body = (await request.json()) as { code?: string };
+      return json(await submitTicketlogOtp(body.code ?? ""));
+    } catch (error) {
+      return failure(error, error instanceof Error ? error.message : "Não foi possível enviar o código.", 400);
+    }
+  }
+
+  if (pathname === "/api/imports/status") {
+    const [route, days, pending] = await Promise.all([loadRouteDashboard(null), getRouteAvailableDays(), pendingHistoryDays()]);
+    const lastDay = days[days.length - 1];
+    return json({
+      route: route
+        ? { available: true, vehicles: route.vehicles.length, alerts: route.alerts.length, days: days.length, source: "api" }
+        : { available: false, pendingDays: pending.length },
+      excessSpeed: lastDay
+        ? { available: true, alerts: (await speedingAlertsForDay(lastDay)).length, limitKmh: SPEED_LIMIT_KMH, source: "api" }
+        : { available: false }
+    });
+  }
+
+  if (pathname === "/api/mileage") {
+    if (!isTrackceoConfigured()) return json({ days: [], vehicles: [] });
+    try {
+      return json(await getDailyMileage(Number(url.searchParams.get("days") ?? 7)));
+    } catch (error) {
+      return failure(error, "Não foi possível consultar a quilometragem.");
+    }
+  }
+
+  if (pathname === "/api/vehicle-day") {
+    const imei = url.searchParams.get("imei");
+    if (!imei) return json({ error: "Informe o IMEI." }, 400);
+    const day = url.searchParams.get("day");
+    // Veículo ao vivo (IMEI completo) sem dia escolhido: percurso de hoje direto da Open API.
+    if (!day && isTrackceoConfigured() && /^\d{14,16}$/.test(imei)) {
+      try {
+        return json(await getLiveVehicleDay(imei));
+      } catch {
+        // Sem histórico na Open API: tenta o histórico montado.
+      }
+    }
+    const trace = await getVehicleDayTrace(imei, day);
+    if (!trace) return json({ error: "Percurso não encontrado para o dia." }, 404);
+    return json(trace);
+  }
+
+  if (pathname === "/api/playback") {
+    const imei = url.searchParams.get("imei");
+    if (!imei) return json({ error: "Informe o IMEI." }, 400);
+
+    const day = url.searchParams.get("day");
+    const importedRoute = await getRoutePlayback(imei, day);
+    if (importedRoute.length) return json({ route: importedRoute });
+
+    const dashboard = await getPreferredDashboard();
+    const localRoute = dashboard.vehicles.find((vehicle) => vehicle.imei === imei || vehicle.id === imei)?.route ?? [];
+    if (localRoute.length) return json({ route: localRoute });
+
+    if (!isTrackceoConfigured()) return json({ route: demoPlayback(imei) });
+
+    const end = Number(url.searchParams.get("end")) || Math.floor(Date.now() / 1000);
+    const begin = Number(url.searchParams.get("begin")) || end - 8 * 60 * 60;
+    try {
+      return json({ route: await getPlayback(imei, begin, end) });
+    } catch (error) {
+      return failure(error, "Não foi possível consultar o histórico.");
+    }
+  }
+
+  return json({ error: "Rota não encontrada." }, 404);
+}

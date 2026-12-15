@@ -518,8 +518,8 @@ let cached:
   | null = null;
 
 /** Relatório de percurso consolidado do histórico montado pela API TrackCEO. */
-function getParsed() {
-  const report = loadHistoryReport();
+async function getParsed() {
+  const report = await loadHistoryReport();
   if (!report) return null;
   if (cached && cached.signature === report.signature) return cached.parsed;
 
@@ -544,7 +544,7 @@ async function applyApiMileage(dashboard: DashboardData, day: string) {
 }
 
 export async function loadRouteDashboard(selectedDay: string | null = null) {
-  const parsed = getParsed();
+  const parsed = await getParsed();
   if (!parsed) return null;
 
   const day =
@@ -565,12 +565,12 @@ export async function loadRouteDashboard(selectedDay: string | null = null) {
 
 /** Dias disponíveis no relatório importado, sem montar o painel inteiro. */
 export async function getRouteAvailableDays() {
-  const parsed = getParsed();
+  const parsed = await getParsed();
   return parsed?.availableDays ?? [];
 }
 
 export async function getVehicleDayTrace(imei: string, selectedDay: string | null = null) {
-  const parsed = getParsed();
+  const parsed = await getParsed();
   if (!parsed) return null;
 
   const day =

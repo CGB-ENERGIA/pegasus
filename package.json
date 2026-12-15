@@ -13,6 +13,7 @@
     "test": "bun test"
   },
   "dependencies": {
+    "@vercel/blob": "^2.9.0",
     "lucide-react": "^0.468.0",
     "maplibre-gl": "^5.0.0",
     "playwright": "^1.66.0",

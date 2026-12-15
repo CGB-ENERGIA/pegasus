@@ -1,4 +1,4 @@
-﻿import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+﻿import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   BarChart3,
@@ -50,6 +50,8 @@ import {
   type TimeSliceId
 } from "./components/TimeAllocationDonut";
 import { MileageStrip } from "./components/MileageStrip";
+import { FuelUpload } from "./components/FuelUpload";
+import { AuthContext } from "./auth/AuthGate";
 import type {
   AlertSeverity,
   Coordinate,
@@ -88,6 +90,7 @@ interface TicketlogSyncStatus {
   message: string;
   finishedLabel: string | null;
   transactions: number | null;
+  manualUpload?: boolean;
 }
 
 const EMPTY_DATA: DashboardData = {
@@ -418,6 +421,7 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [syncStatus, setSyncStatus] = useState<TrackceoSyncStatus | null>(null);
+  const auth = useContext(AuthContext);
   const [fuelSync, setFuelSync] = useState<TicketlogSyncStatus | null>(null);
   const [fuelSyncTick, setFuelSyncTick] = useState(0);
   const [souLogUser, setSouLogUser] = useState("");
@@ -3999,6 +4003,7 @@ export default function App() {
               </strong>
             </li>
           </ul>
+          {fuelSync?.manualUpload ? <FuelUpload onUploaded={() => setFuelSyncTick((tick) => tick + 1)} /> : null}
           {fuelSync?.needsAccess ? (
             <form
               className="settings-form"
@@ -4112,6 +4117,12 @@ export default function App() {
               <Map size={16} />
               Voltar à operação
             </button>
+            {auth.required ? (
+              <button type="button" onClick={() => void auth.logout()}>
+                <X size={16} />
+                Sair
+              </button>
+            ) : null}
           </div>
         </div>
       </aside>

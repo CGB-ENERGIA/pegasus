@@ -61,22 +61,47 @@ Detalhes, medições e decisões em [TRACKCEO-API.md](TRACKCEO-API.md).
   endpoints de configuração. Não publique o servidor na internet sem uma camada de acesso (login do
   próprio sistema, VPN ou proteção na frente).
 
-## Publicação
+## Publicação no Vercel
 
-### Vercel (somente a interface)
+O Pegasus roda inteiro no Vercel: interface estática, **uma função** (`api/server.ts`, runtime Bun)
+para a API, um **Blob privado** para os dados e uma **rotina agendada** por minuto.
 
-O `vercel.json` publica o front-end (`bun run build` → `dist/`). O servidor **não roda no Vercel**:
-ele é um processo contínuo, grava em disco (`data/`), monta o histórico por horas em segundo plano
-e usa um navegador automatizado para o Ticket Log. Hospede o servidor num serviço de processo
-contínuo com disco persistente e aponte o front-end para ele:
+Como funciona lá:
 
-1. Suba o servidor (`bun run start`, porta `PORT`) com as variáveis do `.env.example` e um volume
-   persistente montado em `data/`.
-2. Defina `APP_ORIGIN` com o endereço do site no Vercel.
-3. No `vercel.json`, acrescente antes da regra existente:
-   `{ "source": "/api/:path*", "destination": "https://ENDERECO-DO-SERVIDOR/api/:path*" }`
-4. Ative a proteção de acesso do Vercel (ou um login) antes de divulgar o endereço.
+- **Só a rotina agendada fala com a TrackCEO** (`/api/cron/sync`, a cada minuto, com `CRON_SECRET`).
+  Ela grava a posição ao vivo, a quilometragem e continua a montagem do histórico de onde parou
+  (uma trava impede duas rodadas juntas). As visitas só leem o que ela gravou, então nenhum acesso
+  consome a cota da API (cerca de 1 chamada/s).
+- **Login:** todas as rotas `/api/*` exigem a senha de `APP_PASSWORD` (cookie assinado de 7 dias).
+  Sem `APP_PASSWORD` no Vercel, o sistema recusa todo acesso.
+- **Dados:** histórico, caches e planilhas ficam no Blob privado (`server/storage.ts`). Localmente a
+  mesma camada usa a pasta `data/`.
+- **Sou Log:** o robô automático não roda no Vercel. Os abastecimentos entram por envio da planilha
+  `.xlsx` em Configurações (em partes de 3 MB, por causa do limite de 4,5 MB por requisição).
+- O runtime Bun das funções do Vercel está em beta.
 
-### Servidor único
+### Passo a passo
 
-`bun run build && bun run start` serve a interface e a API na mesma porta.
+```powershell
+vercel login                      # com a conta que enxerga o time CGB
+vercel switch                     # escolha o time CGB
+vercel link --yes --project pegasus
+vercel blob create-store pegasus-data --access private --yes
+./scripts/vercel-env.ps1          # pergunta e cadastra senhas e segredos
+vercel deploy --prod
+```
+
+Subir os dados já montados localmente (evita refazer as horas de histórico):
+
+```powershell
+vercel env pull .env.vercel --environment=production
+bun --env-file=.env.vercel scripts/push-data.ts
+Remove-Item .env.vercel
+```
+
+Para publicar a cada `git push`, conecte o repositório: `vercel git connect`.
+
+### Servidor próprio (alternativa)
+
+`bun run build && bun run start` serve a interface e a API na mesma porta, com processo contínuo e
+a pasta `data/` em disco (inclui o robô do Sou Log).

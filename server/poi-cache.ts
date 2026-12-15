@@ -1,7 +1,4 @@
-import { mkdir } from "node:fs/promises";
-import { resolve } from "node:path";
-
-const cacheDirectory = resolve(import.meta.dir, "../data/cache");
+import { getJson, putJson } from "./storage";
 
 let revision = 0;
 
@@ -14,22 +11,14 @@ export function bumpPlacesRevision() {
 }
 
 export async function readPoiDisk<T>(name: string): Promise<Record<string, T>> {
-  try {
-    const file = Bun.file(resolve(cacheDirectory, name));
-    if (!(await file.exists())) return {};
-    const parsed = (await file.json()) as { entries?: Record<string, T> };
-    return parsed.entries && typeof parsed.entries === "object" ? parsed.entries : {};
-  } catch {
-    return {};
-  }
+  const parsed = await getJson<{ entries?: Record<string, T> }>(`cache/${name}`);
+  return parsed?.entries && typeof parsed.entries === "object" ? parsed.entries : {};
 }
 
 export async function writePoiDisk<T>(name: string, entries: Record<string, T>) {
   try {
-    await mkdir(cacheDirectory, { recursive: true });
-    const path = resolve(cacheDirectory, name);
-    await Bun.write(path, JSON.stringify({ entries }));
+    await putJson(`cache/${name}`, { entries });
   } catch {
-    // O cache em memória continua valendo se o disco falhar.
+    // O cache em memória continua valendo se o armazenamento falhar.
   }
 }

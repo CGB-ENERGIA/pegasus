@@ -1,4 +1,5 @@
 import { resolve } from "node:path";
+import { onVercel } from "./storage";
 
 export interface TicketlogSyncStatus {
   configured: boolean;
@@ -14,6 +15,27 @@ export interface TicketlogSyncStatus {
   transactions: number | null;
   lastStamp: string | null;
   error: string | null;
+  /** Sem o robô (ex.: Vercel): os abastecimentos entram por envio de arquivo. */
+  manualUpload?: boolean;
+}
+
+function unavailableStatus(): TicketlogSyncStatus {
+  return {
+    configured: false,
+    needsAccess: false,
+    needsOtp: false,
+    running: false,
+    state: "idle",
+    message: "Sou Log automático indisponível aqui: envie o arquivo de abastecimentos.",
+    startedAt: null,
+    finishedAt: null,
+    updatedAt: null,
+    finishedLabel: null,
+    transactions: null,
+    lastStamp: null,
+    error: null,
+    manualUpload: true
+  };
 }
 
 const statusPath = resolve(import.meta.dir, "../data/sync/ticketlog-status.json");
@@ -87,6 +109,7 @@ async function idleStatus(): Promise<TicketlogSyncStatus> {
 }
 
 export async function readTicketlogSyncStatus(): Promise<TicketlogSyncStatus> {
+  if (onVercel) return unavailableStatus();
   const file = Bun.file(statusPath);
   const base = await idleStatus();
   if (!(await file.exists())) return base;
@@ -109,6 +132,7 @@ export async function readTicketlogSyncStatus(): Promise<TicketlogSyncStatus> {
 }
 
 export async function saveTicketlogAccess(user: string, password: string) {
+  if (onVercel) throw new Error("O acesso ao Sou Log não é guardado aqui: envie o arquivo de abastecimentos.");
   const cleanUser = user.trim();
   if (!cleanUser || !password) {
     throw new Error("Informe o e-mail ou CPF e a senha do Sou Log.");
@@ -118,6 +142,7 @@ export async function saveTicketlogAccess(user: string, password: string) {
 }
 
 export async function submitTicketlogOtp(code: string) {
+  if (onVercel) throw new Error("O Sou Log automático não roda aqui.");
   const clean = code.replace(/\s+/g, "");
   if (!/^\d{4,8}$/.test(clean)) {
     throw new Error("Informe o código numérico do Sou Log.");
@@ -131,6 +156,7 @@ export async function submitTicketlogOtp(code: string) {
 }
 
 export async function startTicketlogSync(reason: "boot" | "interval" | "manual" = "manual") {
+  if (onVercel) return unavailableStatus();
   if (!(await configured())) return readTicketlogSyncStatus();
   if (running) return readTicketlogSyncStatus();
 
@@ -203,7 +229,7 @@ export async function startTicketlogSync(reason: "boot" | "interval" | "manual" 
 }
 
 export function startTicketlogScheduler() {
-  if (schedulerStarted) return;
+  if (schedulerStarted || onVercel) return;
   schedulerStarted = true;
   void (async () => {
     if (await configured()) void startTicketlogSync("boot");

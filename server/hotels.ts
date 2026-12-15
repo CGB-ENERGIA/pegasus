@@ -1,3 +1,4 @@
+import hotelSeedData from "../data/pois/hotels-seed.json";
 import { resolve } from "node:path";
 import { bumpPlacesRevision, readPoiDisk, writePoiDisk } from "./poi-cache";
 
@@ -58,19 +59,8 @@ function inBounds(
 
 async function loadSeedHotels() {
   if (seedCache) return seedCache;
-  try {
-    const path = resolve(import.meta.dir, "../data/pois/hotels-seed.json");
-    const file = Bun.file(path);
-    if (!(await file.exists())) {
-      seedCache = [];
-      return seedCache;
-    }
-    seedCache = (await file.json()) as Hotel[];
-    return seedCache;
-  } catch {
-    seedCache = [];
-    return seedCache;
-  }
+  seedCache = Array.isArray(hotelSeedData) ? (hotelSeedData as Hotel[]) : [];
+  return seedCache;
 }
 
 function mergeHotels(groups: Hotel[][]) {

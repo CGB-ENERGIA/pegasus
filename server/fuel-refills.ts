@@ -1,5 +1,7 @@
-import { resolve } from "node:path";
 import * as XLSX from "xlsx";
+import { store } from "./storage";
+
+export const FUEL_REFILLS_KEY = "imports/fuel-refills.xlsx";
 
 export interface FuelRefill {
   id: string;
@@ -20,8 +22,7 @@ export interface FuelRefill {
 }
 
 interface CacheEntry {
-  path: string;
-  mtimeMs: number;
+  etag: string;
   refills: FuelRefill[];
   byDay: Map<string, FuelRefill[]>;
   byPlateDay: Map<string, FuelRefill[]>;
@@ -83,16 +84,30 @@ function normalizePlate(value: unknown) {
     .replace(/[^A-Z0-9]/g, "");
 }
 
-export async function loadFuelRefills(filePath = resolve(import.meta.dir, "../data/imports/fuel-refills.xlsx")) {
-  const file = Bun.file(filePath);
-  if (!(await file.exists())) return [] as FuelRefill[];
+let statCheckedAt = 0;
+let lastEtag = "";
 
-  const stat = await file.stat();
-  if (cache && cache.path === filePath && cache.mtimeMs === stat.mtimeMs) {
-    return cache.refills;
+/** Identificador da versão atual do arquivo de abastecimentos (vazio se não houver). */
+export async function fuelRefillsStamp() {
+  const info = await store.stat(FUEL_REFILLS_KEY);
+  return info ? info.etag : "";
+}
+
+export async function loadFuelRefills() {
+  // Conferir o armazenamento a cada chamada custa uma ida à rede; 10 s bastam.
+  if (cache && Date.now() - statCheckedAt < 10_000) return cache.refills;
+  const info = await store.stat(FUEL_REFILLS_KEY);
+  statCheckedAt = Date.now();
+  if (!info) {
+    cache = null;
+    return [] as FuelRefill[];
   }
+  if (cache && cache.etag === info.etag) return cache.refills;
+  const bytes = await store.getBytes(FUEL_REFILLS_KEY);
+  if (!bytes) return [] as FuelRefill[];
+  lastEtag = info.etag;
 
-  const workbook = XLSX.read(Buffer.from(await file.arrayBuffer()), {
+  const workbook = XLSX.read(Buffer.from(bytes), {
     type: "buffer",
     cellDates: true
   });
@@ -147,15 +162,13 @@ export async function loadFuelRefills(filePath = resolve(import.meta.dir, "../da
     byPlateDay.set(plateKey, plateList);
   }
 
-  cache = { path: filePath, mtimeMs: stat.mtimeMs, refills, byDay, byPlateDay };
+  cache = { etag: lastEtag, refills, byDay, byPlateDay };
   return refills;
 }
 
 export async function getFuelRefillsForDay(
-  day: string | null,
-  filePath = resolve(import.meta.dir, "../data/imports/fuel-refills.xlsx")
-) {
-  await loadFuelRefills(filePath);
+  day: string | null) {
+  await loadFuelRefills();
   if (!cache) return [] as FuelRefill[];
   if (!day) return cache.refills;
   return cache.byDay.get(day) ?? [];
@@ -163,10 +176,8 @@ export async function getFuelRefillsForDay(
 
 export async function getFuelRefillsForRange(
   from: string,
-  to: string,
-  filePath = resolve(import.meta.dir, "../data/imports/fuel-refills.xlsx")
-) {
-  await loadFuelRefills(filePath);
+  to: string) {
+  await loadFuelRefills();
   if (!cache) return [] as FuelRefill[];
   const start = from <= to ? from : to;
   const end = from <= to ? to : from;
@@ -175,18 +186,14 @@ export async function getFuelRefillsForRange(
 
 export async function getFuelRefillsForPlateDay(
   plate: string,
-  day: string | null,
-  filePath = resolve(import.meta.dir, "../data/imports/fuel-refills.xlsx")
-) {
-  await loadFuelRefills(filePath);
+  day: string | null) {
+  await loadFuelRefills();
   if (!cache || !day) return [] as FuelRefill[];
   return cache.byPlateDay.get(`${normalizePlate(plate)}:${day}`) ?? [];
 }
 
-export async function fuelRefillStats(
-  filePath = resolve(import.meta.dir, "../data/imports/fuel-refills.xlsx")
-) {
-  const refills = await loadFuelRefills(filePath);
+export async function fuelRefillStats() {
+  const refills = await loadFuelRefills();
   const days = [...(cache?.byDay.keys() ?? [])].sort();
   const plates = new Set(refills.map((item) => item.plate));
   return {

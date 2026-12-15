@@ -1,7 +1,6 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
 import type { OperationAlert } from "../src/types";
 import { parseVehicleLabel } from "./import-shared";
+import { getJson, onVercel, putJson, store } from "./storage";
 import {
   fetchPlaybackPoints,
   getDeviceLastSeen,
@@ -59,8 +58,8 @@ interface HistoryDayFile {
 }
 
 const FILE_VERSION = 1;
-const HISTORY_DIR = resolve(import.meta.dir, "../data/history");
-const STATUS_PATH = resolve(import.meta.dir, "../data/sync/trackceo-status.json");
+const STATUS_KEY = "sync/trackceo-status.json";
+const MANIFEST_KEY = "history-meta/manifest.json";
 
 /** Dias fechados que o histórico mantém atualizados. */
 export const HISTORY_DAYS = Math.max(1, Number(Bun.env.TRACKCEO_HISTORY_DAYS) || 14);
@@ -328,47 +327,56 @@ export function buildHistoryVehicle(device: DeviceConfig, raw: Parameters<typeof
 // Arquivos por dia
 // ---------------------------------------------------------------------------
 
-function dayPath(day: string) {
-  return resolve(HISTORY_DIR, `${day}.json`);
+const dayKey = (day: string) => `history/${day}.json`;
+const DAY_KEY_PATTERN = /^history\/(\d{4}-\d{2}-\d{2})\.json$/;
+
+async function readDay(day: string): Promise<HistoryDayFile | null> {
+  const parsed = await getJson<HistoryDayFile>(dayKey(day));
+  return parsed && parsed.version === FILE_VERSION ? parsed : null;
 }
 
-function readDay(day: string): HistoryDayFile | null {
-  try {
-    const parsed = JSON.parse(readFileSync(dayPath(day), "utf8")) as HistoryDayFile;
-    return parsed.version === FILE_VERSION ? parsed : null;
-  } catch {
-    return null;
+type Manifest = Record<string, { complete: boolean; builtAt: number }>;
+
+/** Quais dias estão completos, sem baixar os arquivos grandes de cada dia. */
+async function readManifest(): Promise<Manifest> {
+  const stored = await getJson<Manifest>(MANIFEST_KEY);
+  if (stored) return stored;
+  // Primeira vez (ou arquivo antigo): reconstrói a partir dos próprios dias.
+  const rebuilt: Manifest = {};
+  for (const day of await listDayFiles()) {
+    const file = await readDay(day);
+    if (file) rebuilt[day] = { complete: file.complete, builtAt: file.builtAt };
   }
+  if (Object.keys(rebuilt).length) await putJson(MANIFEST_KEY, rebuilt);
+  return rebuilt;
 }
 
-function writeDay(file: HistoryDayFile) {
-  mkdirSync(HISTORY_DIR, { recursive: true });
-  const target = dayPath(file.day);
-  const temp = `${target}.tmp`;
-  writeFileSync(temp, JSON.stringify(file));
-  renameSync(temp, target);
+async function writeDay(file: HistoryDayFile) {
+  await putJson(dayKey(file.day), file);
+  const manifest = await readManifest();
+  manifest[file.day] = { complete: file.complete, builtAt: file.builtAt };
+  await putJson(MANIFEST_KEY, manifest);
 }
 
-function listDayFiles() {
-  if (!existsSync(HISTORY_DIR)) return [] as string[];
-  return readdirSync(HISTORY_DIR)
-    .filter((name) => /^\d{4}-\d{2}-\d{2}\.json$/.test(name))
-    .map((name) => name.slice(0, 10))
-    .sort();
+async function listDayInfos() {
+  return (await store.list("history/")).filter((info) => DAY_KEY_PATTERN.test(info.key));
 }
 
-function pruneOldDays() {
-  const days = listDayFiles();
+async function listDayFiles() {
+  return (await listDayInfos()).map((info) => info.key.replace(DAY_KEY_PATTERN, "$1")).sort();
+}
+
+async function pruneOldDays() {
   const limit = brtDay(KEEP_DAYS);
-  for (const day of days) {
-    if (day < limit) {
-      try {
-        renameSync(dayPath(day), `${dayPath(day)}.old`);
-      } catch {
-        // Sem problema se não conseguir arquivar.
-      }
-    }
+  const manifest = await readManifest();
+  let changed = false;
+  for (const day of await listDayFiles()) {
+    if (day >= limit) continue;
+    await store.del(dayKey(day));
+    delete manifest[day];
+    changed = true;
   }
+  if (changed) await putJson(MANIFEST_KEY, manifest);
 }
 
 // ---------------------------------------------------------------------------
@@ -389,20 +397,9 @@ export interface HistoryReport {
 }
 
 let reportCache: { checkedAt: number; report: HistoryReport | null } | null = null;
-const SIGNATURE_TTL_MS = 3_000;
-
-function currentSignature() {
-  return listDayFiles()
-    .map((day) => {
-      try {
-        const info = statSync(dayPath(day));
-        return `${day}:${info.size}:${Math.round(info.mtimeMs)}`;
-      } catch {
-        return day;
-      }
-    })
-    .join("|");
-}
+let reportLoading: Promise<HistoryReport | null> | null = null;
+/** No Vercel cada conferência é uma chamada ao armazenamento: confere com menos frequência. */
+const SIGNATURE_TTL_MS = onVercel ? 30_000 : 3_000;
 
 function toMs(value: string) {
   return Date.parse(`${value.replace(" ", "T")}-03:00`);
@@ -457,11 +454,18 @@ function mergeAcrossDays(segments: HistorySegment[]) {
 }
 
 /** Relatório consolidado dos dias completos (com cache por assinatura dos arquivos). */
-export function loadHistoryReport(): HistoryReport | null {
-  const now = Date.now();
-  if (reportCache && now - reportCache.checkedAt < SIGNATURE_TTL_MS) return reportCache.report;
+export async function loadHistoryReport(): Promise<HistoryReport | null> {
+  if (reportCache && Date.now() - reportCache.checkedAt < SIGNATURE_TTL_MS) return reportCache.report;
+  reportLoading ??= buildHistoryReport().finally(() => {
+    reportLoading = null;
+  });
+  return reportLoading;
+}
 
-  const signature = currentSignature();
+async function buildHistoryReport(): Promise<HistoryReport | null> {
+  const now = Date.now();
+  const infos = await listDayInfos();
+  const signature = infos.map((info) => `${info.key}:${info.etag}`).join("|");
   if (reportCache?.report && reportCache.report.signature === signature) {
     reportCache.checkedAt = now;
     return reportCache.report;
@@ -471,8 +475,8 @@ export function loadHistoryReport(): HistoryReport | null {
   const byVehicle = new Map<string, HistoryReport["vehicles"][number]>();
   const speedingByDay = new Map<string, HistoryReport["speedingByDay"] extends Map<string, infer V> ? V : never>();
 
-  for (const day of listDayFiles()) {
-    const file = readDay(day);
+  for (const day of infos.map((info) => info.key.replace(DAY_KEY_PATTERN, "$1"))) {
+    const file = await readDay(day);
     if (!file?.complete || !file.vehicles.length) continue;
     days.push(day);
     const speedingRows: Array<Pick<HistoryVehicle, "id" | "code" | "plate" | "name" | "speeding">> = [];
@@ -521,8 +525,8 @@ export function loadHistoryReport(): HistoryReport | null {
 }
 
 /** Alertas de excesso de velocidade do dia (substitui o relatório de excesso do portal). */
-export function speedingAlertsForDay(day: string): OperationAlert[] {
-  const report = loadHistoryReport();
+export async function speedingAlertsForDay(day: string): Promise<OperationAlert[]> {
+  const report = await loadHistoryReport();
   const rows = report?.speedingByDay.get(day) ?? [];
   const idOverride = new Map(report?.vehicles.map((v) => [v.plate, v.id]) ?? []);
   return rows
@@ -567,24 +571,35 @@ function dayRange(day: string) {
 }
 
 /** Dias da janela que ainda não estão completos. */
-export function pendingHistoryDays() {
-  return historyTargetDays().filter((day) => !readDay(day)?.complete);
+export async function pendingHistoryDays() {
+  const manifest = await readManifest();
+  return historyTargetDays().filter((day) => !manifest[day]?.complete);
 }
 
 /**
  * Baixa do /api/playback os dias pendentes (do mais recente ao mais antigo), um veículo por vez,
  * gravando o progresso para retomar depois de um reinício.
  */
-export async function syncHistory(onProgress?: (progress: HistorySyncProgress) => void) {
-  const pending = pendingHistoryDays();
-  if (!pending.length) return { days: 0, vehicles: 0 };
+export interface HistorySyncOptions {
+  onProgress?: (progress: HistorySyncProgress) => void;
+  /** Instante (ms) em que a rodada deve parar; o que faltar continua na próxima. */
+  deadlineAt?: number;
+  /** Chamado entre aparelhos (ex.: para atualizar a posição ao vivo no meio da rodada). */
+  onTick?: () => Promise<void> | void;
+}
+
+export async function syncHistory(options: HistorySyncOptions = {}) {
+  const { onProgress, deadlineAt, onTick } = options;
+  const timeUp = () => Boolean(deadlineAt && Date.now() >= deadlineAt);
+  const pending = await pendingHistoryDays();
+  if (!pending.length) return { days: 0, vehicles: 0, interrupted: false };
 
   const [devices, lastSeen] = await Promise.all([getDevices(), getDeviceLastSeen()]);
   let totalVehicles = 0;
 
   for (const [dayIndex, day] of pending.entries()) {
     const { begin, end } = dayRange(day);
-    const existing = readDay(day);
+    const existing = await readDay(day);
     const file: HistoryDayFile = existing ?? {
       version: FILE_VERSION,
       day,
@@ -639,42 +654,43 @@ export async function syncHistory(onProgress?: (progress: HistorySyncProgress) =
       });
       if (completed % 25 === 0) {
         file.builtAt = Date.now();
-        writeDay(file);
+        await writeDay(file);
       }
     };
 
     // Algumas chamadas de percurso em paralelo: a resposta é grande e o limite da API é por taxa.
     await Promise.all(
       Array.from({ length: Math.min(DEVICE_CONCURRENCY, todo.length) }, async () => {
-        while (nextIndex < todo.length) {
+        while (nextIndex < todo.length && !timeUp()) {
           const device = todo[nextIndex];
           nextIndex += 1;
           await processDevice(device);
+          await onTick?.();
           await sleep(DEVICE_GAP_MS);
         }
       })
     );
 
-    file.complete = failed === 0;
+    const interrupted = nextIndex < todo.length;
+    file.complete = failed === 0 && !interrupted;
     file.builtAt = Date.now();
-    writeDay(file);
+    await writeDay(file);
+    if (interrupted) return { days: dayIndex, vehicles: totalVehicles, interrupted: true };
   }
 
-  pruneOldDays();
-  return { days: pending.length, vehicles: totalVehicles };
+  await pruneOldDays();
+  return { days: pending.length, vehicles: totalVehicles, interrupted: false };
 }
 
-export function writeStatus(patch: Record<string, unknown>) {
+export async function writeStatus(patch: Record<string, unknown>) {
   try {
-    mkdirSync(resolve(import.meta.dir, "../data/sync"), { recursive: true });
-    let current: Record<string, unknown> = {};
-    try {
-      current = JSON.parse(readFileSync(STATUS_PATH, "utf8"));
-    } catch {
-      current = {};
-    }
-    writeFileSync(STATUS_PATH, JSON.stringify({ ...current, ...patch }, null, 2));
+    const current = (await getJson<Record<string, unknown>>(STATUS_KEY)) ?? {};
+    await putJson(STATUS_KEY, { ...current, ...patch });
   } catch {
     // Status é informativo.
   }
+}
+
+export async function readStatus<T = Record<string, unknown>>() {
+  return getJson<T>(STATUS_KEY);
 }

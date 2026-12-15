@@ -1,11 +1,12 @@
-import { resolve } from "node:path";
+import fuelSeedData from "../data/pois/fuel-seed.json";
+import hotelSeedData from "../data/pois/hotels-seed.json";
 import { annotateStopsWithRefills, refillInsightsByPlate } from "../src/map/fuel-refills";
 import { annotateStopsWithFuel } from "../src/map/fuel";
 import { annotateStopsWithHotels } from "../src/map/hotels";
 import type { FuelStation, FuelRefill, Hotel, StopPoint, Vehicle } from "../src/types";
 import { buildFuelAudit, type FuelAudit } from "../src/map/fuel-audit";
 import { vehicleMoved } from "../src/map/movement";
-import { getFuelRefillsForRange } from "./fuel-refills";
+import { fuelRefillsStamp, getFuelRefillsForRange } from "./fuel-refills";
 import { fetchFuelStations, peekFuelStations } from "./fuel-stations";
 import { fetchHotels, peekHotels } from "./hotels";
 import { placesRevision } from "./poi-cache";
@@ -105,27 +106,11 @@ function monthLabel(monthId: string) {
 }
 
 async function loadFuelSeed(): Promise<FuelStation[]> {
-  try {
-    const path = resolve(import.meta.dir, "../data/pois/fuel-seed.json");
-    const file = Bun.file(path);
-    if (!(await file.exists())) return [];
-    const parsed = (await file.json()) as FuelStation[];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
+  return Array.isArray(fuelSeedData) ? (fuelSeedData as FuelStation[]) : [];
 }
 
 async function loadHotelSeed(): Promise<Hotel[]> {
-  try {
-    const path = resolve(import.meta.dir, "../data/pois/hotels-seed.json");
-    const file = Bun.file(path);
-    if (!(await file.exists())) return [];
-    const parsed = (await file.json()) as Hotel[];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
+  return Array.isArray(hotelSeedData) ? (hotelSeedData as Hotel[]) : [];
 }
 
 function estimateMoving(vehicle: Vehicle) {
@@ -301,7 +286,6 @@ function emptyAudit(): FuelAudit {
 }
 
 export async function buildRangeAnalytics(
-  fuelRefillsPath: string,
   from: string,
   to: string
 ): Promise<RangeAnalytics | null> {
@@ -309,8 +293,7 @@ export async function buildRangeAnalytics(
   if (!probe?.availableDays?.length) return null;
 
   const days = daysBetween(from, to, probe.availableDays);
-  const fuelFile = Bun.file(fuelRefillsPath);
-  const fuelStamp = (await fuelFile.exists()) ? (await fuelFile.stat()).mtimeMs : 0;
+  const fuelStamp = await fuelRefillsStamp();
   const cacheKey = `v12:${days[0] ?? from}:${days[days.length - 1] ?? to}:${days.length}:${fuelStamp}:${placesRevision()}`;
   const cached = analyticsCache.get(cacheKey);
   if (cached && Date.now() - cached.builtAt < ANALYTICS_CACHE_MS) {
@@ -346,7 +329,7 @@ export async function buildRangeAnalytics(
     }
   }
 
-  const rangeRefills = await getFuelRefillsForRange(days[0], days[days.length - 1], fuelRefillsPath);
+  const rangeRefills = await getFuelRefillsForRange(days[0], days[days.length - 1]);
   const refillsByDay = new Map<string, FuelRefill[]>();
   for (const refill of rangeRefills) {
     const list = refillsByDay.get(refill.day) ?? [];
