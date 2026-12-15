@@ -20,6 +20,12 @@ interface OperationsMapProps {
   hotels?: Hotel[];
   /** Programação do SGPO por equipe: pinos numerados e linha tracejada na ordem do dia. */
   plan?: TeamPlan[];
+  /** Quando definido, veículos fora do conjunto ficam esmaecidos e sem rótulo. */
+  highlightIds?: ReadonlySet<string> | null;
+  /** Deslocamentos do almoço: linhas tracejadas âmbar sob os marcadores. */
+  lunchTrips?: Coordinate[][];
+  /** Quando muda, o mapa se ajusta aos veículos com coordenadas válidas. */
+  fitKey?: string;
 }
 
 function validCoordinate(latitude: number, longitude: number) {
@@ -521,6 +527,7 @@ async function installOperationalLayers(map: Map) {
     "hotels",
     "plan-lines",
     "plan-points",
+    "lunch",
     "playback"
   ] as const;
   for (const source of plainSources) {
@@ -548,6 +555,18 @@ async function installOperationalLayers(map: Map) {
     }
   };
 
+  add({
+    id: "lunch-lines",
+    type: "line",
+    source: "lunch",
+    paint: {
+      "line-color": "#f2c94c",
+      "line-width": 3,
+      "line-opacity": 0.85,
+      "line-dasharray": [2, 1.4]
+    },
+    layout: { "line-cap": "round", "line-join": "round" }
+  });
   add({
     id: "route-shadow",
     type: "line",
@@ -878,7 +897,7 @@ async function installOperationalLayers(map: Map) {
     paint: {
       "circle-radius": ["case", ["get", "selected"], 16, 12],
       "circle-color": "#121010",
-      "circle-opacity": 0.75
+      "circle-opacity": ["case", ["==", ["get", "dim"], 1], 0.2, 0.75]
     }
   });
   add({
@@ -906,7 +925,8 @@ async function installOperationalLayers(map: Map) {
       "icon-allow-overlap": true,
       "icon-ignore-placement": true,
       "icon-anchor": "center"
-    }
+    },
+    paint: { "icon-opacity": ["case", ["==", ["get", "dim"], 1], 0.28, 1] }
   });
   add({
     id: "playback-halo",
@@ -958,12 +978,18 @@ export function OperationsMap({
   basemap = "dark",
   fuelStations = [],
   hotels = [],
-  plan = []
+  plan = [],
+  highlightIds = null,
+  lunchTrips = [],
+  fitKey
 }: OperationsMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<Map | null>(null);
   const onSelectRef = useRef(onSelect);
   const fittedAllRef = useRef(false);
+  const lastExternalFit = useRef<string | undefined>(undefined);
+  const vehiclesRef = useRef(vehicles);
+  vehiclesRef.current = vehicles;
   const lastFitId = useRef<string | null>(null);
   const userMovedMap = useRef(false);
   const hoverPopupRef = useRef<maplibregl.Popup | null>(null);
@@ -1323,6 +1349,7 @@ export function OperationsMap({
               status: vehicle.status,
               icon: vehicleMoved(vehicle) ? vehicle.status : "idle",
               selected: vehicle.id === selectedId,
+              dim: highlightIds && !highlightIds.has(vehicle.id) ? 1 : 0,
               heading: Number.isFinite(vehicle.heading) ? vehicle.heading : 0,
               plate: vehicle.plate,
               team: team || vehicle.name,
@@ -1342,10 +1369,10 @@ export function OperationsMap({
       });
 
       const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      const fitKey = `${selectedId ?? "all"}:${activeRoute.length}:${activeStops.length}`;
+      const selectionFitKey = `${selectedId ?? "all"}:${activeRoute.length}:${activeStops.length}`;
       if (playing || userMovedMap.current) return;
 
-      if (selected && fitKey !== lastFitId.current) {
+      if (selected && selectionFitKey !== lastFitId.current) {
         // Prioriza a sequência de paradas (mais legível) e só completa com trechos.
         const focus = [
           ...mappedCoords,
@@ -1370,7 +1397,7 @@ export function OperationsMap({
             maxZoom: 12.2,
             duration: reducedMotion ? 0 : 650
           });
-          lastFitId.current = fitKey;
+          lastFitId.current = selectionFitKey;
           fittedAllRef.current = true;
         }
         return;
@@ -1407,8 +1434,50 @@ export function OperationsMap({
     playing,
     fuelStations,
     hotels,
+    highlightIds,
     layersEpoch
   ]);
+
+  // Camada do almoço.
+  useEffect(() => {
+    const map = mapRef.current;
+    const source = map?.getSource("lunch") as GeoJSONSource | undefined;
+    if (!map || !source) return;
+    source.setData({
+      type: "FeatureCollection",
+      features: lunchTrips
+        .map((trip) =>
+          trip
+            .filter((point) => validCoordinate(point.latitude, point.longitude))
+            .map((point) => [point.longitude, point.latitude] as [number, number])
+        )
+        .filter((coordinates) => coordinates.length >= 2)
+        .map((coordinates) => ({
+          type: "Feature" as const,
+          properties: {},
+          geometry: { type: "LineString" as const, coordinates }
+        }))
+    });
+  }, [lunchTrips, layersEpoch]);
+
+  // Enquadramento pedido de fora (troca de filtro): só veículos com coordenadas válidas.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || fitKey === undefined || fitKey === lastExternalFit.current || selectedId) return;
+    const coords = vehiclesRef.current
+      .filter((vehicle) => validCoordinate(vehicle.latitude, vehicle.longitude))
+      .map((vehicle) => [vehicle.longitude, vehicle.latitude] as [number, number]);
+    if (!coords.length) return;
+    lastExternalFit.current = fitKey;
+    const bounds = coords.reduce(
+      (result, coordinate) => result.extend(coordinate),
+      new LngLatBounds(coords[0], coords[0])
+    );
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    map.fitBounds(bounds, { padding: 72, maxZoom: 12, duration: reducedMotion ? 0 : 500 });
+    fittedAllRef.current = true;
+    userMovedMap.current = false;
+  }, [fitKey, layersEpoch, selectedId, vehicles.length > 0]);
 
   // Programação do SGPO: pinos numerados e linha tracejada por equipe; a equipe do veículo
   // selecionado fica em destaque.
