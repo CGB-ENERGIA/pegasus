@@ -7,6 +7,7 @@ import {
   BusFront,
   CarFront,
   ChevronDown,
+  ClipboardList,
   ChevronLeft,
   ChevronUp,
   Clock3,
@@ -50,12 +51,14 @@ import {
   type TimeSliceId
 } from "./components/TimeAllocationDonut";
 import { MileageStrip } from "./components/MileageStrip";
+import { PlanList } from "./components/PlanList";
 import { FuelUpload } from "./components/FuelUpload";
 import { AuthContext } from "./auth/AuthGate";
 import type {
   AlertSeverity,
   Coordinate,
   DashboardData,
+  DayPlan,
   FuelRefill,
   FuelStation,
   Hotel,
@@ -477,6 +480,8 @@ export default function App() {
   const [stationsReady, setStationsReady] = useState(false);
   const [hotelsReady, setHotelsReady] = useState(false);
   const [showHotels, setShowHotels] = useState(true);
+  const [showPlan, setShowPlan] = useState(false);
+  const [planDay, setPlanDay] = useState<DayPlan | null>(null);
   const [fuelRefills, setFuelRefills] = useState<FuelRefill[]>([]);
   const requestedRoutes = useRef(new Set<string>());
   const loadedTraceKey = useRef<string | null>(null);
@@ -521,6 +526,25 @@ export default function App() {
     },
     [selectedDay]
   );
+
+  // Programação do SGPO do dia mostrado no mapa (hoje, no ao vivo); relê a cada minuto.
+  const planDayKey = selectedDay ?? data.selectedDay ?? new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
+  useEffect(() => {
+    let cancelled = false;
+    const load = () =>
+      fetch(`/api/programacao?day=${planDayKey}`)
+        .then(async (response) => (response.ok ? ((await response.json()) as DayPlan) : null))
+        .then((payload) => {
+          if (!cancelled && payload) setPlanDay(payload);
+        })
+        .catch(() => undefined);
+    void load();
+    const timer = window.setInterval(load, 60_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [planDayKey]);
 
   useEffect(() => {
     if (!liveAvailable || mileage) return;
@@ -1784,6 +1808,12 @@ export default function App() {
       ) ?? null
     );
   }, [data.vehicles, mileage, selectedId]);
+
+  /** Programação do SGPO da equipe do veículo selecionado. */
+  const selectedTeamPlan = useMemo(
+    () => planDay?.teams.find((team) => team.vehicleId !== null && team.vehicleId === selectedId) ?? null,
+    [planDay, selectedId]
+  );
 
   /** Há Open API configurada? O painel ao vivo existe quando o dia escolhido é nulo. */
   const trackceoLive = data.source === "trackceo" || (data.source === "import" && liveAvailable);
@@ -3171,6 +3201,28 @@ export default function App() {
                   <span className="map-chrome-label">Hotéis</span>
                 </button>
                 <button
+                  className={`compact-button ${showPlan ? "is-active" : ""}`}
+                  onClick={() => setShowPlan((value) => !value)}
+                  aria-pressed={showPlan}
+                  disabled={planDay?.configured === false}
+                  aria-label={
+                    planDay?.configured === false
+                      ? "Programação indisponível: SGPO não configurado"
+                      : `${showPlan ? "Ocultar" : "Mostrar"} programação das equipes${planDay?.stale ? " (desatualizada)" : ""}`
+                  }
+                  title={
+                    planDay?.configured === false
+                      ? "SGPO não configurado"
+                      : planDay?.stale
+                        ? "Programação desatualizada"
+                        : "Programação das equipes (SGPO)"
+                  }
+                >
+                  <ClipboardList size={15} />
+                  <span className="map-chrome-label">Programação</span>
+                  {planDay?.stale && planDay.configured ? <i className="plan-stale-dot" aria-hidden="true" /> : null}
+                </button>
+                <button
                   className="compact-button"
                   onClick={() => setMapMaximized((value) => !value)}
                   aria-label={mapMaximized ? "Restaurar layout" : "Maximizar mapa"}
@@ -3204,6 +3256,7 @@ export default function App() {
                   basemap={basemap}
                   fuelStations={showFuelStations ? fuelStations : []}
                   hotels={showHotels ? hotels : []}
+                  plan={showPlan ? (planDay?.teams ?? []) : []}
                 />
               </Suspense>
             ) : (
@@ -3404,6 +3457,9 @@ export default function App() {
                 )}
                 {!summaryMinimized && selectedMileage ? (
                   <MileageStrip days={mileage?.days ?? []} km={selectedMileage.km} />
+                ) : null}
+                {!summaryMinimized && planDay?.configured ? (
+                  <PlanList team={selectedTeamPlan} stale={planDay.stale} />
                 ) : null}
                 {!summaryMinimized && (
                   <button className="route-action" onClick={() => goToSection("historico")}>

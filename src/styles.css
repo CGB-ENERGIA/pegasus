@@ -3436,3 +3436,113 @@ button {
 .mileage-value {
   color: var(--chalk);
 }
+
+.plan-stale-dot {
+  width: 7px;
+  height: 7px;
+  margin-left: 2px;
+  background: var(--warn);
+  border-radius: 50%;
+}
+
+.plan-list {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  margin-top: 10px;
+  background: rgba(12, 19, 22, 0.45);
+  border: 1px solid var(--asphalt-700);
+  border-radius: 6px;
+}
+
+.plan-list-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.plan-list-head small {
+  color: var(--chalk-muted);
+  font-size: 10px;
+}
+
+.plan-list-head b {
+  font-size: 11px;
+}
+
+.plan-list-stale {
+  margin: 0;
+  color: var(--warn);
+  font-size: 11px;
+}
+
+.plan-list-empty {
+  margin: 0;
+  color: var(--chalk-muted);
+  font-size: 11px;
+}
+
+.plan-list ol {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plan-list li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.plan-order {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  color: var(--on-accent);
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--accent);
+  border-radius: 50%;
+}
+
+.plan-main {
+  display: grid;
+  min-width: 0;
+}
+
+.plan-main b {
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.plan-main small {
+  color: var(--chalk-muted);
+  font-size: 10px;
+}
+
+.plan-status {
+  color: var(--chalk-muted);
+  font-size: 10px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.plan-status-andamento {
+  color: var(--accent-text);
+}
+
+.plan-status-concluida,
+.plan-status-obra_concluida {
+  color: var(--field-green);
+}
+
+.plan-status-incidente {
+  color: var(--warn);
+}

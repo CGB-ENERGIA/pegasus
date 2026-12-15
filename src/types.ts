@@ -111,3 +111,40 @@ export interface DashboardData {
   alerts: OperationAlert[];
 }
 
+
+/** Obra programada no SGPO para uma equipe, já na ordem do dia. */
+export interface PlannedWork {
+  id: number;
+  /** Posição na ordem do dia da equipe, a partir de 1. */
+  order: number;
+  time: string | null;
+  status: string;
+  kind: string | null;
+  category: string | null;
+  pep: string | null;
+  note: string | null;
+  city: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  points: Array<{ code: string; latitude: number; longitude: number }>;
+}
+
+export interface TeamPlan {
+  /** Prefixo da equipe no SGPO (ex.: MA-BCB-O001M). */
+  prefix: string;
+  vehicleId: string | null;
+  vehicleName: string | null;
+  works: PlannedWork[];
+}
+
+export interface DayPlan {
+  day: string;
+  configured: boolean;
+  updatedAt: number | null;
+  /** A leitura do SGPO está velha ou falhou: mostrar com aviso. */
+  stale: boolean;
+  error: string | null;
+  teams: TeamPlan[];
+  /** Equipes do SGPO sem veículo correspondente. */
+  unmatched: string[];
+}

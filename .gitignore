@@ -34,3 +34,6 @@ laudo-bom-pastor.html
 # Scripts avulsos antigos que reescrevem o App.tsx: não versionar
 scripts/patch-*.mjs
 data/history-meta/
+
+.vercel
+.env*

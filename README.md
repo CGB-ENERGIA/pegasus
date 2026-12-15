@@ -39,6 +39,7 @@ Sem credenciais da TrackCEO o sistema abre em modo demonstrativo.
   fechado por vez, em `data/history/` (14 dias; a primeira montagem leva de 2 a 3 horas).
 - **Quilometragem:** `/api/device/mileage`, que substitui a soma dos trechos.
 - **Combustível:** Ticket Log (Sou Log), por importação.
+- **Programação das equipes:** SGPO (somente leitura), a cada 5 minutos; ver [docs/integracao-sgpo-localizacoes.md](docs/integracao-sgpo-localizacoes.md). Variáveis `SGPO_URL` e `SGPO_TOKEN`.
 
 A API da TrackCEO sustenta cerca de 1 chamada por segundo; o código já respeita esse limite.
 Detalhes, medições e decisões em [TRACKCEO-API.md](TRACKCEO-API.md).
@@ -88,6 +89,7 @@ vercel switch                     # escolha o time CGB
 vercel link --yes --project pegasus
 vercel blob create-store pegasus-data --access private --yes
 ./scripts/vercel-env.ps1          # pergunta e cadastra senhas e segredos
+./scripts/vercel-env-sgpo.ps1     # acesso ao SGPO (endereço e token)
 vercel deploy --prod
 ```
 

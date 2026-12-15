@@ -131,3 +131,4 @@ Doc oficial: https://gps.trackceo.com/api.jsp#API1
 - `scripts/test-trackceo-token.mjs` — teste rápido de autenticação
 - Doc oficial: https://gps.trackceo.com/api.jsp
 - PDF recebido (`trackceo_API.pdf`) cobre só `/api/user/validate` (2.17 daquele documento), não a Open API.
+- Programações das equipes (SGPO): `docs/integracao-sgpo-localizacoes.md`.

@@ -4,7 +4,7 @@ import { applyBasemap, BASEMAPS, type BasemapId } from "../map/basemaps";
 import { distanceMeters } from "../map/fuel";
 import { vehicleMoved } from "../map/movement";
 import { pointAtPlayback, readableRoute, routeUntilPlayback } from "../map/playback";
-import type { Coordinate, FuelStation, Hotel, StopPoint, Vehicle } from "../types";
+import type { Coordinate, FuelStation, Hotel, StopPoint, TeamPlan, Vehicle } from "../types";
 
 interface OperationsMapProps {
   vehicles: Vehicle[];
@@ -18,6 +18,8 @@ interface OperationsMapProps {
   basemap?: BasemapId;
   fuelStations?: FuelStation[];
   hotels?: Hotel[];
+  /** Programação do SGPO por equipe: pinos numerados e linha tracejada na ordem do dia. */
+  plan?: TeamPlan[];
 }
 
 function validCoordinate(latitude: number, longitude: number) {
@@ -474,6 +476,10 @@ function headingBetween(
   return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
 }
 
+function escapeHtml(value: string) {
+  return value.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char] ?? char);
+}
+
 const MAP_TEXT_FONTS = ["Open Sans Regular", "Open Sans Bold"] as [string, string];
 
 async function installOperationalLayers(map: Map) {
@@ -513,6 +519,8 @@ async function installOperationalLayers(map: Map) {
     "stops",
     "fuel",
     "hotels",
+    "plan-lines",
+    "plan-points",
     "playback"
   ] as const;
   for (const source of plainSources) {
@@ -704,6 +712,52 @@ async function installOperationalLayers(map: Map) {
       "text-halo-color": "#121010",
       "text-halo-width": 1.3
     }
+  });
+  add({
+    id: "plan-lines",
+    type: "line",
+    source: "plan-lines",
+    paint: {
+      "line-color": "#e0627f",
+      "line-width": ["case", ["==", ["get", "selected"], 1], 2.6, 1.6],
+      "line-opacity": ["case", ["==", ["get", "selected"], 1], 0.9, 0.4],
+      "line-dasharray": [2, 1.6]
+    },
+    layout: { "line-cap": "round", "line-join": "round" }
+  });
+  add({
+    id: "plan-halos",
+    type: "circle",
+    source: "plan-points",
+    paint: {
+      "circle-radius": ["case", ["==", ["get", "selected"], 1], 15, 12],
+      "circle-color": "rgba(184, 32, 84, 0.28)"
+    }
+  });
+  add({
+    id: "plan-points",
+    type: "circle",
+    source: "plan-points",
+    paint: {
+      "circle-radius": ["case", ["==", ["get", "selected"], 1], 10, 8],
+      "circle-color": "#b82054",
+      "circle-opacity": ["case", ["==", ["get", "selected"], 1], 1, 0.75],
+      "circle-stroke-width": 1.5,
+      "circle-stroke-color": "#f5f4f4"
+    }
+  });
+  add({
+    id: "plan-labels",
+    type: "symbol",
+    source: "plan-points",
+    layout: {
+      "text-field": ["to-string", ["get", "order"]],
+      "text-size": ["case", ["==", ["get", "selected"], 1], 12, 10],
+      "text-font": MAP_TEXT_FONTS,
+      "text-allow-overlap": true,
+      "text-ignore-placement": true
+    },
+    paint: { "text-color": "#ffffff" }
   });
   add({
     id: "stop-halos",
@@ -903,7 +957,8 @@ export function OperationsMap({
   playing = false,
   basemap = "dark",
   fuelStations = [],
-  hotels = []
+  hotels = [],
+  plan = []
 }: OperationsMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<Map | null>(null);
@@ -914,6 +969,7 @@ export function OperationsMap({
   const hoverPopupRef = useRef<maplibregl.Popup | null>(null);
   const fuelPopupRef = useRef<maplibregl.Popup | null>(null);
   const hotelPopupRef = useRef<maplibregl.Popup | null>(null);
+  const planPopupRef = useRef<maplibregl.Popup | null>(null);
   const basemapRef = useRef<BasemapId>(basemap);
   const refreshDataRef = useRef<() => void>(() => undefined);
   const refreshPlaybackRef = useRef<() => void>(() => undefined);
@@ -952,6 +1008,8 @@ export function OperationsMap({
       "bottom-left"
     );
     mapRef.current = map;
+    // Só em desenvolvimento: permite inspecionar o mapa no console e nos testes no navegador.
+    if (import.meta.env.DEV) (window as unknown as { __pegasusMap?: Map }).__pegasusMap = map;
 
     const markUserMove = () => {
       userMovedMap.current = true;
@@ -986,9 +1044,17 @@ export function OperationsMap({
       className: "vehicle-hover-popup",
       maxWidth: "220px"
     });
+    const planPopup = new maplibregl.Popup({
+      closeButton: false,
+      closeOnClick: false,
+      offset: 14,
+      className: "vehicle-hover-popup",
+      maxWidth: "240px"
+    });
     hoverPopupRef.current = hoverPopup;
     fuelPopupRef.current = fuelPopup;
     hotelPopupRef.current = hotelPopup;
+    planPopupRef.current = planPopup;
 
     const bindInteractions = () => {
       map.on("click", "vehicle-points", (event) => {
@@ -1052,6 +1118,25 @@ export function OperationsMap({
         map.getCanvas().style.cursor = "";
         hotelPopup.remove();
       });
+      map.on("mousemove", "plan-points", (event) => {
+        map.getCanvas().style.cursor = "pointer";
+        const feature = event.features?.[0];
+        if (!feature || feature.geometry.type !== "Point") return;
+        const [longitude, latitude] = feature.geometry.coordinates as [number, number];
+        const props = feature.properties ?? {};
+        const lines = [
+          `<strong>${escapeHtml(`${props.order}. ${props.city || "Obra programada"}`)}</strong>`,
+          `<span>${escapeHtml(`${props.time || "sem horário"} · ${props.status}`)}</span>`,
+          props.pep ? `<span>PEP ${escapeHtml(String(props.pep))}</span>` : "",
+          props.note ? `<span>Nota ${escapeHtml(String(props.note))}</span>` : "",
+          `<span>${escapeHtml(String(props.team))}</span>`
+        ].join("");
+        planPopup.setLngLat([longitude, latitude]).setHTML(`<div class="vehicle-hover-card">${lines}</div>`).addTo(map);
+      });
+      map.on("mouseleave", "plan-points", () => {
+        map.getCanvas().style.cursor = "";
+        planPopup.remove();
+      });
     };
 
     map.on("load", () => {
@@ -1068,6 +1153,8 @@ export function OperationsMap({
       hoverPopup.remove();
       fuelPopup.remove();
       hotelPopup.remove();
+      planPopup.remove();
+      planPopupRef.current = null;
       hoverPopupRef.current = null;
       fuelPopupRef.current = null;
       hotelPopupRef.current = null;
@@ -1322,6 +1409,57 @@ export function OperationsMap({
     hotels,
     layersEpoch
   ]);
+
+  // Programação do SGPO: pinos numerados e linha tracejada por equipe; a equipe do veículo
+  // selecionado fica em destaque.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !map.getSource("plan-points")) return;
+    const points: Array<{
+      type: "Feature";
+      properties: Record<string, string | number>;
+      geometry: { type: "Point"; coordinates: [number, number] };
+    }> = [];
+    const lines: Array<{
+      type: "Feature";
+      properties: Record<string, string | number>;
+      geometry: { type: "LineString"; coordinates: Array<[number, number]> };
+    }> = [];
+    for (const team of plan) {
+      const selected = team.vehicleId !== null && team.vehicleId === selectedId ? 1 : 0;
+      const located = team.works.filter(
+        (work) => work.latitude !== null && work.longitude !== null && validCoordinate(work.latitude, work.longitude)
+      );
+      for (const work of located) {
+        points.push({
+          type: "Feature",
+          properties: {
+            order: work.order,
+            time: work.time ?? "",
+            status: work.status,
+            city: work.city ?? "",
+            pep: work.pep ?? "",
+            note: work.note ?? "",
+            team: team.prefix,
+            selected
+          },
+          geometry: { type: "Point", coordinates: [work.longitude as number, work.latitude as number] }
+        });
+      }
+      if (located.length >= 2) {
+        lines.push({
+          type: "Feature",
+          properties: { team: team.prefix, selected },
+          geometry: {
+            type: "LineString",
+            coordinates: located.map((work) => [work.longitude as number, work.latitude as number] as [number, number])
+          }
+        });
+      }
+    }
+    (map.getSource("plan-points") as GeoJSONSource | undefined)?.setData({ type: "FeatureCollection", features: points });
+    (map.getSource("plan-lines") as GeoJSONSource | undefined)?.setData({ type: "FeatureCollection", features: lines });
+  }, [plan, selectedId, layersEpoch]);
 
   useEffect(() => {
     const map = mapRef.current;

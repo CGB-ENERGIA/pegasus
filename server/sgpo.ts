@@ -1,0 +1,456 @@
+import type { DayPlan, PlannedWork, TeamPlan } from "../src/types";
+import { store as defaultStore, type Store } from "./storage";
+
+/**
+ * Programações das equipes no SGPO (somente leitura).
+ * O endereço e o token ficam só no servidor (`SGPO_URL`, `SGPO_TOKEN`) e nunca entram em resposta,
+ * mensagem de erro ou log.
+ */
+
+export interface SgpoPonto {
+  latitude: number;
+  longitude: number;
+}
+
+export interface SgpoProgramacao {
+  id: number;
+  data: string;
+  horario: string | null;
+  periodo: string | null;
+  status: string;
+  tipo: string | null;
+  categoria: string | null;
+  equipe: string;
+  pep: string | null;
+  nota: string | null;
+  municipio: string | null;
+  alimentador: string | null;
+  localizacao: (SgpoPonto & { origem: string }) | null;
+  pgs: Array<SgpoPonto & { codigo: string }>;
+  reprogramadaParaId: number | null;
+  atualizadoEm: string;
+}
+
+export function isSgpoConfigured() {
+  return Boolean(process.env.SGPO_URL && process.env.SGPO_TOKEN);
+}
+
+/** Fora das rotas: cancelada, a cancelar e a antiga de uma reprogramação. */
+const INACTIVE_STATUS = new Set(["CANCELADA", "CANCELAR", "REPROGRAMAR"]);
+
+export function isActiveStatus(status: string) {
+  return !INACTIVE_STATUS.has(status.trim().toUpperCase());
+}
+
+// ---------------------------------------------------------------------------
+// Normalização da resposta
+// ---------------------------------------------------------------------------
+
+function record(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+}
+
+function text(value: unknown): string | null {
+  if (typeof value !== "string") return typeof value === "number" ? String(value) : null;
+  const trimmed = value.trim();
+  return trimmed ? trimmed : null;
+}
+
+function finiteNumber(value: unknown): number | null {
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  if (typeof value === "string" && value.trim()) {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+}
+
+/** Coordenada utilizável: dentro dos limites e não a "ilha nula" 0,0 (aparelho sem posição). */
+function validPoint(latitude: number | null, longitude: number | null): SgpoPonto | null {
+  if (latitude === null || longitude === null) return null;
+  if (Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return null;
+  if (latitude === 0 && longitude === 0) return null;
+  return { latitude, longitude };
+}
+
+function parseOne(raw: unknown): SgpoProgramacao | null {
+  const item = record(raw);
+  if (!item) return null;
+
+  const id = finiteNumber(item.id);
+  const data = text(item.data);
+  const equipe = text(item.equipe);
+  if (id === null || !Number.isInteger(id) || id <= 0) return null;
+  if (!data || !/^\d{4}-\d{2}-\d{2}$/.test(data)) return null;
+  if (!equipe) return null;
+
+  const place = record(item.localizacao);
+  const point = place ? validPoint(finiteNumber(place.latitude), finiteNumber(place.longitude)) : null;
+
+  const pgs: SgpoProgramacao["pgs"] = [];
+  if (Array.isArray(item.pgs)) {
+    for (const entry of item.pgs) {
+      const pg = record(entry);
+      const ponto = pg ? validPoint(finiteNumber(pg.latitude), finiteNumber(pg.longitude)) : null;
+      if (pg && ponto) pgs.push({ codigo: text(pg.codigo) ?? "", ...ponto });
+    }
+  }
+
+  const time = text(item.horario);
+  const reprogrammed = finiteNumber(item.reprogramada_para_id);
+
+  return {
+    id,
+    data,
+    horario: time && /^\d{2}:\d{2}/.test(time) ? time.slice(0, 5) : null,
+    periodo: text(item.periodo),
+    status: (text(item.status) ?? "PROGRAMADA").toUpperCase(),
+    tipo: text(item.tipo),
+    categoria: text(item.categoria),
+    equipe,
+    pep: text(item.pep),
+    nota: text(item.nota),
+    municipio: text(item.municipio),
+    alimentador: text(item.alimentador),
+    localizacao: point && place ? { ...point, origem: text(place.origem) ?? "obra" } : null,
+    pgs,
+    reprogramadaParaId: reprogrammed !== null && Number.isInteger(reprogrammed) ? reprogrammed : null,
+    atualizadoEm: text(item.atualizado_em) ?? ""
+  };
+}
+
+/** Converte o corpo da API (snake_case) para o formato do Pegasus, descartando o que não serve. */
+export function parseProgramacoes(body: unknown): { items: SgpoProgramacao[]; truncated: boolean } {
+  const root = record(body);
+  const list = root && Array.isArray(root.programacoes) ? root.programacoes : [];
+  const items: SgpoProgramacao[] = [];
+  for (const raw of list) {
+    const parsed = parseOne(raw);
+    if (parsed) items.push(parsed);
+  }
+  return { items, truncated: root?.truncado === true };
+}
+
+// ---------------------------------------------------------------------------
+// Consulta à API
+// ---------------------------------------------------------------------------
+
+export interface SgpoQuery {
+  day?: string;
+  from?: string;
+  to?: string;
+  team?: string;
+  status?: string;
+  changedSince?: string;
+}
+
+export interface SgpoDeps {
+  fetchImpl?: typeof fetch;
+  url?: string;
+  token?: string;
+}
+
+const REQUEST_TIMEOUT_MS = 20_000;
+
+export async function fetchProgramacoes(
+  query: SgpoQuery,
+  deps: SgpoDeps = {}
+): Promise<{ items: SgpoProgramacao[]; truncated: boolean }> {
+  const base = deps.url ?? process.env.SGPO_URL ?? "";
+  const token = deps.token ?? process.env.SGPO_TOKEN ?? "";
+  if (!base || !token) throw new Error("SGPO não configurado.");
+
+  const url = new URL(base);
+  const params: Array<[string, string | undefined]> = [
+    ["data", query.day],
+    ["de", query.from],
+    ["ate", query.to],
+    ["equipe", query.team],
+    ["status", query.status],
+    ["alteradas_desde", query.changedSince]
+  ];
+  for (const [name, value] of params) if (value) url.searchParams.set(name, value);
+
+  let response: Response;
+  try {
+    response = await (deps.fetchImpl ?? fetch)(url.toString(), {
+      headers: { "X-Integracao-Token": token, Accept: "application/json" },
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+    });
+  } catch {
+    // A mensagem original pode conter o endereço; não repassa.
+    throw new Error("Não foi possível falar com o SGPO.");
+  }
+
+  if (response.status === 401) throw new Error("O SGPO recusou o token.");
+  if (response.status === 429) throw new Error("O SGPO recusou por muitas chamadas; tentando de novo depois.");
+  if (response.status === 503) throw new Error("A integração do SGPO está desativada.");
+  if (!response.ok) throw new Error(`O SGPO respondeu HTTP ${response.status}.`);
+
+  try {
+    return parseProgramacoes(await response.json());
+  } catch {
+    throw new Error("O SGPO devolveu uma resposta inválida.");
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Guarda por dia e sincronização incremental
+// ---------------------------------------------------------------------------
+
+export interface SgpoMeta {
+  /** Instante (horário de Brasília, ISO) da última consulta bem-sucedida: base do `alteradas_desde`. */
+  lastSyncAt: string | null;
+  lastError: string | null;
+  /** Quando a última consulta bem-sucedida terminou (ms). */
+  updatedAt: number | null;
+  /** Dia (-03:00) da última consulta da janela inteira, para a janela que avança não perder obras antigas. */
+  fullSyncDay?: string | null;
+}
+
+interface DayFile {
+  items: SgpoProgramacao[];
+}
+
+const META_KEY = "sgpo/meta.json";
+const dayKey = (day: string) => `sgpo/${day}.json`;
+const MIN_INTERVAL_MS = 5 * 60_000;
+const BRT_OFFSET_MS = 3 * 60 * 60_000;
+const DAY_MS = 86_400_000;
+
+async function readJson<T>(store: Store, key: string): Promise<T | null> {
+  try {
+    const bytes = await store.getBytes(key);
+    return bytes ? (JSON.parse(new TextDecoder().decode(bytes)) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function writeJson(store: Store, key: string, value: unknown) {
+  await store.putBytes(key, new TextEncoder().encode(JSON.stringify(value)), "application/json");
+}
+
+/** Data (AAAA-MM-DD) no horário de Brasília, `offsetDays` dias a partir de `now`. */
+function brtDate(now: number, offsetDays = 0) {
+  return new Date(now - BRT_OFFSET_MS + offsetDays * DAY_MS).toISOString().slice(0, 10);
+}
+
+/** Instante em horário de Brasília com o deslocamento explícito, como o SGPO espera. */
+function brtStamp(now: number) {
+  return `${new Date(now - BRT_OFFSET_MS).toISOString().slice(0, 19)}-03:00`;
+}
+
+function stamp(value: string) {
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+/** Junta por `id`; em empate vence a versão alterada por último. Devolve ordenado por `id`. */
+export function upsertProgramacoes(existing: SgpoProgramacao[], incoming: SgpoProgramacao[]) {
+  const byId = new Map<number, SgpoProgramacao>();
+  for (const item of existing) byId.set(item.id, item);
+  for (const item of incoming) {
+    const current = byId.get(item.id);
+    if (!current || stamp(item.atualizadoEm) >= stamp(current.atualizadoEm)) byId.set(item.id, item);
+  }
+  return [...byId.values()].sort((a, b) => a.id - b.id);
+}
+
+export async function readDayPlan(day: string, deps: { store?: Store } = {}) {
+  const store = deps.store ?? defaultStore;
+  const [file, meta] = await Promise.all([readJson<DayFile>(store, dayKey(day)), readJson<SgpoMeta>(store, META_KEY)]);
+  return {
+    items: file?.items ?? [],
+    meta: meta ?? { lastSyncAt: null, lastError: null, updatedAt: null, fullSyncDay: null }
+  };
+}
+
+export interface SyncOptions {
+  now?: number;
+  windowBefore?: number;
+  windowAfter?: number;
+  force?: boolean;
+}
+
+/**
+ * Atualiza os dias guardados. A primeira consulta (e a primeira de cada dia) traz a janela inteira;
+ * as demais pedem só o que mudou desde a última (`alteradas_desde`). Se o SGPO falhar, o que já
+ * estava guardado fica como está e o erro (sem o token) é gravado.
+ */
+export async function syncSgpo(
+  options: SyncOptions = {},
+  deps: SgpoDeps & { store?: Store } = {}
+): Promise<{ skipped?: string; fetched: number; days: number }> {
+  const configured = Boolean((deps.url ?? process.env.SGPO_URL) && (deps.token ?? process.env.SGPO_TOKEN));
+  if (!configured) return { skipped: "SGPO não configurado.", fetched: 0, days: 0 };
+
+  const store = deps.store ?? defaultStore;
+  const now = options.now ?? Date.now();
+  const meta: SgpoMeta = (await readJson<SgpoMeta>(store, META_KEY)) ?? {
+    lastSyncAt: null,
+    lastError: null,
+    updatedAt: null,
+    fullSyncDay: null
+  };
+
+  if (!options.force && meta.updatedAt && now - meta.updatedAt < MIN_INTERVAL_MS) {
+    return { skipped: "Atualizado há pouco.", fetched: 0, days: 0 };
+  }
+
+  const today = brtDate(now);
+  const query: SgpoQuery = {
+    from: brtDate(now, -(options.windowBefore ?? 1)),
+    to: brtDate(now, options.windowAfter ?? 7)
+  };
+  const incremental = Boolean(meta.lastSyncAt) && meta.fullSyncDay === today;
+  if (incremental && meta.lastSyncAt) query.changedSince = meta.lastSyncAt;
+
+  try {
+    const { items, truncated } = await fetchProgramacoes(query, deps);
+
+    const byDay = new Map<string, SgpoProgramacao[]>();
+    for (const item of items) byDay.set(item.data, [...(byDay.get(item.data) ?? []), item]);
+    for (const [day, incoming] of byDay) {
+      const file = await readJson<DayFile>(store, dayKey(day));
+      await writeJson(store, dayKey(day), { items: upsertProgramacoes(file?.items ?? [], incoming) } satisfies DayFile);
+    }
+
+    await writeJson(store, META_KEY, {
+      lastSyncAt: brtStamp(now),
+      lastError: truncated ? "O SGPO truncou a resposta (mais de 5.000 resultados)." : null,
+      updatedAt: options.now ?? Date.now(),
+      fullSyncDay: incremental ? meta.fullSyncDay : today
+    } satisfies SgpoMeta);
+    return { fetched: items.length, days: byDay.size };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Falha ao consultar o SGPO.";
+    await writeJson(store, META_KEY, { ...meta, lastError: message } satisfies SgpoMeta);
+    throw error;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Agrupar por equipe e casar com o veículo
+// ---------------------------------------------------------------------------
+
+/** Maiúsculas, só letras e números. */
+export function normalizeKey(value: string) {
+  return value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+}
+
+/** Pedaços do nome do aparelho: "UHW1C33 -MA-BCB-O001M- 64621" → placa, prefixo da equipe, código. */
+const NAME_SEPARATOR = /\s+-\s*|\s*-\s+|\s+·\s+/;
+
+/**
+ * Liga cada prefixo de equipe ao veículo cujo nome o traz como pedaço exato; sem pedaço exato, só
+ * quando um único veículo contém o prefixo. Dois candidatos (ou dois prefixos disputando o mesmo
+ * veículo) deixam o prefixo sem veículo, em vez de ligar errado.
+ */
+export function matchVehicles(prefixes: string[], vehicles: Array<{ id: string; name: string }>) {
+  const prepared = vehicles.map((vehicle) => ({
+    id: vehicle.id,
+    whole: normalizeKey(vehicle.name),
+    parts: new Set(vehicle.name.split(NAME_SEPARATOR).map(normalizeKey).filter(Boolean))
+  }));
+
+  const result = new Map<string, string>();
+  const exactClaims = new Map<string, string[]>();
+  const pending: string[] = [];
+
+  for (const prefix of prefixes) {
+    const key = normalizeKey(prefix);
+    if (!key) continue;
+    const exact = prepared.filter((vehicle) => vehicle.parts.has(key));
+    if (exact.length === 1) {
+      result.set(prefix, exact[0].id);
+      exactClaims.set(exact[0].id, [...(exactClaims.get(exact[0].id) ?? []), prefix]);
+    } else if (exact.length === 0) {
+      pending.push(prefix);
+    }
+  }
+  // Veículo disputado por dois prefixos exatos: nenhum fica com ele.
+  for (const [, claimants] of exactClaims) {
+    if (claimants.length > 1) for (const prefix of claimants) result.delete(prefix);
+  }
+
+  const taken = new Set(exactClaims.keys());
+  const fallbackClaims = new Map<string, string[]>();
+  for (const prefix of pending) {
+    const key = normalizeKey(prefix);
+    const contains = prepared.filter((vehicle) => !taken.has(vehicle.id) && vehicle.whole.includes(key));
+    if (contains.length !== 1) continue;
+    result.set(prefix, contains[0].id);
+    fallbackClaims.set(contains[0].id, [...(fallbackClaims.get(contains[0].id) ?? []), prefix]);
+  }
+  for (const [, claimants] of fallbackClaims) {
+    if (claimants.length > 1) for (const prefix of claimants) result.delete(prefix);
+  }
+  return result;
+}
+
+const STALE_AFTER_MS = 15 * 60_000;
+
+function toWork(item: SgpoProgramacao, order: number): PlannedWork {
+  return {
+    id: item.id,
+    order,
+    time: item.horario,
+    status: item.status,
+    kind: item.tipo,
+    category: item.categoria,
+    pep: item.pep,
+    note: item.nota,
+    city: item.municipio,
+    latitude: item.localizacao?.latitude ?? null,
+    longitude: item.localizacao?.longitude ?? null,
+    points: item.pgs.map((pg) => ({ code: pg.codigo, latitude: pg.latitude, longitude: pg.longitude }))
+  };
+}
+
+/** Plano do dia: obras ativas por equipe, em ordem de horário, com o veículo de cada equipe. */
+export function buildDayPlan(
+  day: string,
+  items: SgpoProgramacao[],
+  vehicles: Array<{ id: string; name: string }>,
+  meta: SgpoMeta,
+  now = Date.now()
+): DayPlan {
+  // Reprogramada (aponta para uma nova) e cancelada não entram na rota.
+  const active = items.filter((item) => item.data === day && isActiveStatus(item.status) && item.reprogramadaParaId === null);
+
+  const byTeam = new Map<string, SgpoProgramacao[]>();
+  for (const item of active) byTeam.set(item.equipe, [...(byTeam.get(item.equipe) ?? []), item]);
+
+  const prefixes = [...byTeam.keys()].sort((a, b) => a.localeCompare(b));
+  const matches = matchVehicles(prefixes, vehicles);
+  const nameOf = new Map(vehicles.map((vehicle) => [vehicle.id, vehicle.name]));
+
+  const teams: TeamPlan[] = prefixes.map((prefix) => {
+    const sorted = [...(byTeam.get(prefix) ?? [])].sort((a, b) => {
+      if (a.horario !== b.horario) {
+        if (a.horario === null) return 1;
+        if (b.horario === null) return -1;
+        return a.horario.localeCompare(b.horario);
+      }
+      return a.id - b.id;
+    });
+    const vehicleId = matches.get(prefix) ?? null;
+    return {
+      prefix,
+      vehicleId,
+      vehicleName: vehicleId ? (nameOf.get(vehicleId) ?? null) : null,
+      works: sorted.map((item, index) => toWork(item, index + 1))
+    };
+  });
+
+  return {
+    day,
+    configured: true,
+    updatedAt: meta.updatedAt,
+    stale: Boolean(meta.lastError) || !meta.updatedAt || now - meta.updatedAt > STALE_AFTER_MS,
+    error: meta.lastError,
+    teams,
+    unmatched: teams.filter((team) => team.vehicleId === null).map((team) => team.prefix)
+  };
+}

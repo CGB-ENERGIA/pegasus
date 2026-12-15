@@ -1,0 +1,390 @@
+import { expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createFsStore } from "./storage";
+import {
+  fetchProgramacoes,
+  isActiveStatus,
+  parseProgramacoes,
+  buildDayPlan,
+  matchVehicles,
+  readDayPlan,
+  syncSgpo,
+  upsertProgramacoes,
+  type SgpoMeta,
+  type SgpoProgramacao
+} from "./sgpo";
+
+const AMOSTRA = {
+  programacoes: [
+    {
+      id: 1079010,
+      data: "2026-12-16",
+      horario: null,
+      periodo: "INTEGRAL",
+      status: "PROGRAMADA",
+      tipo: null,
+      categoria: "obra",
+      equipe: "MA-BCB-O001M",
+      pep: "MA-2600412MEL1.3.0001",
+      nota: "430135000",
+      municipio: "SANTA INES",
+      alimentador: null,
+      localizacao: { latitude: -4.19297, longitude: -44.56583, origem: "obra" },
+      pgs: [{ codigo: "3009181 [FU]", latitude: -4.2, longitude: -44.5 }],
+      reprogramada_para_id: null,
+      atualizado_em: "2026-12-15T10:20:00-03:00"
+    }
+  ],
+  total: 1,
+  truncado: false
+};
+
+test("converte a resposta do SGPO para o formato do Pegasus", () => {
+  const { items, truncated } = parseProgramacoes(AMOSTRA);
+  expect(truncated).toBe(false);
+  expect(items).toHaveLength(1);
+  expect(items[0]).toMatchObject({
+    id: 1079010,
+    data: "2026-12-16",
+    equipe: "MA-BCB-O001M",
+    status: "PROGRAMADA",
+    municipio: "SANTA INES",
+    reprogramadaParaId: null,
+    atualizadoEm: "2026-12-15T10:20:00-03:00"
+  });
+  expect(items[0].localizacao).toEqual({ latitude: -4.19297, longitude: -44.56583, origem: "obra" });
+  expect(items[0].pgs).toEqual([{ codigo: "3009181 [FU]", latitude: -4.2, longitude: -44.5 }]);
+});
+
+test("zera coordenada inválida e descarta ponto inválido", () => {
+  const sujo = {
+    programacoes: [
+      {
+        ...AMOSTRA.programacoes[0],
+        localizacao: { latitude: 0, longitude: 0, origem: "obra" },
+        pgs: [
+          { codigo: "A", latitude: "x", longitude: 1 },
+          { codigo: "B", latitude: -4, longitude: -44 }
+        ]
+      }
+    ]
+  };
+  const { items } = parseProgramacoes(sujo);
+  expect(items[0].localizacao).toBeNull();
+  expect(items[0].pgs.map((p) => p.codigo)).toEqual(["B"]);
+});
+
+test("descarta item sem id, data ou equipe e aceita localizacao null", () => {
+  const base = AMOSTRA.programacoes[0];
+  const { items } = parseProgramacoes({
+    programacoes: [
+      { ...base, id: null },
+      { ...base, equipe: "" },
+      { ...base, data: null },
+      { ...base, id: 2, localizacao: null }
+    ]
+  });
+  expect(items.map((i) => i.id)).toEqual([2]);
+  expect(items[0].localizacao).toBeNull();
+});
+
+test("indica resposta truncada", () => {
+  expect(parseProgramacoes({ programacoes: [], total: 6000, truncado: true }).truncated).toBe(true);
+});
+
+test("corpo que não é objeto vira lista vazia", () => {
+  expect(parseProgramacoes(null).items).toEqual([]);
+  expect(parseProgramacoes("lixo").items).toEqual([]);
+  expect(parseProgramacoes({ programacoes: "x" }).items).toEqual([]);
+});
+
+test("status que ficam fora das rotas", () => {
+  for (const s of ["CANCELADA", "CANCELAR", "REPROGRAMAR"]) expect(isActiveStatus(s)).toBe(false);
+  for (const s of ["PROGRAMADA", "ANDAMENTO", "CONCLUIDA", "OBRA_CONCLUIDA", "INCIDENTE"]) {
+    expect(isActiveStatus(s)).toBe(true);
+  }
+});
+
+test("monta a consulta com o cabeçalho do token", async () => {
+  let visto: { url: string; token: string | null } | null = null;
+  const fetchImpl = (async (url: string, init?: RequestInit) => {
+    visto = { url, token: new Headers(init?.headers).get("X-Integracao-Token") };
+    return Response.json(AMOSTRA);
+  }) as unknown as typeof fetch;
+  await fetchProgramacoes(
+    { from: "2026-12-14", to: "2026-12-18", team: "MA-BCB-O001M", changedSince: "2026-12-15T10:00:00-03:00" },
+    { fetchImpl, url: "https://sgpo.exemplo/api/programacoes", token: "t0ken-de-teste" }
+  );
+  const u = new URL(visto!.url);
+  expect(u.searchParams.get("de")).toBe("2026-12-14");
+  expect(u.searchParams.get("ate")).toBe("2026-12-18");
+  expect(u.searchParams.get("equipe")).toBe("MA-BCB-O001M");
+  expect(u.searchParams.get("alteradas_desde")).toBe("2026-12-15T10:00:00-03:00");
+  expect(visto!.token).toBe("t0ken-de-teste");
+});
+
+test("consulta de um dia usa o parâmetro data", async () => {
+  let url = "";
+  const fetchImpl = (async (u: string) => {
+    url = u;
+    return Response.json(AMOSTRA);
+  }) as unknown as typeof fetch;
+  await fetchProgramacoes({ day: "2026-12-16" }, { fetchImpl, url: "https://sgpo.exemplo/x", token: "t" });
+  expect(new URL(url).searchParams.get("data")).toBe("2026-12-16");
+});
+
+test("erros do SGPO viram mensagens claras e sem o token", async () => {
+  const com = (status: number) => ({
+    fetchImpl: (async () => new Response("{}", { status })) as unknown as typeof fetch,
+    url: "https://sgpo.exemplo/x",
+    token: "t0ken-de-teste"
+  });
+  for (const [status, trecho] of [
+    [401, "recusou o token"],
+    [429, "muitas chamadas"],
+    [503, "desativada"],
+    [500, "HTTP 500"]
+  ] as const) {
+    const erro = await fetchProgramacoes({ day: "2026-12-16" }, com(status)).catch((e: Error) => e);
+    expect((erro as Error).message).toContain(trecho);
+    expect((erro as Error).message).not.toContain("t0ken-de-teste");
+  }
+});
+
+test("falha de rede também não vaza o token", async () => {
+  const fetchImpl = (async () => {
+    throw new Error("connect ECONNREFUSED https://sgpo.exemplo/x?token=t0ken-de-teste");
+  }) as unknown as typeof fetch;
+  const erro = await fetchProgramacoes({ day: "2026-12-16" }, { fetchImpl, url: "https://sgpo.exemplo/x", token: "t0ken-de-teste" }).catch(
+    (e: Error) => e
+  );
+  expect((erro as Error).message).not.toContain("t0ken-de-teste");
+});
+
+// ---------------------------------------------------------------------------
+// Guarda por dia e sincronização incremental
+// ---------------------------------------------------------------------------
+
+const prog = (id: number, data: string, extra: Partial<SgpoProgramacao> = {}): SgpoProgramacao => ({
+  id,
+  data,
+  horario: null,
+  periodo: "INTEGRAL",
+  status: "PROGRAMADA",
+  tipo: null,
+  categoria: "obra",
+  equipe: "MA-BCB-O001M",
+  pep: null,
+  nota: null,
+  municipio: "SANTA INES",
+  alimentador: null,
+  localizacao: null,
+  pgs: [],
+  reprogramadaParaId: null,
+  atualizadoEm: "2026-12-15T10:00:00-03:00",
+  ...extra
+});
+
+const corpo = (itens: SgpoProgramacao[]) => ({
+  programacoes: itens.map((i) => ({ ...i, reprogramada_para_id: i.reprogramadaParaId, atualizado_em: i.atualizadoEm })),
+  total: itens.length,
+  truncado: false
+});
+
+function comPasta<T>(work: (store: ReturnType<typeof createFsStore>) => Promise<T>) {
+  const pasta = mkdtempSync(join(tmpdir(), "pegasus-sgpo-"));
+  return work(createFsStore(pasta)).finally(() => rmSync(pasta, { recursive: true, force: true }));
+}
+
+test("upsert: a versão mais recente do mesmo id vence", () => {
+  const velho = prog(1, "2026-12-16", { status: "PROGRAMADA", atualizadoEm: "2026-12-15T10:00:00-03:00" });
+  const novo = prog(1, "2026-12-16", { status: "ANDAMENTO", atualizadoEm: "2026-12-16T08:00:00-03:00" });
+  expect(upsertProgramacoes([novo], [velho])[0].status).toBe("ANDAMENTO");
+  expect(upsertProgramacoes([velho], [novo])[0].status).toBe("ANDAMENTO");
+  expect(upsertProgramacoes([prog(2, "2026-12-16")], [prog(1, "2026-12-16")]).map((p) => p.id)).toEqual([1, 2]);
+});
+
+test("primeira sincronização usa janela de datas; a segunda usa alteradas_desde", () =>
+  comPasta(async (store) => {
+    const chamadas: URL[] = [];
+    const fetchImpl = (async (url: string) => {
+      chamadas.push(new URL(url));
+      return Response.json(
+        corpo(
+          chamadas.length === 1
+            ? [prog(1, "2026-12-16"), prog(2, "2026-12-17")]
+            : [prog(1, "2026-12-16", { status: "ANDAMENTO", atualizadoEm: "2026-12-16T08:00:00-03:00" })]
+        )
+      );
+    }) as unknown as typeof fetch;
+    const deps = { store, fetchImpl, url: "https://sgpo.exemplo/x", token: "t0ken" };
+    const agora = Date.parse("2026-12-16T09:00:00-03:00");
+
+    const primeira = await syncSgpo({ now: agora }, deps);
+    expect(primeira.fetched).toBe(2);
+    expect(chamadas[0].searchParams.get("de")).toBe("2026-12-15");
+    expect(chamadas[0].searchParams.get("ate")).toBe("2026-12-23");
+    expect(chamadas[0].searchParams.has("alteradas_desde")).toBe(false);
+
+    expect((await syncSgpo({ now: agora + 60_000 }, deps)).skipped).toBe("Atualizado há pouco.");
+
+    await syncSgpo({ now: agora + 10 * 60_000 }, deps);
+    expect(chamadas[1].searchParams.get("alteradas_desde")).toBeTruthy();
+    expect((await readDayPlan("2026-12-16", { store })).items[0].status).toBe("ANDAMENTO");
+    expect((await readDayPlan("2026-12-17", { store })).items).toHaveLength(1);
+  }));
+
+test("em outro dia refaz a janela inteira (obra antiga entra na janela que avança)", () =>
+  comPasta(async (store) => {
+    const chamadas: URL[] = [];
+    const fetchImpl = (async (url: string) => {
+      chamadas.push(new URL(url));
+      return Response.json(corpo([]));
+    }) as unknown as typeof fetch;
+    const deps = { store, fetchImpl, url: "https://sgpo.exemplo/x", token: "t0ken" };
+    await syncSgpo({ now: Date.parse("2026-12-16T09:00:00-03:00") }, deps);
+    await syncSgpo({ now: Date.parse("2026-12-17T09:00:00-03:00") }, deps);
+    expect(chamadas[1].searchParams.has("alteradas_desde")).toBe(false);
+    expect(chamadas[1].searchParams.get("ate")).toBe("2026-12-24");
+  }));
+
+test("falha do SGPO preserva o que já estava guardado", () =>
+  comPasta(async (store) => {
+    const ok = (async () => Response.json(corpo([prog(1, "2026-12-16")]))) as unknown as typeof fetch;
+    const fora = (async () => new Response("{}", { status: 503 })) as unknown as typeof fetch;
+    const base = { store, url: "https://sgpo.exemplo/x", token: "t0ken" };
+    const agora = Date.parse("2026-12-16T09:00:00-03:00");
+    await syncSgpo({ now: agora }, { ...base, fetchImpl: ok });
+    await expect(syncSgpo({ now: agora + 10 * 60_000 }, { ...base, fetchImpl: fora })).rejects.toThrow("desativada");
+    const dia = await readDayPlan("2026-12-16", { store });
+    expect(dia.items).toHaveLength(1);
+    expect(dia.meta.lastError).toContain("desativada");
+    expect(dia.meta.lastError).not.toContain("t0ken");
+  }));
+
+test("sem configuração não consulta nada", () =>
+  comPasta(async (store) => {
+    let chamou = false;
+    const fetchImpl = (async () => {
+      chamou = true;
+      return Response.json(corpo([]));
+    }) as unknown as typeof fetch;
+    const antes = { url: process.env.SGPO_URL, token: process.env.SGPO_TOKEN };
+    delete process.env.SGPO_URL;
+    delete process.env.SGPO_TOKEN;
+    try {
+      const resultado = await syncSgpo({}, { store, fetchImpl });
+      expect(resultado.skipped).toBe("SGPO não configurado.");
+      expect(chamou).toBe(false);
+    } finally {
+      if (antes.url) process.env.SGPO_URL = antes.url;
+      if (antes.token) process.env.SGPO_TOKEN = antes.token;
+    }
+  }));
+
+// ---------------------------------------------------------------------------
+// Agrupar por equipe e casar com o veículo
+// ---------------------------------------------------------------------------
+
+const metaPadrao = (extra: Partial<SgpoMeta> = {}): SgpoMeta => ({
+  lastSyncAt: "2026-12-16T09:00:00-03:00",
+  lastError: null,
+  updatedAt: Date.parse("2026-12-16T09:00:00-03:00"),
+  ...extra
+});
+const frota = [
+  { id: "64621", name: "UHW1C33 -MA-BCB-O001M- 64621" },
+  { id: "70001", name: "SOX1A11 -MA-BCB-O002M- 70001" }
+];
+const agora = Date.parse("2026-12-16T09:05:00-03:00");
+
+test("casa o prefixo com o segmento do nome do aparelho", () => {
+  const m = matchVehicles(["MA-BCB-O001M", "MA-XXX-E009M"], frota);
+  expect(m.get("MA-BCB-O001M")).toBe("64621");
+  expect(m.has("MA-XXX-E009M")).toBe(false);
+});
+
+test("nome de histórico (placa · equipe) também casa", () => {
+  const historico = [{ id: "64621", name: "UHW1C33 · MA-BCB-O001M" }];
+  expect(matchVehicles(["MA-BCB-O001M"], historico).get("MA-BCB-O001M")).toBe("64621");
+});
+
+test("prefixo que casa com dois veículos fica sem veículo", () => {
+  const dupla = [
+    { id: "1", name: "A -MA-ALP-E001M-R1- 1" },
+    { id: "2", name: "B -MA-ALP-E001M-R2- 2" }
+  ];
+  expect(matchVehicles(["MA-ALP-E001M"], dupla).size).toBe(0);
+});
+
+test("prefixo mais curto não toma o veículo de quem tem o prefixo exato", () => {
+  const v = [{ id: "9", name: "SOX1A11 -MA-STI-E002M/T- 11111" }];
+  const m = matchVehicles(["MA-STI-E002M", "MA-STI-E002M/T"], v);
+  expect(m.get("MA-STI-E002M/T")).toBe("9");
+  expect(m.has("MA-STI-E002M")).toBe(false);
+});
+
+test("ordena por horário (nulo por último) e depois por id, e numera a partir de 1", () => {
+  const itens = [
+    prog(30, "2026-12-16", { horario: null }),
+    prog(20, "2026-12-16", { horario: "13:00" }),
+    prog(10, "2026-12-16", { horario: "08:00" }),
+    prog(5, "2026-12-16", { horario: null })
+  ];
+  const plano = buildDayPlan("2026-12-16", itens, frota, metaPadrao(), agora);
+  const obras = plano.teams[0].works;
+  expect(obras.map((o) => o.id)).toEqual([10, 20, 5, 30]);
+  expect(obras.map((o) => o.order)).toEqual([1, 2, 3, 4]);
+  expect(plano.teams[0].vehicleId).toBe("64621");
+  expect(plano.teams[0].vehicleName).toBe("UHW1C33 -MA-BCB-O001M- 64621");
+});
+
+test("some o que foi cancelado e a antiga reprogramada; fica a nova", () => {
+  const itens = [
+    prog(1, "2026-12-16", { status: "REPROGRAMAR", reprogramadaParaId: 2 }),
+    prog(2, "2026-12-17", { status: "PROGRAMADA" }),
+    prog(3, "2026-12-16", { status: "CANCELADA" }),
+    prog(4, "2026-12-16", { status: "CANCELAR" }),
+    prog(5, "2026-12-16", { status: "ANDAMENTO" })
+  ];
+  const plano = buildDayPlan("2026-12-16", itens, frota, metaPadrao(), agora);
+  expect(plano.teams[0].works.map((o) => o.id)).toEqual([5]);
+});
+
+test("programação que aponta para uma nova some mesmo sem o status REPROGRAMAR", () => {
+  const itens = [prog(1, "2026-12-16", { reprogramadaParaId: 7 }), prog(2, "2026-12-16")];
+  expect(buildDayPlan("2026-12-16", itens, frota, metaPadrao(), agora).teams[0].works.map((o) => o.id)).toEqual([2]);
+});
+
+test("obra sem coordenada continua na lista, sem latitude/longitude", () => {
+  const plano = buildDayPlan(
+    "2026-12-16",
+    [prog(1, "2026-12-16", { localizacao: null }), prog(2, "2026-12-16", { localizacao: { latitude: -4.1, longitude: -44.5, origem: "obra" } })],
+    frota,
+    metaPadrao(),
+    agora
+  );
+  const [a, b] = plano.teams[0].works;
+  expect([a.latitude, a.longitude]).toEqual([null, null]);
+  expect([b.latitude, b.longitude]).toEqual([-4.1, -44.5]);
+});
+
+test("equipe sem veículo continua na lista e entra em unmatched", () => {
+  const plano = buildDayPlan("2026-12-16", [prog(1, "2026-12-16", { equipe: "MA-XXX-E009M" })], frota, metaPadrao(), agora);
+  expect(plano.unmatched).toEqual(["MA-XXX-E009M"]);
+  expect(plano.teams[0].vehicleId).toBeNull();
+});
+
+test("marca como desatualizado quando há erro, a leitura é antiga ou nunca houve", () => {
+  expect(buildDayPlan("2026-12-16", [], frota, metaPadrao({ lastError: "SGPO desativada" }), agora).stale).toBe(true);
+  expect(buildDayPlan("2026-12-16", [], frota, metaPadrao({ updatedAt: agora - 20 * 60_000 }), agora).stale).toBe(true);
+  expect(buildDayPlan("2026-12-16", [], frota, metaPadrao({ updatedAt: null }), agora).stale).toBe(true);
+  expect(buildDayPlan("2026-12-16", [], frota, metaPadrao(), agora).stale).toBe(false);
+});
+
+test("o plano do dia só traz as obras daquele dia", () => {
+  const plano = buildDayPlan("2026-12-16", [prog(1, "2026-12-16"), prog(2, "2026-12-17")], frota, metaPadrao(), agora);
+  expect(plano.teams[0].works.map((o) => o.id)).toEqual([1]);
+});

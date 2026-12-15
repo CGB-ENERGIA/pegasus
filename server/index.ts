@@ -1,5 +1,6 @@
 import { resolve } from "node:path";
 import { handle } from "./app";
+import { syncSgpo } from "./sgpo";
 import { startTicketlogScheduler } from "./ticketlog-sync";
 import { startTrackceoScheduler } from "./trackceo-sync";
 
@@ -38,3 +39,8 @@ Bun.serve({
 console.log(`Pegasus API disponível em http://127.0.0.1:${port}`);
 startTrackceoScheduler();
 startTicketlogScheduler();
+
+// Programações do SGPO: consulta na partida e a cada 5 minutos (só o que mudou, depois da primeira vez).
+const refreshSgpo = () => void syncSgpo().catch(() => undefined);
+refreshSgpo();
+setInterval(refreshSgpo, 5 * 60_000);

@@ -25,6 +25,7 @@ import { fetchFuelStations } from "./fuel-stations";
 import { pendingHistoryDays, speedingAlertsForDay, SPEED_LIMIT_KMH } from "./history";
 import { fetchHotels } from "./hotels";
 import { getLiveDashboard } from "./live";
+import { buildDayPlan, isSgpoConfigured, readDayPlan, syncSgpo } from "./sgpo";
 import { getRouteAvailableDays, getRoutePlayback, getVehicleDayTrace, loadRouteDashboard } from "./route-report";
 import { onVercel, store } from "./storage";
 import { getDailyMileage, getLiveVehicleDay, getPlayback, isTrackceoConfigured } from "./trackceo";
@@ -185,8 +186,15 @@ export async function handle(request: Request): Promise<Response | null> {
     const secret = process.env.CRON_SECRET;
     if (!secret) return json({ error: "CRON_SECRET não configurado." }, 503);
     if (request.headers.get("authorization") !== `Bearer ${secret}`) return json({ error: "Não autorizado." }, 401);
+    // Programações do SGPO: leve e independente da TrackCEO; uma falha aqui não derruba a rodada.
+    let sgpo: { skipped?: string; fetched?: number; error?: string } = {};
     try {
-      return json(await runSyncSlice(Number(process.env.CRON_BUDGET_MS) || 240_000));
+      sgpo = await syncSgpo();
+    } catch (error) {
+      sgpo = { error: error instanceof Error ? error.message : "Falha ao consultar o SGPO." };
+    }
+    try {
+      return json({ ...(await runSyncSlice(Number(process.env.CRON_BUDGET_MS) || 240_000)), sgpo });
     } catch (error) {
       return failure(error, "A rodada de sincronização falhou.", 500);
     }
@@ -398,6 +406,31 @@ export async function handle(request: Request): Promise<Response | null> {
     } catch (error) {
       return failure(error, "Não foi possível consultar o histórico.");
     }
+  }
+
+  if (pathname === "/api/programacao") {
+    const asked = url.searchParams.get("day");
+    const today = new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
+    const day = asked && /^\d{4}-\d{2}-\d{2}$/.test(asked) ? asked : today;
+    if (!isSgpoConfigured()) {
+      return json({ day, configured: false, updatedAt: null, stale: false, error: null, teams: [], unmatched: [] });
+    }
+    try {
+      // Dia passado: veículos do histórico (ids do relatório); hoje e futuro: veículos ao vivo.
+      const [{ items, meta }, dashboard] = await Promise.all([
+        readDayPlan(day),
+        getPreferredDashboard(day < today ? day : null)
+      ]);
+      const vehicles = dashboard.vehicles.map((vehicle) => ({ id: vehicle.id, name: vehicle.name }));
+      return json(buildDayPlan(day, items, vehicles, meta));
+    } catch (error) {
+      return failure(error, "Não foi possível ler a programação.");
+    }
+  }
+
+  if (pathname === "/api/sgpo/status") {
+    const { meta } = await readDayPlan(new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10));
+    return json({ configured: isSgpoConfigured(), lastSyncAt: meta.lastSyncAt, lastError: meta.lastError, updatedAt: meta.updatedAt });
   }
 
   return json({ error: "Rota não encontrada." }, 404);
