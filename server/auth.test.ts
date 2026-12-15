@@ -27,7 +27,9 @@ test("token adulterado é recusado", async () => {
   const token = await auth.createSessionToken();
   const [expires, signature] = token.split(".");
   expect(await auth.isValidSessionToken(`${Number(expires) + 1}.${signature}`)).toBe(false);
-  expect(await auth.isValidSessionToken(`${expires}.${signature.slice(0, -1)}0`)).toBe(false);
+  // troca o último caractere por outro diferente (com "0" fixo, 1 em 16 assinaturas ficaria igual)
+  const outro = signature.endsWith("0") ? "1" : "0";
+  expect(await auth.isValidSessionToken(`${expires}.${signature.slice(0, -1)}${outro}`)).toBe(false);
   expect(await auth.isValidSessionToken("lixo")).toBe(false);
   expect(await auth.isValidSessionToken(null)).toBe(false);
 });
