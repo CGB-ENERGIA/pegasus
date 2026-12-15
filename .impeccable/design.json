@@ -1,0 +1,297 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-08T18:51:00Z",
+  "title": "Design System: Pegasus Operations",
+  "extensions": {
+    "colorMeta": {
+      "asphalt-deep": {
+        "role": "neutral",
+        "displayName": "Deep Asphalt",
+        "canonical": "#0c1316",
+        "tonalRamp": ["#071013", "#0c1316", "#162126", "#2a3a40", "#405158", "#66777d", "#a7b3b4", "#e7ecea"]
+      },
+      "asphalt-base": {
+        "role": "neutral",
+        "displayName": "Base Asphalt",
+        "canonical": "#111a1e",
+        "tonalRamp": ["#081013", "#111a1e", "#1b282d", "#304047", "#4b5c62", "#718187", "#b0babb", "#ebefed"]
+      },
+      "asphalt-raised": {
+        "role": "neutral",
+        "displayName": "Raised Asphalt",
+        "canonical": "#162126",
+        "tonalRamp": ["#091114", "#162126", "#233137", "#394a51", "#56686f", "#7d8d92", "#bac3c3", "#edf0ef"]
+      },
+      "asphalt-active": {
+        "role": "neutral",
+        "displayName": "Active Asphalt",
+        "canonical": "#1b282d",
+        "tonalRamp": ["#0b1215", "#1b282d", "#29383e", "#415259", "#5f7177", "#87969a", "#c0c8c7", "#eff2f0"]
+      },
+      "asphalt-line": {
+        "role": "neutral",
+        "displayName": "Asphalt Line",
+        "canonical": "#2a3a40",
+        "tonalRamp": ["#0d1518", "#1b282d", "#2a3a40", "#43555c", "#62747a", "#8a999d", "#c2cac9", "#f0f3f1"]
+      },
+      "asphalt-stroke": {
+        "role": "neutral",
+        "displayName": "Asphalt Stroke",
+        "canonical": "#405158",
+        "tonalRamp": ["#10181b", "#26343a", "#405158", "#596b72", "#74858a", "#99a6a8", "#ccd2d0", "#f2f4f2"]
+      },
+      "chalk": {
+        "role": "neutral",
+        "displayName": "Chalk",
+        "canonical": "#f3f5f2",
+        "tonalRamp": ["#171918", "#363a38", "#59605d", "#7f8884", "#a7b0ac", "#cbd1ce", "#e5e9e6", "#f3f5f2"]
+      },
+      "chalk-muted": {
+        "role": "neutral",
+        "displayName": "Muted Chalk",
+        "canonical": "#a7b3b4",
+        "tonalRamp": ["#13191a", "#2d3839", "#4b5b5c", "#6c7d7e", "#899a9b", "#a7b3b4", "#cdd4d4", "#eef1f0"]
+      },
+      "road-yellow": {
+        "role": "primary",
+        "displayName": "Road Paint Yellow",
+        "canonical": "#f2c94c",
+        "tonalRamp": ["#2b2307", "#51420d", "#7b6316", "#a98725", "#cfa938", "#f2c94c", "#f8dfa0", "#fcf4dc"]
+      },
+      "survey-cyan": {
+        "role": "primary",
+        "displayName": "Survey Cyan",
+        "canonical": "#61c3d0",
+        "tonalRamp": ["#08282d", "#104b54", "#1d707c", "#3294a1", "#48adba", "#61c3d0", "#a6dde3", "#e3f3f5"]
+      },
+      "works-red": {
+        "role": "secondary",
+        "displayName": "Works Red",
+        "canonical": "#df735f",
+        "tonalRamp": ["#30100c", "#5a2018", "#873328", "#b24a3b", "#cc5e4d", "#df735f", "#edafa4", "#f8e5e1"]
+      },
+      "field-green": {
+        "role": "secondary",
+        "displayName": "Field Green",
+        "canonical": "#79b889",
+        "tonalRamp": ["#102719", "#20482d", "#356a43", "#4f8d5d", "#64a574", "#79b889", "#b4d8bd", "#e6f1e8"]
+      },
+      "focus-cyan": {
+        "role": "primary",
+        "displayName": "Focus Cyan",
+        "canonical": "#8dd9e2",
+        "tonalRamp": ["#0b292d", "#174c53", "#28717a", "#4197a1", "#61b8c2", "#8dd9e2", "#bdeaf0", "#e9f8f9"]
+      }
+    },
+    "typographyMeta": {
+      "headline": {
+        "displayName": "Operational Headline",
+        "purpose": "Compact page headings for the current operational view."
+      },
+      "title": {
+        "displayName": "Panel Title",
+        "purpose": "Map, panel, and drawer section titles."
+      },
+      "body": {
+        "displayName": "Dense Body",
+        "purpose": "Supporting copy and scan-friendly operational detail."
+      },
+      "label": {
+        "displayName": "Operational Label",
+        "purpose": "Short statuses, actions, and metadata."
+      },
+      "metric": {
+        "displayName": "Turn Metric",
+        "purpose": "Large tabular figures in the indicator strip."
+      }
+    },
+    "shadows": [
+      {
+        "name": "menu-lift",
+        "value": "0 12px 30px rgba(0, 0, 0, 0.34)",
+        "purpose": "Small temporary menus above panels."
+      },
+      {
+        "name": "summary-lift",
+        "value": "0 16px 42px rgba(0, 0, 0, 0.36)",
+        "purpose": "Selected-vehicle summary floating over the map."
+      },
+      {
+        "name": "drawer-cast",
+        "value": "-24px 0 70px rgba(0, 0, 0, 0.42)",
+        "purpose": "Right-side drawers above the workspace."
+      },
+      {
+        "name": "live-halo",
+        "value": "0 0 0 3px rgba(121, 184, 137, 0.16)",
+        "purpose": "Restrained live-status emphasis."
+      }
+    ],
+    "motion": [
+      {
+        "name": "state-fast",
+        "value": "160ms ease",
+        "purpose": "Button, navigation, and row hover transitions."
+      },
+      {
+        "name": "drawer-enter",
+        "value": "230ms cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Right-side drawer and mobile navigation entrances."
+      },
+      {
+        "name": "route-repaint",
+        "value": "520ms ease",
+        "purpose": "Selected route width transition."
+      },
+      {
+        "name": "map-fit",
+        "value": "650ms",
+        "purpose": "Camera fit to a selected route; resolves to 0ms for reduced motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "compact-rail",
+        "value": "1080px"
+      },
+      {
+        "name": "stacked-workspace",
+        "value": "820px"
+      },
+      {
+        "name": "narrow-mobile",
+        "value": "540px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Utility Button",
+      "kind": "button",
+      "refersTo": "button-utility",
+      "description": "Compact control for topbar and map actions.",
+      "html": "<button class=\"ds-utility-button\">Hoje</button>",
+      "css": ".ds-utility-button { min-height: 36px; padding: 0 12px; color: var(--chalk); font: 600 10px Manrope, 'Segoe UI', sans-serif; background: var(--asphalt-850); border: 1px solid var(--asphalt-600); border-radius: 6px; cursor: pointer; transition: background 160ms ease, border-color 160ms ease; } .ds-utility-button:hover { background: var(--asphalt-800); border-color: #5b6d74; } .ds-utility-button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; } .ds-utility-button:active { background: var(--asphalt-700); }"
+    },
+    {
+      "name": "Active Filter Chip",
+      "kind": "chip",
+      "refersTo": "filter-chip-active",
+      "description": "Selected fleet-status filter using the road-paint action color.",
+      "html": "<button class=\"ds-filter-chip\" aria-pressed=\"true\">Em movimento</button>",
+      "css": ".ds-filter-chip { min-height: 30px; padding: 0 10px; color: var(--asphalt-950); font: 700 9px Manrope, 'Segoe UI', sans-serif; background: var(--road-yellow); border: 1px solid var(--road-yellow); border-radius: 16px; cursor: pointer; transition: filter 160ms ease; } .ds-filter-chip:hover { filter: brightness(1.08); } .ds-filter-chip:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; } .ds-filter-chip:active { filter: brightness(0.92); }"
+    },
+    {
+      "name": "Search Field",
+      "kind": "input",
+      "refersTo": "search-field",
+      "description": "Recessed field for narrowing fleet lists.",
+      "html": "<label class=\"ds-search-field\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"11\" r=\"7\"></circle><path d=\"m20 20-3.6-3.6\"></path></svg><input type=\"search\" placeholder=\"Buscar equipe, placa ou motorista\"></label>",
+      "css": ".ds-search-field { display: flex; align-items: center; gap: 9px; min-height: 40px; padding: 0 11px; color: var(--chalk-muted); background: var(--asphalt-900); border: 1px solid var(--asphalt-600); border-radius: 6px; transition: border-color 160ms ease; } .ds-search-field:focus-within { border-color: var(--survey-cyan); } .ds-search-field svg { width: 17px; fill: none; stroke: currentColor; stroke-width: 2; } .ds-search-field input { width: 100%; color: var(--chalk); font: 400 11px Manrope, 'Segoe UI', sans-serif; background: transparent; border: 0; outline: 0; } .ds-search-field input::placeholder { color: #7f8e91; } .ds-search-field:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }"
+    },
+    {
+      "name": "Navigation Item",
+      "kind": "nav",
+      "refersTo": "button-utility",
+      "description": "Active rail destination with a painted icon accent.",
+      "html": "<a class=\"ds-nav-item\" href=\"#\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6Z\"></path><path d=\"M9 3v15M15 6v15\"></path></svg><span>Visão operacional</span></a>",
+      "css": ".ds-nav-item { display: flex; align-items: center; gap: 12px; min-height: 43px; padding: 0 12px; color: var(--chalk); font: 500 11px Manrope, 'Segoe UI', sans-serif; text-decoration: none; background: var(--asphalt-800); border: 1px solid var(--asphalt-700); border-radius: 6px; transition: background 160ms ease, border-color 160ms ease; } .ds-nav-item svg { width: 19px; fill: none; stroke: var(--road-yellow); stroke-width: 2; } .ds-nav-item:hover { background: #1d2b30; border-color: var(--asphalt-600); } .ds-nav-item:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; } .ds-nav-item:active { background: var(--asphalt-700); }"
+    },
+    {
+      "name": "Metric Cell",
+      "kind": "card",
+      "refersTo": "operations-panel",
+      "description": "Dense turn indicator with aligned numeric data.",
+      "html": "<div class=\"ds-metric\"><span>Em rota agora</span><strong>18</strong><small>de 24 equipes</small></div>",
+      "css": ".ds-metric { min-width: 180px; padding: 14px 18px; color: var(--chalk); font-family: Manrope, 'Segoe UI', sans-serif; background: var(--asphalt-850); border: 1px solid var(--asphalt-700); border-radius: 8px; } .ds-metric span, .ds-metric small { display: block; color: var(--chalk-muted); font-size: 10px; } .ds-metric strong { display: block; margin: 5px 0 1px; font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -0.03em; } .ds-metric:hover { border-color: var(--asphalt-600); }"
+    },
+    {
+      "name": "Exception Row",
+      "kind": "custom",
+      "refersTo": "operations-panel",
+      "description": "Consequence-ordered operational exception with redundant severity cues.",
+      "html": "<button class=\"ds-exception\"><span class=\"ds-exception-icon\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 3 2 21h20L12 3Z\"></path><path d=\"M12 9v5M12 18h.01\"></path></svg></span><span class=\"ds-exception-copy\"><strong>Parada acima do limite</strong><span>Equipe Centro 02</span><small>Veículo parado há 47 minutos</small><em>há 3 min · verificar equipe</em></span></button>",
+      "css": ".ds-exception { display: grid; grid-template-columns: 31px 1fr; gap: 10px; width: 292px; padding: 14px; color: var(--chalk); text-align: left; background: var(--asphalt-850); border: 1px solid var(--asphalt-700); border-radius: 0; cursor: pointer; transition: background 160ms ease; } .ds-exception:hover { background: #1c2a2f; } .ds-exception:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; } .ds-exception:active { background: var(--asphalt-800); } .ds-exception-icon { display: grid; width: 31px; height: 31px; place-items: center; color: var(--road-yellow); background: rgba(242, 201, 76, 0.1); border-radius: 50%; } .ds-exception-icon svg { width: 17px; fill: none; stroke: currentColor; stroke-width: 2; } .ds-exception-copy strong, .ds-exception-copy span, .ds-exception-copy small, .ds-exception-copy em { display: block; } .ds-exception-copy strong { font: 600 11px Manrope, 'Segoe UI', sans-serif; } .ds-exception-copy span { margin-top: 4px; color: #d1d9d8; font: 400 10px Manrope, 'Segoe UI', sans-serif; } .ds-exception-copy small { margin-top: 3px; color: var(--chalk-muted); font: 400 9px Manrope, 'Segoe UI', sans-serif; } .ds-exception-copy em { margin-top: 9px; color: var(--road-yellow); font: normal 700 8px Manrope, 'Segoe UI', sans-serif; letter-spacing: 0.05em; text-transform: uppercase; }"
+    },
+    {
+      "name": "Selected Route",
+      "kind": "custom",
+      "refersTo": "operations-panel",
+      "description": "Signature map treatment that repaints the selected route over retained context.",
+      "html": "<div class=\"ds-route-preview\"><svg viewBox=\"0 0 320 120\" role=\"img\" aria-label=\"Selected route in road yellow with repeated cyan band\"><path class=\"ds-route-context\" d=\"M8 92 C58 70 70 24 132 45 S210 106 312 30\"></path><path class=\"ds-route-selected\" d=\"M8 92 C58 70 70 24 132 45 S210 106 312 30\"></path><path class=\"ds-route-repeat\" d=\"M90 39 C112 34 119 39 132 45 S158 64 179 74\"></path><circle class=\"ds-route-point\" cx=\"312\" cy=\"30\" r=\"8\"></circle></svg></div>",
+      "css": ".ds-route-preview { width: 320px; padding: 14px; background: #131d22; border: 1px solid var(--asphalt-700); border-radius: 8px; } .ds-route-preview svg { display: block; width: 100%; } .ds-route-context, .ds-route-selected, .ds-route-repeat { fill: none; stroke-linecap: round; stroke-linejoin: round; } .ds-route-context { stroke: #0b1114; stroke-width: 10; opacity: 0.8; } .ds-route-selected { stroke: var(--road-yellow); stroke-width: 6; transition: stroke-width 520ms ease; } .ds-route-repeat { stroke: var(--survey-cyan); stroke-width: 3; } .ds-route-point { fill: var(--survey-cyan); stroke: var(--chalk); stroke-width: 2; } .ds-route-preview:hover .ds-route-selected { stroke-width: 8; } .ds-route-preview:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Roadworks Control Surface",
+    "overview": "Pegasus treats the city as an active work surface: an asphalt-dark shell holds mineral panels, chalk-like text, road-paint actions, and survey-colored data. The interface is dense, quiet, and continuously operational rather than promotional. Fine boundaries, tight type, and tabular figures make many vehicles readable without turning every datum into a separate card.\n\nThe map remains the spatial anchor. Selected routes are repainted in road yellow, repeated bands are surveyed in cyan, and exceptions stay adjacent to the map so an operator can move from consequence to vehicle without losing context. Status always has a textual or structural cue in addition to color.",
+    "keyCharacteristics": [
+      "Asphalt shell with restrained mineral surface steps.",
+      "Compact Manrope hierarchy optimized for scanning and numeric comparison.",
+      "Yellow reserved for selection, warning, and decisive action; cyan for live or selected data.",
+      "Fine borders and tonal layering at rest; shadows only for floating overlays.",
+      "Responsive density that preserves the map as the primary work surface."
+    ],
+    "rules": [
+      {
+        "name": "The Painted Selection Rule",
+        "body": "Yellow marks a selected route, warning, or direct action; it is not general decoration.",
+        "section": "colors"
+      },
+      {
+        "name": "The Survey Data Rule",
+        "body": "Cyan identifies moving or selected operational data, while green is reserved for healthy live and service states.",
+        "section": "colors"
+      },
+      {
+        "name": "The Redundancy Rule",
+        "body": "Never communicate fleet status by color alone; pair it with text, icon shape, position, or selection structure.",
+        "section": "colors"
+      },
+      {
+        "name": "The Compact Hierarchy Rule",
+        "body": "Hierarchy comes from a narrow 8–22px working range, not oversized display typography.",
+        "section": "typography"
+      },
+      {
+        "name": "The Numeric Scan Rule",
+        "body": "Distances, speeds, counts, and times use tabular numerals wherever values align or update.",
+        "section": "typography"
+      },
+      {
+        "name": "The Map-First Rule",
+        "body": "On wide screens, the map receives the flexible column and the exception queue remains narrow and adjacent.",
+        "section": "layout"
+      },
+      {
+        "name": "The Density-With-Reach Rule",
+        "body": "Desktop controls may be compact; touch layouts increase primary targets to at least 44px without inflating the entire system.",
+        "section": "layout"
+      },
+      {
+        "name": "The Flat-at-Rest Rule",
+        "body": "Structural panels use tonal contrast and borders, never ambient card shadows.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Contained Corner Rule",
+        "body": "Use modest 4–8px radii for rectangular work surfaces; reserve pills and circles for compact status-bearing elements.",
+        "section": "shapes"
+      }
+    ],
+    "dos": [
+      "Do build hierarchy with asphalt surface steps, fine borders, and compact type.",
+      "Do keep yellow scarce and operational: selected routes, warnings, active filters, and direct actions.",
+      "Do preserve textual, iconic, or structural status cues alongside color.",
+      "Do use tabular numerals for changing fleet measurements.",
+      "Do increase target sizes and stack major regions below the observed responsive breakpoints."
+    ],
+    "donts": [
+      "Don't surround the map with equal-weight generic cards or reduce it to a decorative thumbnail.",
+      "Don't add ambient shadows to resting panels; shadows belong to overlays and drawers.",
+      "Don't use pills for ordinary rectangular controls or containers.",
+      "Don't add ornamental textures, gradients, or oversized display typography.",
+      "Don't expose a status using color as its only signal."
+    ]
+  }
+}

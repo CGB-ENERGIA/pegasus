@@ -1,0 +1,250 @@
+---
+name: Pegasus Operations
+description: A near-black control surface with a wine brand accent for live fleet routes, status, and exceptions.
+colors:
+  asphalt-deep: "#121010"
+  asphalt-base: "#191617"
+  asphalt-raised: "#201c1d"
+  asphalt-active: "#272123"
+  asphalt-line: "#393133"
+  asphalt-stroke: "#50484a"
+  chalk: "#f5f4f4"
+  chalk-muted: "#b0abac"
+  wine: "#b82054"
+  wine-strong: "#a0183c"
+  wine-deep: "#7c1428"
+  wine-text: "#e0627f"
+  focus-wine: "#f4a4b8"
+  warning-amber: "#f2c94c"
+  survey-cyan: "#61c3d0"
+  works-red: "#df735f"
+  field-green: "#79b889"
+typography:
+  headline:
+    fontFamily: "Manrope, Segoe UI, sans-serif"
+    fontSize: "20px"
+    fontWeight: 650
+    lineHeight: 1.2
+    letterSpacing: "-0.025em"
+  title:
+    fontFamily: "Manrope, Segoe UI, sans-serif"
+    fontSize: "14px"
+    fontWeight: 650
+    lineHeight: 1.3
+  body:
+    fontFamily: "Manrope, Segoe UI, sans-serif"
+    fontSize: "11px"
+    fontWeight: 400
+    lineHeight: 1.45
+  label:
+    fontFamily: "Manrope, Segoe UI, sans-serif"
+    fontSize: "10px"
+    fontWeight: 700
+    lineHeight: 1.2
+    letterSpacing: "0.05em"
+  metric:
+    fontFamily: "Manrope, Segoe UI, sans-serif"
+    fontSize: "22px"
+    fontWeight: 650
+    lineHeight: 1.15
+    letterSpacing: "-0.03em"
+rounded:
+  control: "6px"
+  panel: "8px"
+  compact: "4px"
+  pill: "16px"
+  circle: "50%"
+spacing:
+  micro: "5px"
+  compact: "8px"
+  control: "12px"
+  panel: "14px"
+  section: "18px"
+  frame: "24px"
+components:
+  button-utility:
+    backgroundColor: "{colors.asphalt-raised}"
+    textColor: "{colors.chalk}"
+    rounded: "{rounded.control}"
+    padding: "0 12px"
+    height: "36px"
+  button-utility-hover:
+    backgroundColor: "{colors.asphalt-active}"
+    textColor: "{colors.chalk}"
+    rounded: "{rounded.control}"
+  filter-chip:
+    backgroundColor: "transparent"
+    textColor: "{colors.chalk-muted}"
+    rounded: "{rounded.pill}"
+    padding: "0 10px"
+    height: "30px"
+  filter-chip-active:
+    backgroundColor: "{colors.wine}"
+    textColor: "#ffffff"
+    rounded: "{rounded.pill}"
+    padding: "0 10px"
+    height: "30px"
+  search-field:
+    backgroundColor: "{colors.asphalt-base}"
+    textColor: "{colors.chalk}"
+    rounded: "{rounded.control}"
+    padding: "0 11px"
+    height: "40px"
+  operations-panel:
+    backgroundColor: "{colors.asphalt-raised}"
+    textColor: "{colors.chalk}"
+    rounded: "{rounded.panel}"
+    padding: "14px"
+---
+
+# Design System: Pegasus Operations
+
+## Overview
+
+**Creative North Star: "The Roadworks Control Surface"**
+
+Pegasus treats the city as an active work surface: an asphalt-dark shell holds mineral panels, chalk-like text, road-paint actions, and survey-colored data. The interface is dense, quiet, and continuously operational rather than promotional. Fine boundaries, tight type, and tabular figures make many vehicles readable without turning every datum into a separate card.
+
+The map remains the spatial anchor. Selected routes are repainted in a light wine tint, repeated bands are surveyed in cyan, and exceptions stay adjacent to the map so an operator can move from consequence to vehicle without losing context. Status always has a textual or structural cue in addition to color.
+
+**Key Characteristics:**
+- Asphalt shell with restrained mineral surface steps.
+- Compact Manrope hierarchy optimized for scanning and numeric comparison.
+- Wine carries the brand: selection, active filters, and decisive action. Amber is reserved for warnings; cyan for live or selected data.
+- Fine borders and tonal layering at rest; shadows only for floating overlays.
+- Responsive density that preserves the map as the primary work surface.
+
+## Colors
+
+The palette pairs near-black neutrals (a faint wine undertone) with soft white text, the Pegasus wine accent taken from the brand mark, and a small set of status signals. Brand marks live in `public/brand/` (white low-poly Pegasus, wine diamond, favicon).
+
+### Primary
+- **Pegasus Wine** (`#b82054`, strong `#a0183c`, deep `#7c1428`): The brand accent for selection, active filters, primary buttons, counts, and route actions. White text sits on wine fills (6.2:1). Wine as *text or thin lines* on dark uses the lighter **Wine Text** tint `#e0627f` (5.2:1); the raw wine alone is only 2.8:1 on the ground and must not carry small text.
+- **Warning Amber** (`#f2c94c`): Warnings only: long stops, warning severity, the stopped status, and the "field activity" data category.
+- **Survey Cyan:** Live fleet data, moving vehicles, selected-data accents, and focused fields.
+
+### Secondary
+- **Field Green:** Healthy live status and service-state cues.
+- **Works Red:** Critical exceptions and operational failure accents.
+
+### Neutral
+- **Deep Asphalt:** The application and grid ground.
+- **Base Asphalt:** Menus, map overlays, list rows, and recessed controls.
+- **Raised Asphalt:** Navigation, panels, controls, and drawers.
+- **Active Asphalt:** Selected navigation and hover surfaces.
+- **Asphalt Line / Stroke:** Structural dividers and stronger interactive boundaries.
+- **Chalk / Muted Chalk:** Primary and supporting text.
+
+### Named Rules
+**The Brand Accent Rule.** Wine marks selection, the active filter, and direct action; amber means warning. Neither is general decoration.
+
+**The Survey Data Rule.** Cyan identifies moving or selected operational data, while green is reserved for healthy live and service states.
+
+**The Redundancy Rule.** Never communicate fleet status by color alone; pair it with text, icon shape, position, or selection structure.
+
+## Typography
+
+**Display Font:** Manrope (with Segoe UI and sans-serif fallbacks)  
+**Body Font:** Manrope (with Segoe UI and sans-serif fallbacks)  
+**Label/Mono Font:** Manrope with tabular numerals for measurements and metrics
+
+**Character:** A single utilitarian sans serif keeps the control room coherent. Weight, scale, tracking, and tabular numerals establish hierarchy without introducing a decorative display face.
+
+### Hierarchy
+- **Headline:** Compact page headings; one per operational view.
+- **Title:** Panel, drawer, and map-region titles.
+- **Body:** Dense labels and supporting copy, generally 10–12px in implementation.
+- **Label:** Small operational metadata; uppercase and tracked only for short status or action labels.
+- **Metric:** Large tabular figures for the four turn indicators.
+
+### Named Rules
+**The Compact Hierarchy Rule.** Hierarchy comes from a narrow 8–22px working range, not oversized display typography.
+
+**The Numeric Scan Rule.** Distances, speeds, counts, and times use tabular numerals wherever values align or update.
+
+## Layout
+
+The desktop shell uses a fixed 220px navigation rail and a fluid workspace. Within the workspace, a 24px frame contains a four-column metric strip and a primary grid with a flexible map plus a 292px exception queue. Panels use 14–18px internal spacing and a compact 5–12px control rhythm.
+
+At 1080px the navigation rail collapses to 76px and content gutters tighten to 18px. At 820px navigation becomes an off-canvas drawer, controls reach at least 44px, metrics become a 2×2 grid, and map and exceptions stack. At 540px the map keeps a 540px working height, the vehicle summary joins document flow, and secondary controls simplify.
+
+**The Map-First Rule.** On wide screens, the map receives the flexible column and the exception queue remains narrow and adjacent.
+
+**The Density-With-Reach Rule.** Desktop controls may be compact; touch layouts increase primary targets to at least 44px without inflating the entire system.
+
+## Elevation & Depth
+
+The system is flat by default. Depth comes from the asphalt tonal ladder and one-pixel borders; only menus, selected-vehicle summaries, and slide-in drawers cast shadows because they physically float above the work surface. Backdrops use a dark translucent veil.
+
+### Shadow Vocabulary
+- **Menu lift** (`0 12px 30px rgba(0, 0, 0, 0.34)`): Small temporary menus above panels.
+- **Summary lift** (`0 16px 42px rgba(0, 0, 0, 0.36)`): Selected-vehicle overlay on the map.
+- **Drawer cast** (`-24px 0 70px rgba(0, 0, 0, 0.42)`): Right-side drawers.
+- **Live halo** (`0 0 0 3px rgba(121, 184, 137, 0.16)`): A restrained status halo, not general elevation.
+
+**The Flat-at-Rest Rule.** Structural panels use tonal contrast and borders, never ambient card shadows.
+
+## Shapes
+
+Corners are contained and practical: 6px for controls, menus, and compact summaries; 7–8px for larger panels; 16px or full circles only for filters, counts, avatars, map points, and status indicators. Borders are one pixel and low contrast. Route geometry uses round line caps and joins to read as painted paths.
+
+**The Contained Corner Rule.** Use modest 4–8px radii for rectangular work surfaces; reserve pills and circles for compact status-bearing elements.
+
+## Components
+
+### Buttons
+- **Shape:** Utility controls use a restrained 6px corner and a one-pixel asphalt stroke.
+- **Utility:** Raised asphalt surface, chalk text, 36px desktop height, and 12px horizontal padding.
+- **Hover / Focus:** Move one tonal step lighter and strengthen the border; keyboard focus is a 2px focus-wine outline with 2px offset.
+- **Compact:** Map controls reduce to 32px on desktop and grow to 42px on narrow screens.
+
+### Chips
+- **Style:** Unselected filters are transparent with muted text and an asphalt stroke; selected filters become wine with white text.
+- **State:** Filters are 30px high with a 16px pill radius and semibold-to-bold active text.
+
+### Cards / Containers
+- **Corner Style:** Larger operational panels use an 8px radius.
+- **Background:** Raised asphalt over the deep-asphalt workspace.
+- **Shadow Strategy:** No shadow at rest; floating summaries follow the elevation vocabulary.
+- **Border:** One-pixel asphalt-line boundary.
+- **Internal Padding:** 14px is the common panel rhythm, expanding to 18px for metric cells.
+
+### Inputs / Fields
+- **Style:** Recessed base-asphalt field, 6px corners, one-pixel stroke, and 40px height.
+- **Focus:** The wrapper border shifts to the wine-text tint; the global focus outline remains visible.
+- **Placeholder:** Muted and subordinate, but still legible against the recessed surface.
+
+### Navigation
+- **Style:** A 220px desktop rail with 43px rows, 6px corners, muted default text, and 160ms color/background transitions.
+- **Active:** Active rows use the active-asphalt surface, an asphalt-line border, chalk text, and a wine-text icon.
+- **Responsive:** The rail compacts to icons at 1080px and becomes a 280px maximum off-canvas drawer below 820px.
+
+### Operations Map
+- **Routes:** Default routes are subdued; selected routes use a light wine-tint line (`#e0627f`) over a dark 10px route shadow. Repeated paths add a 3px cyan parallel band.
+- **Vehicles:** Top-down car icons use status color, a chalk outline, and a dark halo; heading follows the route, and selection increases icon and halo size.
+- **Motion:** Route width changes use 520ms; camera fitting uses 650ms and becomes immediate under reduced-motion preference.
+
+### Exceptions
+- **Rows:** Full-width, border-separated list actions with icon, title, vehicle, detail, and explicit action text.
+- **Severity:** Warning, critical, and informational states combine distinct icons and copy with amber, red, or cyan accents.
+- **Ordering:** The queue is presented by consequence and remains visually tied to the map.
+
+### Drawers
+- **Form:** Right-edge surfaces, 390–420px wide, with a directional cast shadow and dark backdrop.
+- **Motion:** Enter over 220–230ms using `cubic-bezier(0.16, 1, 0.3, 1)`; all motion collapses under reduced-motion preference.
+
+## Do's and Don'ts
+
+### Do:
+- **Do** build hierarchy with asphalt surface steps, fine borders, and compact type.
+- **Do** keep wine scarce and operational: selected routes, active filters, and direct actions; keep amber for warnings.
+- **Do** preserve textual, iconic, or structural status cues alongside color.
+- **Do** use tabular numerals for changing fleet measurements.
+- **Do** increase target sizes and stack major regions below the observed responsive breakpoints.
+
+### Don't:
+- **Don't** surround the map with equal-weight generic cards or reduce it to a decorative thumbnail.
+- **Don't** add ambient shadows to resting panels; shadows belong to overlays and drawers.
+- **Don't** use pills for ordinary rectangular controls or containers.
+- **Don't** add ornamental textures, gradients, or oversized display typography.
+- **Don't** expose a status using color as its only signal.

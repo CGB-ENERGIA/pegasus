@@ -1,0 +1,35 @@
+node_modules
+dist
+.vercel
+*.log
+*.tsbuildinfo
+.DS_Store
+Thumbs.db
+
+# Segredos: nunca versionar
+.env
+.env.*
+!.env.example
+
+# Dados da operação e cache local: nunca versionar
+data/imports/
+data/sync/
+data/cache/
+data/history/
+data/equipes.json
+data/trackceo-probe/
+
+# Fora do escopo do sistema (contém dado pessoal): não versionar
+laudo/
+laudo-bom-pastor.html
+
+# Ferramentas locais
+.claude/settings.local.json
+.impeccable/review
+.impeccable/build
+.impeccable/mocks
+.impeccable/questions
+.impeccable/hook.cache.json
+
+# Scripts avulsos antigos que reescrevem o App.tsx: não versionar
+scripts/patch-*.mjs

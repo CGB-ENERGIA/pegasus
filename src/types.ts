@@ -1,0 +1,113 @@
+export type VehicleStatus = "moving" | "stopped" | "service" | "offline";
+export type AlertSeverity = "critical" | "warning" | "info";
+
+export interface Coordinate {
+  latitude: number;
+  longitude: number;
+  timestamp: number;
+  speed: number;
+  /** O ponto anterior e este não têm caminho no relatório. */
+  gapBefore?: boolean;
+  jumpMeters?: number;
+}
+
+export type WaypointKind = "start" | "stop" | "end" | "jump";
+
+export interface StopPoint {
+  index: number;
+  kind: WaypointKind;
+  latitude: number;
+  longitude: number;
+  timestamp: number;
+  /** Minutos desta parada dentro do dia selecionado. */
+  durationMinutes: number;
+  /** Duração total da parada, inclusive se atravessar a meia-noite. */
+  stayMinutes?: number;
+  label: string;
+  title: string;
+  /** Ponto de início ou fim de deslocamento quando não há parada ali. */
+  anchor?: boolean;
+  jumpMeters?: number;
+  isFuelStop?: boolean;
+  fuelStationName?: string | null;
+  fuelLiters?: number | null;
+  fuelType?: string | null;
+  fuelRefillId?: string | null;
+  isHotelStop?: boolean;
+  hotelName?: string | null;
+}
+
+export interface FuelRefill {
+  id: string;
+  plate: string;
+  timestamp: number;
+  day: string;
+  liters: number;
+  pricePerLiter: number | null;
+  totalValue: number | null;
+  fuelType: string;
+  stationName: string;
+  stationCode: string | null;
+  city: string | null;
+  state: string | null;
+  address: string | null;
+  driver: string | null;
+  odometer: number | null;
+}
+
+export interface FuelStation {
+  id: string;
+  name: string;
+  brand: string | null;
+  latitude: number;
+  longitude: number;
+}
+
+export interface Hotel {
+  id: string;
+  name: string;
+  brand: string | null;
+  latitude: number;
+  longitude: number;
+}
+
+export interface Vehicle {
+  id: string;
+  imei: string;
+  name: string;
+  plate: string;
+  driver: string;
+  status: VehicleStatus;
+  speed: number;
+  latitude: number;
+  longitude: number;
+  heading: number;
+  lastUpdate: number;
+  stoppedMinutes: number;
+  movingMinutes?: number;
+  distanceTodayKm: number;
+  route: Coordinate[];
+  stops: StopPoint[];
+  repeatedSegments: number;
+}
+
+export interface OperationAlert {
+  id: string;
+  vehicleId: string;
+  severity: AlertSeverity;
+  title: string;
+  detail: string;
+  occurredAt: number;
+  action: string;
+}
+
+export interface DashboardData {
+  source: "demo" | "trackceo" | "import";
+  importKind?: "route" | "excess-speed";
+  availableDays?: string[];
+  selectedDay?: string | null;
+  generatedAt: number;
+  vehicles: Vehicle[];
+  alerts: OperationAlert[];
+}
+

@@ -1,0 +1,1503 @@
+import { useEffect, useRef, useState, type MutableRefObject } from "react";
+import maplibregl, { LngLatBounds, type GeoJSONSource, type Map } from "maplibre-gl";
+import { applyBasemap, BASEMAPS, type BasemapId } from "../map/basemaps";
+import { distanceMeters } from "../map/fuel";
+import { vehicleMoved } from "../map/movement";
+import { pointAtPlayback, readableRoute, routeUntilPlayback } from "../map/playback";
+import type { Coordinate, FuelStation, Hotel, StopPoint, Vehicle } from "../types";
+
+interface OperationsMapProps {
+  vehicles: Vehicle[];
+  selectedId: string | null;
+  onSelect: (id: string) => void;
+  playbackRoute?: Coordinate[];
+  playbackStops?: StopPoint[];
+  playbackProgress?: number;
+  playbackProgressRef?: MutableRefObject<number>;
+  playing?: boolean;
+  basemap?: BasemapId;
+  fuelStations?: FuelStation[];
+  hotels?: Hotel[];
+}
+
+function validCoordinate(latitude: number, longitude: number) {
+  return (
+    Number.isFinite(latitude) &&
+    Number.isFinite(longitude) &&
+    Math.abs(latitude) <= 90 &&
+    Math.abs(longitude) <= 180 &&
+    !(latitude === 0 && longitude === 0)
+  );
+}
+
+type LineFeature = {
+  type: "Feature";
+  properties: Record<string, string | number>;
+  geometry: { type: "LineString"; coordinates: Array<[number, number]> };
+};
+
+type TracePoint = {
+  longitude: number;
+  latitude: number;
+  gapBefore?: boolean;
+};
+
+/** Trajeto na ordem temporal. Salto de GPS abre um trecho novo. */
+function continuousTraceFeatures(points: TracePoint[]): LineFeature[] {
+  const features: LineFeature[] = [];
+  let coordinates: Array<[number, number]> = [];
+
+  const flush = () => {
+    if (coordinates.length >= 2) {
+      features.push({
+        type: "Feature",
+        properties: { kind: "drive" },
+        geometry: { type: "LineString", coordinates }
+      });
+    }
+    coordinates = [];
+  };
+
+  for (const point of points) {
+    if (!validCoordinate(point.latitude, point.longitude)) continue;
+    const coordinate: [number, number] = [point.longitude, point.latitude];
+    if (point.gapBefore && coordinates.length) {
+      flush();
+    }
+    coordinates.push(coordinate);
+  }
+  flush();
+  return features;
+}
+
+function jumpTraceFeatures(points: TracePoint[]): LineFeature[] {
+  const features: LineFeature[] = [];
+  for (let index = 1; index < points.length; index += 1) {
+    const previous = points[index - 1];
+    const point = points[index];
+    if (!point.gapBefore) continue;
+    if (
+      !validCoordinate(previous.latitude, previous.longitude) ||
+      !validCoordinate(point.latitude, point.longitude)
+    ) {
+      continue;
+    }
+    features.push({
+      type: "Feature",
+      properties: { kind: "jump" },
+      geometry: {
+        type: "LineString",
+        coordinates: [
+          [previous.longitude, previous.latitude],
+          [point.longitude, point.latitude]
+        ]
+      }
+    });
+  }
+  return features;
+}
+
+function stopDurationLabel(stop: StopPoint) {
+  if (stop.isFuelStop) {
+    return `Posto · ${
+      stop.durationMinutes >= 60
+        ? `${(stop.durationMinutes / 60).toFixed(1)} h`
+        : `${stop.durationMinutes} min`
+    }`;
+  }
+  if (stop.isHotelStop) {
+    return `Hotel · ${
+      stop.durationMinutes >= 60
+        ? `${(stop.durationMinutes / 60).toFixed(1)} h`
+        : `${stop.durationMinutes} min`
+    }`;
+  }
+  if (stop.kind === "start") {
+    return stop.durationMinutes >= 15
+      ? `Início · ${
+          stop.durationMinutes >= 60
+            ? `${(stop.durationMinutes / 60).toFixed(1)} h`
+            : `${stop.durationMinutes} min`
+        }`
+      : "Início";
+  }
+  if (stop.kind === "end") {
+    return stop.durationMinutes >= 15
+      ? `Fim · ${
+          stop.durationMinutes >= 60
+            ? `${(stop.durationMinutes / 60).toFixed(1)} h`
+            : `${stop.durationMinutes} min`
+        }`
+      : "Fim";
+  }
+  if (stop.kind === "jump") {
+    const km = ((stop.jumpMeters ?? 0) / 1000).toLocaleString("pt-BR", {
+      minimumFractionDigits: 1,
+      maximumFractionDigits: 1
+    });
+    return `Salto · ${km} km`;
+  }
+  if (stop.anchor) {
+    return stop.title;
+  }
+  if (stop.durationMinutes > 0) {
+    return stop.durationMinutes >= 60
+      ? `${(stop.durationMinutes / 60).toFixed(1)} h`
+      : `${stop.durationMinutes} min`;
+  }
+  return stop.title;
+}
+
+/**
+ * Paradas do overview: âncoras (início/fim) nunca somem por proximidade.
+ * Intermediárias deduplicam em 80 m; no mapa limitamos às mais longas.
+ */
+function meaningfulStops(stops: StopPoint[], mapBudget = 6) {
+  const ranked = [...stops]
+    .filter(
+      (stop) =>
+        validCoordinate(stop.latitude, stop.longitude) &&
+        (stop.kind === "start" ||
+          stop.kind === "end" ||
+          stop.kind === "jump" ||
+          stop.anchor ||
+          stop.isFuelStop ||
+          stop.isHotelStop ||
+          stop.durationMinutes >= 15)
+    )
+    .sort((a, b) => a.timestamp - b.timestamp);
+
+  const unique: StopPoint[] = [];
+  for (const stop of ranked) {
+    if (stop.kind === "start" || stop.kind === "end" || stop.kind === "jump" || stop.anchor) {
+      unique.push(stop);
+      continue;
+    }
+
+    const near = unique.find(
+      (item) =>
+        item.kind !== "start" &&
+        item.kind !== "end" &&
+        item.kind !== "jump" &&
+        !item.anchor &&
+        distanceMeters(item.latitude, item.longitude, stop.latitude, stop.longitude) < 80
+    );
+    if (!near) {
+      unique.push(stop);
+      continue;
+    }
+
+    if (
+      (stop.isFuelStop || stop.isHotelStop) &&
+      !(near.isFuelStop || near.isHotelStop)
+    ) {
+      unique[unique.indexOf(near)] = stop;
+    } else if (stop.durationMinutes > near.durationMinutes) {
+      unique[unique.indexOf(near)] = { ...stop, index: near.index };
+    }
+  }
+
+  let capped = unique;
+  if (unique.length > mapBudget) {
+    const rankedMiddle = unique
+      .filter(
+        (stop) =>
+          stop.kind !== "start" &&
+          stop.kind !== "end" &&
+          stop.kind !== "jump" &&
+          !stop.anchor
+      )
+      .sort((a, b) => {
+        const rank = (stop: StopPoint) =>
+          (stop.isFuelStop || stop.isHotelStop ? 10_000 : 0) + stop.durationMinutes;
+        return rank(b) - rank(a);
+      });
+    const anchors = unique.filter(
+      (stop) =>
+        stop.kind === "start" || stop.kind === "end" || stop.kind === "jump" || stop.anchor
+    );
+    const keepMiddle = rankedMiddle.slice(0, Math.max(0, mapBudget - anchors.length));
+    const keepIds = new Set(keepMiddle.map((stop) => `${stop.timestamp}:${stop.latitude}`));
+    capped = unique.filter(
+      (stop) =>
+        stop.kind === "start" ||
+        stop.kind === "end" ||
+        stop.kind === "jump" ||
+        Boolean(stop.anchor) ||
+        keepIds.has(`${stop.timestamp}:${stop.latitude}`)
+    );
+  }
+
+  // Ida e volta no mesmo ponto: desloca o marcador posterior para não empilhar.
+  return capped.map((stop, index) => {
+    const previous = capped
+      .slice(0, index)
+      .filter(
+        (item) =>
+          distanceMeters(item.latitude, item.longitude, stop.latitude, stop.longitude) < 55
+      );
+    if (!previous.length) return stop;
+    const nudge = 0.00042 * previous.length;
+    return {
+      ...stop,
+      latitude: stop.latitude + nudge,
+      longitude: stop.longitude + nudge * 0.7
+    };
+  });
+}
+
+function journeyFeatures(stops: StopPoint[]): LineFeature[] {
+  const features: LineFeature[] = [];
+  for (let index = 0; index + 1 < stops.length; index += 1) {
+    const from = stops[index];
+    const to = stops[index + 1];
+    if (
+      !validCoordinate(from.latitude, from.longitude) ||
+      !validCoordinate(to.latitude, to.longitude)
+    ) {
+      continue;
+    }
+    features.push({
+      type: "Feature",
+      properties: { kind: "journey", from: index + 1, to: index + 2 },
+      geometry: {
+        type: "LineString",
+        coordinates: [
+          [from.longitude, from.latitude],
+          [to.longitude, to.latitude]
+        ]
+      }
+    });
+  }
+  return features;
+}
+
+function applyRoutePaint(map: Map) {
+  if (map.getLayer("route-shadow")) {
+    map.setPaintProperty("route-shadow", "line-width", 7);
+    map.setPaintProperty("route-shadow", "line-opacity", 0.42);
+  }
+  if (map.getLayer("routes")) {
+    map.setPaintProperty("routes", "line-color", "#8fd4de");
+    map.setPaintProperty("routes", "line-width", 3.4);
+    map.setPaintProperty("routes", "line-opacity", 0.82);
+  }
+  if (map.getLayer("stop-labels")) {
+    map.setLayoutProperty("stop-labels", "text-allow-overlap", false);
+    map.setLayoutProperty("stop-labels", "text-ignore-placement", false);
+    map.setLayoutProperty("stop-labels", "text-optional", true);
+  }
+}
+
+function nearbyPlaces<T extends { latitude: number; longitude: number }>(
+  places: T[],
+  anchors: Array<{ latitude: number; longitude: number }>,
+  radiusMeters: number
+) {
+  if (!anchors.length) return [] as T[];
+  return places.filter((place) =>
+    anchors.some(
+      (anchor) =>
+        distanceMeters(place.latitude, place.longitude, anchor.latitude, anchor.longitude) <=
+        radiusMeters
+    )
+  );
+}
+
+function createFuelPumpImage() {
+  const size = 64;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const context = canvas.getContext("2d");
+  if (!context) return null;
+
+  context.clearRect(0, 0, size, size);
+
+  // base pin
+  context.beginPath();
+  context.arc(32, 28, 22, 0, Math.PI * 2);
+  context.fillStyle = "#201c1d";
+  context.fill();
+  context.lineWidth = 3;
+  context.strokeStyle = "#f5f4f4";
+  context.stroke();
+
+  // pump body
+  context.fillStyle = "#79b889";
+  context.fillRect(20, 18, 16, 22);
+  context.fillStyle = "#f5f4f4";
+  context.fillRect(22, 20, 12, 8);
+
+  // hose
+  context.strokeStyle = "#79b889";
+  context.lineWidth = 3;
+  context.lineCap = "round";
+  context.beginPath();
+  context.moveTo(36, 24);
+  context.quadraticCurveTo(46, 20, 46, 32);
+  context.quadraticCurveTo(46, 40, 40, 40);
+  context.stroke();
+
+  // nozzle
+  context.fillStyle = "#f2c94c";
+  context.fillRect(38, 38, 8, 4);
+
+  // base
+  context.fillStyle = "#79b889";
+  context.fillRect(18, 40, 20, 4);
+
+  return context.getImageData(0, 0, size, size);
+}
+
+function createHotelImage() {
+  const size = 64;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const context = canvas.getContext("2d");
+  if (!context) return null;
+
+  context.clearRect(0, 0, size, size);
+
+  context.beginPath();
+  context.arc(32, 28, 22, 0, Math.PI * 2);
+  context.fillStyle = "#231f20";
+  context.fill();
+  context.lineWidth = 3;
+  context.strokeStyle = "#f5f4f4";
+  context.stroke();
+
+  // bed / hotel mark
+  context.fillStyle = "#c9a46a";
+  context.fillRect(18, 24, 28, 12);
+  context.fillStyle = "#f5f4f4";
+  context.fillRect(20, 20, 10, 8);
+  context.fillStyle = "#c9a46a";
+  context.fillRect(18, 36, 28, 3);
+
+  return context.getImageData(0, 0, size, size);
+}
+
+async function ensureFuelIcon(map: Map) {
+  if (map.hasImage("fuel-pump")) return;
+  const image = createFuelPumpImage();
+  if (!image) return;
+  map.addImage("fuel-pump", image, { pixelRatio: 2 });
+}
+
+async function ensureHotelIcon(map: Map) {
+  if (map.hasImage("hotel-bed")) return;
+  const image = createHotelImage();
+  if (!image) return;
+  map.addImage("hotel-bed", image, { pixelRatio: 2 });
+}
+
+const CAR_ICON_COLORS = {
+  "fleet-car-moving": "#61c3d0",
+  "fleet-car-stopped": "#f2c94c",
+  "fleet-car-service": "#79b889",
+  "fleet-car-offline": "#877a7d",
+  "fleet-car-idle": "#b0abac",
+  "fleet-car-playback": "#61c3d0"
+} as const;
+
+function createCarImage(body: string) {
+  const size = 72;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const context = canvas.getContext("2d");
+  if (!context) return null;
+
+  context.clearRect(0, 0, size, size);
+  context.translate(36, 36);
+
+  const wheel = (x: number, y: number) => {
+    context.fillStyle = "#121010";
+    context.beginPath();
+    context.roundRect(x, y, 7, 12, 2);
+    context.fill();
+  };
+  wheel(-18, -20);
+  wheel(11, -20);
+  wheel(-18, 8);
+  wheel(11, 8);
+
+  context.beginPath();
+  context.roundRect(-13, -26, 26, 52, 8);
+  context.fillStyle = body;
+  context.fill();
+  context.lineWidth = 3;
+  context.strokeStyle = "#f5f4f4";
+  context.stroke();
+
+  context.beginPath();
+  context.roundRect(-8, -16, 16, 22, 4);
+  context.fillStyle = "#1d191a";
+  context.fill();
+
+  context.fillStyle = "rgba(245, 244, 244, 0.88)";
+  context.beginPath();
+  context.roundRect(-6, -14, 12, 6, 2);
+  context.fill();
+  context.fillStyle = "rgba(245, 244, 244, 0.42)";
+  context.beginPath();
+  context.roundRect(-6, 2, 12, 4, 1.5);
+  context.fill();
+
+  context.fillStyle = "#f5f4f4";
+  context.fillRect(-9, -24, 5, 3);
+  context.fillRect(4, -24, 5, 3);
+
+  return context.getImageData(0, 0, size, size);
+}
+
+async function ensureCarIcons(map: Map) {
+  for (const [id, color] of Object.entries(CAR_ICON_COLORS)) {
+    if (map.hasImage(id)) continue;
+    const image = createCarImage(color);
+    if (!image) continue;
+    map.addImage(id, image, { pixelRatio: 2 });
+  }
+}
+
+function headingBetween(
+  from: { latitude: number; longitude: number },
+  to: { latitude: number; longitude: number }
+) {
+  const lat1 = (from.latitude * Math.PI) / 180;
+  const lat2 = (to.latitude * Math.PI) / 180;
+  const delta = ((to.longitude - from.longitude) * Math.PI) / 180;
+  const y = Math.sin(delta) * Math.cos(lat2);
+  const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(delta);
+  return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+}
+
+const MAP_TEXT_FONTS = ["Open Sans Regular", "Open Sans Bold"] as [string, string];
+
+async function installOperationalLayers(map: Map) {
+  if (!map.isStyleLoaded()) {
+    await new Promise<void>((resolve) => {
+      map.once("style.load", () => resolve());
+    });
+  }
+
+  try {
+    await ensureFuelIcon(map);
+  } catch {
+    // Ícone de posto é opcional — a frota não pode depender disso.
+  }
+
+  try {
+    await ensureHotelIcon(map);
+  } catch {
+    // Ícone de hotel é opcional.
+  }
+
+  try {
+    await ensureCarIcons(map);
+  } catch {
+    // O carro da frota é instalado de novo se o estilo recarregar.
+  }
+
+  if (map.getLayer("vehicle-points")?.type === "circle") map.removeLayer("vehicle-points");
+  if (map.getLayer("playback-point")?.type === "circle") map.removeLayer("playback-point");
+
+  const empty = { type: "FeatureCollection" as const, features: [] };
+  const plainSources = [
+    "routes",
+    "route-jumps",
+    "journey",
+    "route-played",
+    "stops",
+    "fuel",
+    "hotels",
+    "playback"
+  ] as const;
+  for (const source of plainSources) {
+    if (!map.getSource(source)) {
+      map.addSource(source, { type: "geojson", data: empty });
+    }
+  }
+  // Migra mapa antigo com cluster → marcadores individuais.
+  if (map.getLayer("vehicle-clusters") || map.getLayer("vehicle-cluster-count")) {
+    for (const id of ["vehicle-clusters", "vehicle-cluster-count", "vehicle-halo", "vehicle-points"]) {
+      if (map.getLayer(id)) map.removeLayer(id);
+    }
+    if (map.getSource("vehicles")) map.removeSource("vehicles");
+  }
+  if (!map.getSource("vehicles")) {
+    map.addSource("vehicles", { type: "geojson", data: empty });
+  }
+
+  const add = (layer: maplibregl.AddLayerObject) => {
+    if (map.getLayer(layer.id)) return;
+    try {
+      map.addLayer(layer);
+    } catch (error) {
+      console.warn(`[map] falha ao adicionar camada ${layer.id}`, error);
+    }
+  };
+
+  add({
+    id: "route-shadow",
+    type: "line",
+    source: "routes",
+    paint: {
+      "line-color": "#110e0f",
+      "line-width": 7,
+      "line-opacity": 0.42,
+      "line-blur": 0.3
+    },
+    layout: { "line-cap": "round", "line-join": "round" }
+  });
+  add({
+    id: "routes",
+    type: "line",
+    source: "routes",
+    paint: {
+      "line-color": "#8fd4de",
+      "line-width": 3.4,
+      "line-opacity": 0.82
+    },
+    layout: { "line-cap": "round", "line-join": "round" }
+  });
+  add({
+    id: "route-jumps",
+    type: "line",
+    source: "route-jumps",
+    paint: {
+      "line-color": "#df735f",
+      "line-width": 2.2,
+      "line-opacity": 0.9,
+      "line-dasharray": [1.4, 1.8]
+    },
+    layout: { "line-cap": "round", "line-join": "round" }
+  });
+  add({
+    id: "journey-shadow",
+    type: "line",
+    source: "journey",
+    paint: {
+      "line-color": "#110e0f",
+      "line-width": 8,
+      "line-opacity": 0.45,
+      "line-blur": 0.4
+    },
+    layout: { "line-cap": "round", "line-join": "round" }
+  });
+  add({
+    id: "journey",
+    type: "line",
+    source: "journey",
+    paint: {
+      "line-color": "#e0627f",
+      "line-width": 3.2,
+      "line-opacity": 0.88,
+      "line-dasharray": [1.2, 1.6]
+    },
+    layout: { "line-cap": "round", "line-join": "round" }
+  });
+  add({
+    id: "journey-arrows",
+    type: "symbol",
+    source: "journey",
+    layout: {
+      "symbol-placement": "line-center",
+      "text-field": "▶",
+      "text-size": 12,
+      "text-allow-overlap": true,
+      "text-ignore-placement": true,
+      "text-rotation-alignment": "map",
+      "text-keep-upright": false
+    },
+    paint: {
+      "text-color": "#f4a4b8",
+      "text-halo-color": "#121010",
+      "text-halo-width": 1.2
+    }
+  });
+  add({
+    id: "route-played-glow",
+    type: "line",
+    source: "route-played",
+    paint: {
+      "line-color": "#61c3d0",
+      "line-width": 7,
+      "line-opacity": 0.22,
+      "line-blur": 1
+    },
+    layout: { "line-cap": "round", "line-join": "round" }
+  });
+  add({
+    id: "route-played",
+    type: "line",
+    source: "route-played",
+    paint: {
+      "line-color": "#61c3d0",
+      "line-width": 3.5,
+      "line-opacity": 0.9
+    },
+    layout: { "line-cap": "round", "line-join": "round" }
+  });
+  add({
+    id: "fuel-halos",
+    type: "circle",
+    source: "fuel",
+    paint: {
+      "circle-radius": 12,
+      "circle-color": "rgba(121, 184, 137, 0.18)"
+    }
+  });
+  add({
+    id: "fuel-points",
+    type: "symbol",
+    source: "fuel",
+    layout: {
+      "icon-image": "fuel-pump",
+      "icon-size": 0.78,
+      "icon-allow-overlap": false,
+      "icon-ignore-placement": false,
+      "text-field": ["step", ["zoom"], "", 12, ["get", "name"]],
+      "text-size": 10,
+      "text-font": MAP_TEXT_FONTS,
+      "text-offset": [0, 1.55],
+      "text-anchor": "top",
+      "text-max-width": 9,
+      "text-optional": true
+    },
+    paint: {
+      "text-color": "#e8f3ea",
+      "text-halo-color": "#121010",
+      "text-halo-width": 1.3
+    }
+  });
+  add({
+    id: "hotel-halos",
+    type: "circle",
+    source: "hotels",
+    paint: {
+      "circle-radius": 12,
+      "circle-color": "rgba(201, 164, 106, 0.18)"
+    }
+  });
+  add({
+    id: "hotel-points",
+    type: "symbol",
+    source: "hotels",
+    layout: {
+      "icon-image": "hotel-bed",
+      "icon-size": 0.78,
+      "icon-allow-overlap": false,
+      "icon-ignore-placement": false,
+      "text-field": ["step", ["zoom"], "", 12, ["get", "name"]],
+      "text-size": 10,
+      "text-font": MAP_TEXT_FONTS,
+      "text-offset": [0, 1.55],
+      "text-anchor": "top",
+      "text-max-width": 9,
+      "text-optional": true
+    },
+    paint: {
+      "text-color": "#f3ead8",
+      "text-halo-color": "#121010",
+      "text-halo-width": 1.3
+    }
+  });
+  add({
+    id: "stop-halos",
+    type: "circle",
+    source: "stops",
+    paint: {
+      "circle-radius": [
+        "case",
+        ["==", ["get", "active"], true],
+        16,
+        [
+          "interpolate",
+          ["linear"],
+          ["get", "durationMinutes"],
+          0,
+          11,
+          60,
+          13,
+          180,
+          15,
+          600,
+          17
+        ]
+      ],
+      "circle-color": [
+        "case",
+        ["==", ["get", "isFuelStop"], true],
+        "rgba(121, 184, 137, 0.22)",
+        ["==", ["get", "isHotelStop"], true],
+        "rgba(201, 164, 106, 0.22)",
+        [
+          "match",
+          ["get", "kind"],
+          "start",
+          "rgba(97, 195, 208, 0.18)",
+          "end",
+          "rgba(121, 184, 137, 0.18)",
+          "jump",
+          "rgba(223, 115, 95, 0.28)",
+          [
+            "case",
+            [">=", ["get", "durationMinutes"], 180],
+            "rgba(223, 115, 95, 0.2)",
+            "rgba(242, 201, 76, 0.18)"
+          ]
+        ]
+      ]
+    }
+  });
+  add({
+    id: "stop-points",
+    type: "circle",
+    source: "stops",
+    paint: {
+      "circle-radius": ["case", ["==", ["get", "active"], true], 11, 9],
+      "circle-color": [
+        "case",
+        ["==", ["get", "isFuelStop"], true],
+        "#79b889",
+        ["==", ["get", "isHotelStop"], true],
+        "#c9a46a",
+        [
+          "match",
+          ["get", "kind"],
+          "start",
+          "#61c3d0",
+          "end",
+          "#79b889",
+          "jump",
+          "#df735f",
+          ["case", [">=", ["get", "durationMinutes"], 180], "#df735f", "#f2c94c"]
+        ]
+      ],
+      "circle-stroke-width": 2,
+      "circle-stroke-color": "#f5f4f4"
+    }
+  });
+  add({
+    id: "stop-numbers",
+    type: "symbol",
+    source: "stops",
+    layout: {
+      "text-field": ["to-string", ["get", "index"]],
+      "text-size": 11,
+      "text-font": MAP_TEXT_FONTS,
+      "text-allow-overlap": true,
+      "text-ignore-placement": true
+    },
+    paint: { "text-color": "#121010" }
+  });
+  add({
+    id: "stop-labels",
+    type: "symbol",
+    source: "stops",
+    layout: {
+      "text-field": ["get", "durationLabel"],
+      "text-size": 10,
+      "text-font": MAP_TEXT_FONTS,
+      "text-offset": [0, 1.55],
+      "text-anchor": "top",
+      "text-optional": true,
+      "text-allow-overlap": false,
+      "text-ignore-placement": false
+    },
+    paint: {
+      "text-color": "#f5f4f4",
+      "text-halo-color": "#121010",
+      "text-halo-width": 1.4
+    }
+  });
+  applyRoutePaint(map);
+
+  // Frota por último (acima de postos/paradas).
+  add({
+    id: "vehicle-halo",
+    type: "circle",
+    source: "vehicles",
+    paint: {
+      "circle-radius": ["case", ["get", "selected"], 16, 12],
+      "circle-color": "#121010",
+      "circle-opacity": 0.75
+    }
+  });
+  add({
+    id: "vehicle-points",
+    type: "symbol",
+    source: "vehicles",
+    layout: {
+      "icon-image": [
+        "match",
+        ["get", "icon"],
+        "idle",
+        "fleet-car-idle",
+        "moving",
+        "fleet-car-moving",
+        "stopped",
+        "fleet-car-stopped",
+        "service",
+        "fleet-car-service",
+        "fleet-car-offline"
+      ],
+      "icon-size": ["case", ["get", "selected"], 0.92, 0.72],
+      "icon-rotate": ["coalesce", ["get", "heading"], 0],
+      "icon-rotation-alignment": "map",
+      "icon-pitch-alignment": "map",
+      "icon-allow-overlap": true,
+      "icon-ignore-placement": true,
+      "icon-anchor": "center"
+    }
+  });
+  add({
+    id: "playback-halo",
+    type: "circle",
+    source: "playback",
+    paint: {
+      "circle-radius": 16,
+      "circle-color": "rgba(97, 195, 208, 0.28)"
+    }
+  });
+  add({
+    id: "playback-point",
+    type: "symbol",
+    source: "playback",
+    layout: {
+      "icon-image": [
+        "match",
+        ["get", "icon"],
+        "idle",
+        "fleet-car-idle",
+        "moving",
+        "fleet-car-moving",
+        "stopped",
+        "fleet-car-stopped",
+        "service",
+        "fleet-car-service",
+        "fleet-car-offline"
+      ],
+      "icon-size": 0.92,
+      "icon-rotate": ["coalesce", ["get", "heading"], 0],
+      "icon-rotation-alignment": "map",
+      "icon-pitch-alignment": "map",
+      "icon-allow-overlap": true,
+      "icon-ignore-placement": true,
+      "icon-anchor": "center"
+    }
+  });
+}
+
+export function OperationsMap({
+  vehicles,
+  selectedId,
+  onSelect,
+  playbackRoute = [],
+  playbackStops = [],
+  playbackProgress = 1,
+  playbackProgressRef,
+  playing = false,
+  basemap = "dark",
+  fuelStations = [],
+  hotels = []
+}: OperationsMapProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<Map | null>(null);
+  const onSelectRef = useRef(onSelect);
+  const fittedAllRef = useRef(false);
+  const lastFitId = useRef<string | null>(null);
+  const userMovedMap = useRef(false);
+  const hoverPopupRef = useRef<maplibregl.Popup | null>(null);
+  const fuelPopupRef = useRef<maplibregl.Popup | null>(null);
+  const hotelPopupRef = useRef<maplibregl.Popup | null>(null);
+  const basemapRef = useRef<BasemapId>(basemap);
+  const refreshDataRef = useRef<() => void>(() => undefined);
+  const refreshPlaybackRef = useRef<() => void>(() => undefined);
+  const playingRef = useRef(playing);
+  playingRef.current = playing;
+  const [layersEpoch, setLayersEpoch] = useState(0);
+  onSelectRef.current = onSelect;
+
+  const markLayersReady = () => {
+    refreshDataRef.current();
+    refreshPlaybackRef.current();
+    setLayersEpoch((value) => value + 1);
+  };
+
+  useEffect(() => {
+    if (!containerRef.current || mapRef.current) return;
+
+    const map = new maplibregl.Map({
+      container: containerRef.current,
+      style: BASEMAPS.dark.style as string,
+      center: [-45.4, -4.8],
+      zoom: 7.2,
+      attributionControl: false,
+      pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
+      dragPan: true,
+      scrollZoom: true,
+      boxZoom: true,
+      dragRotate: false,
+      keyboard: true,
+      doubleClickZoom: true,
+      touchZoomRotate: true
+    });
+    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
+    map.addControl(
+      new maplibregl.AttributionControl({ compact: true, customAttribution: "OpenStreetMap · Esri" }),
+      "bottom-left"
+    );
+    mapRef.current = map;
+
+    const markUserMove = () => {
+      userMovedMap.current = true;
+    };
+    map.on("dragstart", markUserMove);
+    map.on("zoomstart", markUserMove);
+
+    const resize = () => map.resize();
+    resize();
+    const observer = new ResizeObserver(resize);
+    observer.observe(containerRef.current);
+    window.addEventListener("resize", resize);
+
+    const hoverPopup = new maplibregl.Popup({
+      closeButton: false,
+      closeOnClick: false,
+      offset: 16,
+      className: "vehicle-hover-popup",
+      maxWidth: "240px"
+    });
+    const fuelPopup = new maplibregl.Popup({
+      closeButton: false,
+      closeOnClick: false,
+      offset: 14,
+      className: "vehicle-hover-popup",
+      maxWidth: "220px"
+    });
+    const hotelPopup = new maplibregl.Popup({
+      closeButton: false,
+      closeOnClick: false,
+      offset: 14,
+      className: "vehicle-hover-popup",
+      maxWidth: "220px"
+    });
+    hoverPopupRef.current = hoverPopup;
+    fuelPopupRef.current = fuelPopup;
+    hotelPopupRef.current = hotelPopup;
+
+    const bindInteractions = () => {
+      map.on("click", "vehicle-points", (event) => {
+        const id = event.features?.[0]?.properties?.id;
+        if (typeof id === "string") onSelectRef.current(id);
+      });
+      map.on("mousemove", "vehicle-points", (event) => {
+        map.getCanvas().style.cursor = "pointer";
+        const feature = event.features?.[0];
+        if (!feature || feature.geometry.type !== "Point") return;
+        const [longitude, latitude] = feature.geometry.coordinates as [number, number];
+        const plate = String(feature.properties?.plate ?? "—");
+        const team = String(feature.properties?.team ?? feature.properties?.name ?? "—");
+        const idle = feature.properties?.icon === "idle";
+        hoverPopup
+          .setLngLat([longitude, latitude])
+          .setHTML(
+            `<div class="vehicle-hover-card"><strong>${plate}</strong><span>${team}</span>${
+              idle ? "<span>Não rodou</span>" : ""
+            }</div>`
+          )
+          .addTo(map);
+      });
+      map.on("mouseleave", "vehicle-points", () => {
+        map.getCanvas().style.cursor = "";
+        hoverPopup.remove();
+      });
+      map.on("mousemove", "fuel-points", (event) => {
+        map.getCanvas().style.cursor = "pointer";
+        const feature = event.features?.[0];
+        if (!feature || feature.geometry.type !== "Point") return;
+        const [longitude, latitude] = feature.geometry.coordinates as [number, number];
+        const name = String(feature.properties?.name ?? "Posto");
+        const brand = String(feature.properties?.brand ?? "");
+        fuelPopup
+          .setLngLat([longitude, latitude])
+          .setHTML(
+            `<div class="vehicle-hover-card"><strong>${name}</strong><span>${brand || "Posto de combustível"}</span></div>`
+          )
+          .addTo(map);
+      });
+      map.on("mouseleave", "fuel-points", () => {
+        map.getCanvas().style.cursor = "";
+        fuelPopup.remove();
+      });
+      map.on("mousemove", "hotel-points", (event) => {
+        map.getCanvas().style.cursor = "pointer";
+        const feature = event.features?.[0];
+        if (!feature || feature.geometry.type !== "Point") return;
+        const [longitude, latitude] = feature.geometry.coordinates as [number, number];
+        const name = String(feature.properties?.name ?? "Hotel");
+        const brand = String(feature.properties?.brand ?? "");
+        hotelPopup
+          .setLngLat([longitude, latitude])
+          .setHTML(
+            `<div class="vehicle-hover-card"><strong>${name}</strong><span>${brand || "Hotel / pousada"}</span></div>`
+          )
+          .addTo(map);
+      });
+      map.on("mouseleave", "hotel-points", () => {
+        map.getCanvas().style.cursor = "";
+        hotelPopup.remove();
+      });
+    };
+
+    map.on("load", () => {
+      map.resize();
+      void installOperationalLayers(map).then(() => {
+        bindInteractions();
+        applyBasemap(map, basemapRef.current);
+        // installOperationalLayers é async: os dados só podem ir para o mapa depois das sources.
+        markLayersReady();
+      });
+    });
+
+    return () => {
+      hoverPopup.remove();
+      fuelPopup.remove();
+      hotelPopup.remove();
+      hoverPopupRef.current = null;
+      fuelPopupRef.current = null;
+      hotelPopupRef.current = null;
+      observer.disconnect();
+      window.removeEventListener("resize", resize);
+      map.remove();
+      mapRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !map.isStyleLoaded() || !map.getSource("vehicles")) {
+      basemapRef.current = basemap;
+      return;
+    }
+    if (basemapRef.current === basemap) return;
+    basemapRef.current = basemap;
+    // Sem setStyle: só alterna raster de satélite sob as camadas operacionais.
+    applyBasemap(map, basemap);
+    map.resize();
+  }, [basemap]);
+
+  useEffect(() => {
+    userMovedMap.current = false;
+    lastFitId.current = null;
+  }, [selectedId]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    const updateBase = () => {
+      if (!map.getSource("routes")) return;
+      const selected = vehicles.find((vehicle) => vehicle.id === selectedId) ?? null;
+      const activeRoute =
+        selected && playbackRoute.length >= 2 ? playbackRoute : selected?.route ?? [];
+      const activeStops =
+        selected && playbackStops.length ? playbackStops : selected?.stops ?? [];
+
+      const routeCoords = activeRoute
+        .filter((point) => validCoordinate(point.latitude, point.longitude))
+        .map((point) => [point.longitude, point.latitude] as [number, number]);
+
+      const visibleStops = selected ? meaningfulStops(activeStops, 12) : [];
+      const idleDay = Boolean(selected && !vehicleMoved(selected));
+      const stopFeatures = visibleStops.map((stop, order) => ({
+        type: "Feature" as const,
+        properties: {
+          index: order + 1,
+          kind: stop.kind,
+          isFuelStop: Boolean(stop.isFuelStop),
+          isHotelStop: Boolean(stop.isHotelStop),
+          durationLabel:
+            idleDay && !stop.isFuelStop && !stop.isHotelStop
+              ? "Não trabalhou"
+              : stopDurationLabel(stop),
+          durationMinutes: stop.durationMinutes,
+          active: false
+        },
+        geometry: {
+          type: "Point" as const,
+          coordinates: [stop.longitude, stop.latitude] as [number, number]
+        }
+      }));
+
+      const journeyCoords = visibleStops.map(
+        (stop) => [stop.longitude, stop.latitude] as [number, number]
+      );
+      const mappedRoute = selected ? readableRoute(activeRoute) : [];
+      const mappedCoords = mappedRoute.map(
+        (point) => [point.longitude, point.latitude] as [number, number]
+      );
+
+      // O traçado visível é o percurso mapeado; o veículo anda só sobre ele.
+      (map.getSource("routes") as GeoJSONSource | undefined)?.setData({
+        type: "FeatureCollection",
+        features: mappedRoute.length >= 2 ? continuousTraceFeatures(mappedRoute) : []
+      });
+      (map.getSource("route-jumps") as GeoJSONSource | undefined)?.setData({
+        type: "FeatureCollection",
+        features: mappedRoute.length >= 2 ? jumpTraceFeatures(mappedRoute) : []
+      });
+
+      (map.getSource("journey") as GeoJSONSource | undefined)?.setData({
+        type: "FeatureCollection",
+        features: selected && mappedCoords.length < 2 ? journeyFeatures(visibleStops) : []
+      });
+
+      (map.getSource("stops") as GeoJSONSource | undefined)?.setData({
+        type: "FeatureCollection",
+        features: stopFeatures
+      });
+
+      const anchors = selected ? visibleStops : [];
+      const visibleFuel = selected
+        ? nearbyPlaces(fuelStations, anchors, 1200)
+        : fuelStations.filter((station) =>
+            validCoordinate(station.latitude, station.longitude)
+          );
+      const visibleHotels = selected
+        ? nearbyPlaces(hotels, anchors, 1200)
+        : hotels.filter((hotel) => validCoordinate(hotel.latitude, hotel.longitude));
+
+      (map.getSource("fuel") as GeoJSONSource | undefined)?.setData({
+        type: "FeatureCollection",
+        features: visibleFuel.map((station) => ({
+          type: "Feature" as const,
+          properties: {
+            id: station.id,
+            name: station.name,
+            brand: station.brand ?? ""
+          },
+          geometry: {
+            type: "Point" as const,
+            coordinates: [station.longitude, station.latitude]
+          }
+        }))
+      });
+
+      (map.getSource("hotels") as GeoJSONSource | undefined)?.setData({
+        type: "FeatureCollection",
+        features: visibleHotels.map((hotel) => ({
+          type: "Feature" as const,
+          properties: {
+            id: hotel.id,
+            name: hotel.name,
+            brand: hotel.brand ?? ""
+          },
+          geometry: {
+            type: "Point" as const,
+            coordinates: [hotel.longitude, hotel.latitude]
+          }
+        }))
+      });
+
+      const progressNow = playbackProgressRef?.current ?? playbackProgress;
+      const cursorVisible =
+        Boolean(selectedId) &&
+        (playingRef.current || (progressNow > 0.02 && progressNow < 0.98));
+      const visibleFleet = (selectedId
+        ? vehicles.filter((vehicle) => vehicle.id === selectedId)
+        : vehicles
+      ).filter((vehicle) => !(cursorVisible && vehicle.id === selectedId));
+
+      const points = visibleFleet.flatMap((vehicle) => {
+        const fallback =
+          vehicle.route.find((point) => validCoordinate(point.latitude, point.longitude)) ??
+          vehicle.stops?.find((stop) => validCoordinate(stop.latitude, stop.longitude));
+        const latitude = validCoordinate(vehicle.latitude, vehicle.longitude)
+          ? vehicle.latitude
+          : fallback?.latitude;
+        const longitude = validCoordinate(vehicle.latitude, vehicle.longitude)
+          ? vehicle.longitude
+          : fallback?.longitude;
+        if (!validCoordinate(latitude ?? NaN, longitude ?? NaN)) return [];
+
+        const team = vehicle.name.includes("·")
+          ? vehicle.name.split("·").slice(1).join("·").trim()
+          : vehicle.name;
+        return [
+          {
+            type: "Feature" as const,
+            properties: {
+              id: vehicle.id,
+              status: vehicle.status,
+              icon: vehicleMoved(vehicle) ? vehicle.status : "idle",
+              selected: vehicle.id === selectedId,
+              heading: Number.isFinite(vehicle.heading) ? vehicle.heading : 0,
+              plate: vehicle.plate,
+              team: team || vehicle.name,
+              name: vehicle.name
+            },
+            geometry: {
+              type: "Point" as const,
+              coordinates: [longitude!, latitude!]
+            }
+          }
+        ];
+      });
+
+      (map.getSource("vehicles") as GeoJSONSource | undefined)?.setData({
+        type: "FeatureCollection",
+        features: points
+      });
+
+      const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const fitKey = `${selectedId ?? "all"}:${activeRoute.length}:${activeStops.length}`;
+      if (playing || userMovedMap.current) return;
+
+      if (selected && fitKey !== lastFitId.current) {
+        // Prioriza a sequência de paradas (mais legível) e só completa com trechos.
+        const focus = [
+          ...mappedCoords,
+          ...journeyCoords,
+          ...stopFeatures.map(
+            (feature) => feature.geometry.coordinates as [number, number]
+          )
+        ];
+        if (focus.length) {
+          const bounds = focus.reduce(
+            (result, coordinate) => result.extend(coordinate),
+            new LngLatBounds(focus[0], focus[0])
+          );
+          const panelWide = window.innerWidth >= 900;
+          map.fitBounds(bounds, {
+            padding: {
+              top: 96,
+              right: 80,
+              bottom: 120,
+              left: panelWide ? 360 : 48
+            },
+            maxZoom: 12.2,
+            duration: reducedMotion ? 0 : 650
+          });
+          lastFitId.current = fitKey;
+          fittedAllRef.current = true;
+        }
+        return;
+      }
+
+      if (!selectedId) lastFitId.current = null;
+
+      if (!fittedAllRef.current && points.length) {
+        const bounds = points.reduce(
+          (result, point) => result.extend(point.geometry.coordinates as [number, number]),
+          new LngLatBounds(
+            points[0].geometry.coordinates as [number, number],
+            points[0].geometry.coordinates as [number, number]
+          )
+        );
+        map.fitBounds(bounds, { padding: 72, maxZoom: 9.5, duration: 0 });
+        fittedAllRef.current = true;
+      }
+    };
+
+    refreshDataRef.current = updateBase;
+
+    // Se as sources ainda não existem (load/install assíncrono), markLayersReady
+    // dispara de novo via layersEpoch depois que as layers forem instaladas.
+    if (map.getSource("routes")) {
+      applyRoutePaint(map);
+      updateBase();
+    }
+  }, [
+    vehicles,
+    selectedId,
+    playbackRoute,
+    playbackStops,
+    playing,
+    fuelStations,
+    hotels,
+    layersEpoch
+  ]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+
+    const updatePlayback = (progress = playbackProgressRef?.current ?? playbackProgress) => {
+      if (!map.getSource("route-played")) return;
+
+      const selected = vehicles.find((vehicle) => vehicle.id === selectedId) ?? null;
+      const activeRoute =
+        selected && playbackRoute.length >= 2 ? playbackRoute : selected?.route ?? [];
+      const activeStops =
+        selected && playbackStops.length ? playbackStops : selected?.stops ?? [];
+
+      const scrubbing = progress > 0.02 && progress < 0.98;
+      const showCursor = Boolean(selected) && (playing || scrubbing);
+      const visibleStops = selected ? meaningfulStops(activeStops, 12) : [];
+      const idleDay = Boolean(selected && !vehicleMoved(selected));
+      const mappedRoute = selected ? readableRoute(activeRoute) : [];
+
+      const playbackRouteForCursor = mappedRoute.length >= 2 ? mappedRoute : activeRoute;
+      const cursor = pointAtPlayback(playbackRouteForCursor, progress);
+      const playbackTs = cursor?.timestamp ?? playbackRouteForCursor[0]?.timestamp ?? 0;
+
+      const playedPoints = routeUntilPlayback(mappedRoute, progress).filter((point) =>
+        validCoordinate(point.latitude, point.longitude)
+      );
+      const played = playedPoints.map(
+        (point) => [point.longitude, point.latitude] as [number, number]
+      );
+
+      // O trecho reproduzido segue o mesmo traçado visível do veículo.
+      (map.getSource("route-played") as GeoJSONSource | undefined)?.setData({
+        type: "FeatureCollection",
+        features: showCursor ? continuousTraceFeatures(playedPoints) : []
+      });
+
+      (map.getSource("journey") as GeoJSONSource | undefined)?.setData({
+        type: "FeatureCollection",
+        features:
+          selected && mappedRoute.length < 2 ? journeyFeatures(visibleStops) : []
+      });
+
+      (map.getSource("stops") as GeoJSONSource | undefined)?.setData({
+        type: "FeatureCollection",
+        features: visibleStops.map((stop, order) => ({
+          type: "Feature" as const,
+          properties: {
+            index: order + 1,
+            kind: stop.kind,
+            isFuelStop: Boolean(stop.isFuelStop),
+            isHotelStop: Boolean(stop.isHotelStop),
+            durationLabel:
+              idleDay && !stop.isFuelStop && !stop.isHotelStop
+                ? "Não trabalhou"
+                : stopDurationLabel(stop),
+            durationMinutes: stop.durationMinutes,
+            active: showCursor ? stop.timestamp <= playbackTs : false
+          },
+          geometry: {
+            type: "Point" as const,
+            coordinates: [stop.longitude, stop.latitude]
+          }
+        }))
+      });
+
+      const lastPlayed = playedPoints[playedPoints.length - 1];
+      const trail = played.length >= 2 && !lastPlayed?.gapBefore ? played : null;
+      const playbackHeading = trail
+        ? headingBetween(
+            { longitude: trail[trail.length - 2][0], latitude: trail[trail.length - 2][1] },
+            { longitude: trail[trail.length - 1][0], latitude: trail[trail.length - 1][1] }
+          )
+        : selected && Number.isFinite(selected.heading)
+          ? selected.heading
+          : 0;
+      const selectedVehicle = vehicles.find((vehicle) => vehicle.id === selectedId) ?? null;
+      if (selectedVehicle && map.getSource("vehicles")) {
+        const fallback =
+          selectedVehicle.route.find((point) =>
+            validCoordinate(point.latitude, point.longitude)
+          ) ?? selectedVehicle.stops?.find((stop) => validCoordinate(stop.latitude, stop.longitude));
+        const latitude = validCoordinate(selectedVehicle.latitude, selectedVehicle.longitude)
+          ? selectedVehicle.latitude
+          : fallback?.latitude;
+        const longitude = validCoordinate(selectedVehicle.latitude, selectedVehicle.longitude)
+          ? selectedVehicle.longitude
+          : fallback?.longitude;
+        const team = selectedVehicle.name.includes("·")
+          ? selectedVehicle.name.split("·").slice(1).join("·").trim()
+          : selectedVehicle.name;
+        const showParked =
+          !showCursor && validCoordinate(latitude ?? NaN, longitude ?? NaN);
+        (map.getSource("vehicles") as GeoJSONSource).setData({
+          type: "FeatureCollection",
+          features: showParked
+            ? [
+                {
+                  type: "Feature",
+                  properties: {
+                    id: selectedVehicle.id,
+                    status: selectedVehicle.status,
+                    icon: vehicleMoved(selectedVehicle) ? selectedVehicle.status : "idle",
+                    selected: true,
+                    heading: Number.isFinite(selectedVehicle.heading) ? selectedVehicle.heading : 0,
+                    plate: selectedVehicle.plate,
+                    team: team || selectedVehicle.name,
+                    name: selectedVehicle.name
+                  },
+                  geometry: {
+                    type: "Point",
+                    coordinates: [longitude!, latitude!]
+                  }
+                }
+              ]
+            : []
+        });
+      }
+
+      (map.getSource("playback") as GeoJSONSource | undefined)?.setData({
+        type: "FeatureCollection",
+        features:
+          showCursor && cursor && validCoordinate(cursor.latitude, cursor.longitude)
+            ? [
+                {
+                  type: "Feature",
+                  properties: {
+                    playing,
+                    status: cursor?.moving ? "moving" : selected?.status ?? "stopped",
+                    icon: cursor?.moving
+                      ? "moving"
+                      : selected && !vehicleMoved(selected)
+                        ? "idle"
+                        : selected?.status ?? "stopped",
+                    heading: playbackHeading
+                  },
+                  geometry: {
+                    type: "Point",
+                    coordinates: [cursor.longitude, cursor.latitude]
+                  }
+                }
+              ]
+            : []
+      });
+    };
+
+    refreshPlaybackRef.current = () => updatePlayback();
+
+    map.dragPan.enable();
+    map.scrollZoom.enable();
+    map.boxZoom.enable();
+    map.doubleClickZoom.enable();
+    map.touchZoomRotate.enable();
+    map.keyboard.enable();
+
+    if (!playing) {
+      updatePlayback(playbackProgress);
+      return;
+    }
+
+    let frame = 0;
+    const tick = () => {
+      updatePlayback(playbackProgressRef?.current ?? playbackProgress);
+      if (playingRef.current) frame = window.requestAnimationFrame(tick);
+    };
+    frame = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(frame);
+  }, [
+    playbackProgress,
+    playbackProgressRef,
+    playing,
+    playbackRoute,
+    playbackStops,
+    selectedId,
+    vehicles
+  ]);
+
+  return <div ref={containerRef} className="operations-map" aria-label="Mapa de veículos e rotas" />;
+}
