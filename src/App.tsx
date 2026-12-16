@@ -474,7 +474,7 @@ export default function App() {
   const [alertsView, setAlertsView] = useState<AlertsInsightView>("todos");
   const [filters, setFilters] = useState<TeamFilters>(loadTeamFilters);
   const [counterFocus, setCounterFocus] = useState<"rodaram" | "nao" | null>(null);
-  const [sideMenuOpen, setSideMenuOpen] = useState(() => window.matchMedia("(min-width: 1500px)").matches);
+  const [sideMenuOpen, setSideMenuOpen] = useState(() => window.matchMedia("(min-width: 1700px)").matches);
   const [lunchLayer, setLunchLayer] = useState(false);
   const [teamsConfigured, setTeamsConfigured] = useState(false);
   const [insightVehicleId, setInsightVehicleId] = useState<string | null>(null);

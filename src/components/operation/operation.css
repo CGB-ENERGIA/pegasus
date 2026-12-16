@@ -603,8 +603,16 @@
   }
 }
 
-/* Mapa estreito: filtros viram botão, tudo empilha, cartão vira folha na base. */
+/* Mapa um pouco menor (telas com escala de 125%): filtros ocupam a linha toda e os contadores vêm logo abaixo. */
 @container map-panel (max-width: 899px) {
+  .op-filters {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+}
+
+/* Mapa estreito: filtros viram botão, tudo empilha, cartão vira folha na base. */
+@container map-panel (max-width: 639px) {
   .op-filters {
     flex: 1 1 100%;
     max-width: none;
