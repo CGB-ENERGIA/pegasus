@@ -367,9 +367,9 @@ button {
   flex: 0 0 auto;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  min-height: 76px;
-  padding: 14px 24px;
+  gap: 12px;
+  min-height: 48px;
+  padding: 6px 16px;
   background:
     linear-gradient(180deg, rgba(32, 28, 29, 0.55), rgba(18, 16, 16, 0)),
     transparent;
@@ -3472,4 +3472,12 @@ button {
   .team-tree__group h3 button svg {
     transition: none;
   }
+}
+
+/* Cabeçalho compacto: sem título grande, só a fonte, o chip de sincronização e as ações. */
+.topbar-copy {
+  gap: 0;
+}
+.topbar-meta {
+  margin-top: 0;
 }

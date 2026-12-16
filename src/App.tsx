@@ -2245,11 +2245,7 @@ export default function App() {
               </button>
             )}
             <div className="topbar-copy">
-              <h1>
-                {data.source === "import" && (selectedDay || data.selectedDay)
-                  ? formatDayLabel(selectedDay ?? data.selectedDay)
-                  : "Ao vivo"}
-              </h1>
+              <h1 className="sr-only">Operação</h1>
               <div className="topbar-meta" aria-label="Fonte e atualização">
                 <span
                   className={`topbar-chip ${
