@@ -25,6 +25,8 @@ export interface FleetRecord {
 const REQUIRED = ["PLACA", "PREFIXO", "PROCESSO", "SUPERVISOR", "GERÊNCIA", "RESPONSÁVEL", "STATUS"] as const;
 
 const cell = (value: unknown) => String(value ?? "").trim();
+/** Prefixo de equipe, ex.: MA-STI-O007M (cargos como TÉCNICO DE OBRAS não batem). */
+const TEAM_PREFIX = /^[A-Z]{2}-[A-Z]{3}-/;
 /** Placa em forma comparável: maiúscula, sem traço nem espaço. */
 export const plateKey = (value: string) => value.toUpperCase().replace(/[^A-Z0-9]/g, "");
 
@@ -88,9 +90,12 @@ export function attachFleet(
         ...(isReserveRole(record.prefixo) ? { sector: "RESERVA" } : {}),
         ...(isAdminRole(record.prefixo) ? { sector: "ADM" } : {})
       };
-      // A frota é a fonte do processo: o cadastro antigo de equipes pode ainda dizer GOMAN.
+      // A frota é a fonte do processo, do prefixo e da base: o cadastro antigo de equipes pode ainda dizer outra coisa.
+      // Cargo na coluna PREFIXO (ex.: TÉCNICO DE OBRAS) não é prefixo de equipe e não troca o do cadastro.
       if (typed.team) {
-        return record.processo ? { ...typed, team: { ...typed.team, processo: record.processo } } : typed;
+        const prefix = TEAM_PREFIX.test(record.prefixo) ? record.prefixo : typed.team.prefix;
+        const base = record.base || typed.team.base;
+        return { ...typed, team: { ...typed.team, prefix, base, ...(record.processo ? { processo: record.processo } : {}) } };
       }
       const team: VehicleTeam = {
         prefix: record.prefixo,

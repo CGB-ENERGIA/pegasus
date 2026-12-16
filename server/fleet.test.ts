@@ -52,10 +52,24 @@ test("veículo sem equipe recebe o processo da frota pela placa", () => {
   expect(out.team).toMatchObject({ processo: "SPOT", coordenador: "AFONSO", supervisor: "SUP", prefix: "MA-STI-D003M" });
 });
 
-test("equipe já cadastrada mantém os dados; só o processo vem da frota", () => {
+test("equipe já cadastrada mantém supervisor, coordenador e gerência; processo, prefixo e base vêm da frota", () => {
   const existing: VehicleTeam = { prefix: "MA-X", name: "X", responsavel: "", supervisor: "S2", coordenador: "C2", gerencia: "G2", base: "", processo: "GOMAN" };
   const out = attachFleet(dash([vehicle("1", "SOX8C96", existing)]), fleet, new Map()).vehicles[0];
-  expect(out.team).toEqual({ ...existing, processo: "SPOT" });
+  expect(out.team).toEqual({ ...existing, processo: "SPOT", prefix: "MA-STI-D003M" });
+});
+
+test("prefixo e base da frota vencem o cadastro antigo (ex.: SNQ1J42 sai de BCB-O009M para MA-STI-O007M)", () => {
+  const antigo: VehicleTeam = { prefix: "BCB-O009M", name: "BCB-O009M", responsavel: "R", supervisor: "S", coordenador: "AFONSO", gerencia: "G", base: "BCB", processo: "GOMAN" };
+  const frotaSti = [{ ...fleet[0], prefixo: "MA-STI-O007M", base: "STI", processo: "SPOT - CONSTRUÇÃO" }];
+  const out = attachFleet(dash([vehicle("1", "SOX8C96", antigo)]), frotaSti, new Map()).vehicles[0];
+  expect(out.team).toMatchObject({ prefix: "MA-STI-O007M", base: "STI", processo: "SPOT - CONSTRUÇÃO" });
+});
+
+test("cargo na coluna PREFIXO da frota não troca o prefixo de equipe do cadastro", () => {
+  const cadastro: VehicleTeam = { prefix: "MA-X", name: "X", responsavel: "", supervisor: "S", coordenador: "C", gerencia: "G", base: "BCB", processo: "GOMAN" };
+  const cargo = [{ ...fleet[0], prefixo: "TÉCNICO DE OBRAS", base: "" }];
+  const out = attachFleet(dash([vehicle("1", "SOX8C96", cadastro)]), cargo, new Map()).vehicles[0];
+  expect(out.team).toMatchObject({ prefix: "MA-X", base: "BCB" });
 });
 
 test("placa que não está na frota continua sem equipe", () => {
