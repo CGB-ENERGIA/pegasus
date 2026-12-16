@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
-import { groupByBase, groupByProcess, splitByRunning, type GroupId } from "../map/team-groups";
+import { groupByBase, groupByProcess, groupBySubProcess, splitByRunning, type GroupId } from "../map/team-groups";
 
 interface TeamTreeProps<T extends { id: string; team?: { processo: string; base?: string } }> {
   vehicles: T[];
@@ -18,17 +18,12 @@ const TITLES: Record<GroupId, string> = {
   GOMAN: "GOMAN",
   GERE: "GERE",
   GSTC: "GSTC",
-  SPOT: "SPOT",
-  CONSTRUÇÃO: "Construção",
-  LEVANTADOR: "Levantadores",
-  PODA: "Poda",
-  "LINHA VIVA": "Linha viva",
-  QUALIDADE: "Qualidade",
-  SESMT: "SESMT",
   ADM: "ADM",
-  FROTA: "FROTA",
-  TRANSPORTE: "Transporte",
   PLA: "PLA",
+  SPOT: "SPOT",
+  LEVANTADOR: "Levantadores",
+  FROTA: "Frota",
+  TRANSPORTE: "Transporte",
   OUTROS: "Outros"
 };
 
@@ -134,7 +129,7 @@ export function TeamTree<T extends { id: string; team?: { processo: string; base
                 </h3>
                 {isOpen && (
                   <div id={`${baseId}-${group.id}`} className="team-tree__bases">
-                    {groupByBase(group.vehicles).map((base) => {
+                    {(group.id === "GOMAN" ? groupBySubProcess(group.vehicles) : groupByBase(group.vehicles)).map((base) => {
                       const key = baseKey(group.id, base.code);
                       const baseOpen = forceOpen || openBases.has(key);
                       return (

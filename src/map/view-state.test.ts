@@ -22,7 +22,8 @@ test("valores válidos são mantidos", () => {
     showPlan: true,
     basemap: "satellite",
     statusFilters: ["moving", "offline"],
-    includeMotos: false
+    includeMotos: false,
+    includeGroups: []
   };
   expect(parseViewState(JSON.stringify(saved))).toEqual(saved);
 });
@@ -63,4 +64,10 @@ test("motos vêm desmarcadas e a escolha é lembrada", () => {
   expect(DEFAULT_VIEW.includeMotos).toBe(false);
   expect(parseViewState(JSON.stringify({ includeMotos: true })).includeMotos).toBe(true);
   expect(parseViewState(JSON.stringify({ includeMotos: "sim" })).includeMotos).toBe(false);
+});
+
+test("grupos opcionais (frota, transporte, outros) vêm desmarcados e a escolha é lembrada", () => {
+  expect(DEFAULT_VIEW.includeGroups).toEqual([]);
+  expect(parseViewState(JSON.stringify({ includeGroups: ["FROTA", "GERE", "OUTROS"] })).includeGroups).toEqual(["FROTA", "OUTROS"]);
+  expect(parseViewState(JSON.stringify({ includeGroups: "FROTA" })).includeGroups).toEqual([]);
 });

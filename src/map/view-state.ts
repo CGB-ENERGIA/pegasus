@@ -19,6 +19,8 @@ export interface ViewState {
   statusFilters: StatusId[];
   /** Motos (vindas da frota) entram na visão só quando marcadas. */
   includeMotos: boolean;
+  /** Grupos opcionais marcados no filtro (FROTA, TRANSPORTE, OUTROS). Vêm vazios. */
+  includeGroups: Array<"FROTA" | "TRANSPORTE" | "OUTROS">;
 }
 
 export const DEFAULT_VIEW: ViewState = {
@@ -32,7 +34,8 @@ export const DEFAULT_VIEW: ViewState = {
   showPlan: false,
   basemap: "dark",
   statusFilters: [...ALL_STATUS_IDS],
-  includeMotos: false
+  includeMotos: false,
+  includeGroups: []
 };
 
 const pick = <T extends string>(value: unknown, allowed: readonly T[], fallback: T): T =>
@@ -42,6 +45,12 @@ function parseStatusIds(value: unknown): StatusId[] {
   if (!Array.isArray(value)) return [...ALL_STATUS_IDS];
   const known = new Set<string>(ALL_STATUS_IDS);
   return [...new Set(value.filter((item): item is StatusId => typeof item === "string" && known.has(item)))];
+}
+/** Grupos opcionais marcados: só ids conhecidos, sem repetir. */
+function parseGroupIds(value: unknown): Array<"FROTA" | "TRANSPORTE" | "OUTROS"> {
+  if (!Array.isArray(value)) return [];
+  const known = ["FROTA", "TRANSPORTE", "OUTROS"] as const;
+  return [...new Set(value.filter((item): item is (typeof known)[number] => typeof item === "string" && (known as readonly string[]).includes(item)))];
 }
 const bool = (value: unknown, fallback: boolean) => (typeof value === "boolean" ? value : fallback);
 
@@ -67,7 +76,8 @@ export function parseViewState(raw: string | null): ViewState {
     showPlan: bool(d.showPlan, DEFAULT_VIEW.showPlan),
     basemap: pick(d.basemap, ["dark", "satellite"] as const, DEFAULT_VIEW.basemap),
     statusFilters: parseStatusIds(d.statusFilters),
-    includeMotos: bool(d.includeMotos, DEFAULT_VIEW.includeMotos)
+    includeMotos: bool(d.includeMotos, DEFAULT_VIEW.includeMotos),
+    includeGroups: parseGroupIds(d.includeGroups)
   };
 }
 

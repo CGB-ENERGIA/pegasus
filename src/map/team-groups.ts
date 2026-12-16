@@ -1,47 +1,82 @@
 /**
- * Grupos do painel "Equipes e veículos". Os quatro primeiros são as equipes operacionais; os cinco
- * seguintes são o apoio (cada processo da planilha de frota tem o seu grupo); OUTROS reúne o resto.
+ * Grupos do painel "Equipes e veículos", na ordem da tela: GOMAN, GERE, GSTC, ADM, PLA, depois SPOT,
+ * LEVANTADOR, FROTA, TRANSPORTE e OUTROS (estes três últimos ligados ao filtro "Filtros").
  */
 export const GROUP_ORDER = [
   "GOMAN",
   "GERE",
   "GSTC",
-  "SPOT",
-  "CONSTRUÇÃO",
-  "LEVANTADOR",
-  "PODA",
-  "LINHA VIVA",
-  "QUALIDADE",
-  "SESMT",
   "ADM",
+  "PLA",
+  "SPOT",
+  "LEVANTADOR",
   "FROTA",
   "TRANSPORTE",
-  "PLA",
   "OUTROS"
 ] as const;
 export type GroupId = (typeof GROUP_ORDER)[number];
 
-/** Nomes da planilha de frota que caem em outro grupo. "SPOT - CONSTRUÇÃO" são equipes SPOT em obra. */
-const PROCESS_ALIASES: Record<string, GroupId> = { "SPOT - CONSTRUÇÃO": "SPOT" };
+/** Grupos que só aparecem quando marcados no filtro. */
+export const OPTIONAL_GROUPS: ReadonlySet<GroupId> = new Set<GroupId>(["FROTA", "TRANSPORTE", "OUTROS"]);
+
+/** Subgrupos dentro de GOMAN, na ordem da tela. Construção, poda, linha viva e qualidade são processos de GOMAN. */
+export const GOMAN_SUBGROUPS = ["GOMAN", "CONSTRUÇÃO", "CONSTRUÇÃO - SPOT", "LINHA VIVA", "PODA", "QUALIDADE"] as const;
 
 export interface VehicleGroup<T> {
   id: GroupId;
   vehicles: T[];
 }
 
-type WithTeam = { team?: { processo: string } };
+type WithTeam = { team?: { processo: string }; sector?: string };
 
-const KNOWN: ReadonlySet<string> = new Set(GROUP_ORDER.filter((id) => id !== "OUTROS"));
+/** Processo da planilha (já em maiúsculas) → grupo. Os de construção etc. viram subgrupos de GOMAN. */
+const PROCESS_TO_GROUP: Record<string, GroupId> = {
+  GOMAN: "GOMAN",
+  GERE: "GERE",
+  GSTC: "GSTC",
+  ADM: "ADM",
+  SESMT: "ADM",
+  PLA: "PLA",
+  SPOT: "SPOT",
+  LEVANTADOR: "LEVANTADOR",
+  FROTA: "FROTA",
+  TRANSPORTE: "TRANSPORTE",
+  CONSTRUÇÃO: "GOMAN",
+  "SPOT - CONSTRUÇÃO": "GOMAN",
+  "LINHA VIVA": "GOMAN",
+  PODA: "GOMAN",
+  QUALIDADE: "GOMAN"
+};
 
-/** Distribui os veículos por processo. Sem equipe ou com processo desconhecido vai para OUTROS. */
+/** Grupo de um veículo. Setor ADM da frota manda sobre o processo; sem equipe ou processo conhecido, OUTROS. */
+export function groupIdOf(vehicle: WithTeam): GroupId {
+  if ((vehicle.sector ?? "").trim().toUpperCase() === "ADM") return "ADM";
+  const processo = (vehicle.team?.processo ?? "").trim().toUpperCase();
+  return PROCESS_TO_GROUP[processo] ?? "OUTROS";
+}
+
+/** Distribui os veículos pelos grupos, na ordem da tela. */
 export function groupByProcess<T extends WithTeam>(vehicles: T[]): Array<VehicleGroup<T>> {
   const groups = new Map<GroupId, T[]>(GROUP_ORDER.map((id) => [id, []]));
-  for (const vehicle of vehicles) {
-    const processo = vehicle.team?.processo?.trim().toUpperCase() ?? "";
-    const id: GroupId = PROCESS_ALIASES[processo] ?? (KNOWN.has(processo) ? (processo as GroupId) : "OUTROS");
-    groups.get(id)!.push(vehicle);
-  }
+  for (const vehicle of vehicles) groups.get(groupIdOf(vehicle))!.push(vehicle);
   return GROUP_ORDER.map((id) => ({ id, vehicles: groups.get(id)! }));
+}
+
+/** Subgrupo dentro de GOMAN: o processo original do veículo ("SPOT - CONSTRUÇÃO" aparece como "CONSTRUÇÃO - SPOT"). */
+const SUBGROUP_LABEL: Record<string, string> = { "SPOT - CONSTRUÇÃO": "CONSTRUÇÃO - SPOT" };
+
+export function groupBySubProcess<T extends WithTeam>(vehicles: T[]): Array<{ code: string; label: string; vehicles: T[] }> {
+  const byCode = new Map<string, T[]>();
+  for (const vehicle of vehicles) {
+    const processo = (vehicle.team?.processo ?? "").trim().toUpperCase();
+    const code = processo === "SPOT - CONSTRUÇÃO" ? "CONSTRUÇÃO - SPOT" : processo || "GOMAN";
+    byCode.set(code, [...(byCode.get(code) ?? []), vehicle]);
+  }
+  return GOMAN_SUBGROUPS.filter((code) => byCode.has(code)).map((code) => ({
+    code,
+    label: SUBGROUP_LABEL[code] ?? code,
+    vehicles: byCode.get(code)!
+  }));
 }
 
 /** Nome de cada base (código da planilha de equipes e da frota). */
@@ -90,4 +125,12 @@ export function splitByRunning<T>(vehicles: T[], isRunning: (vehicle: T) => bool
   const idle: T[] = [];
   for (const vehicle of vehicles) (isRunning(vehicle) ? running : idle).push(vehicle);
   return { running, idle };
+}
+
+/** Remove os grupos opcionais que não foram marcados no filtro. Os demais grupos seguem sempre. */
+export function filterOptionalGroups<T extends WithTeam>(vehicles: T[], includedGroups: readonly string[]): T[] {
+  return vehicles.filter((vehicle) => {
+    const id = groupIdOf(vehicle);
+    return !OPTIONAL_GROUPS.has(id) || includedGroups.includes(id);
+  });
 }

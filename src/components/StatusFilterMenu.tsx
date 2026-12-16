@@ -8,15 +8,32 @@ interface StatusFilterMenuProps {
   /** Motos (da frota) entram na visão só quando marcadas. Vêm desmarcadas. */
   includeMotos: boolean;
   onIncludeMotos: (next: boolean) => void;
+  /** Grupos opcionais (frota, transporte, outros) marcados. Vêm vazios. */
+  includeGroups: Array<"FROTA" | "TRANSPORTE" | "OUTROS">;
+  onIncludeGroups: (next: Array<"FROTA" | "TRANSPORTE" | "OUTROS">) => void;
 }
 
+const OPTIONAL: Array<{ id: "FROTA" | "TRANSPORTE" | "OUTROS"; label: string }> = [
+  { id: "FROTA", label: "Frota" },
+  { id: "TRANSPORTE", label: "Transporte" },
+  { id: "OUTROS", label: "Outros" }
+];
+
 /** Botão "Filtros" que abre um menu suspenso com as caixinhas de status. */
-export function StatusFilterMenu({ value, onChange, includeMotos, onIncludeMotos }: StatusFilterMenuProps) {
+export function StatusFilterMenu({
+  value,
+  onChange,
+  includeMotos,
+  onIncludeMotos,
+  includeGroups,
+  onIncludeGroups
+}: StatusFilterMenuProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const panelId = useId();
   const allSelected = isAllStatusSelected(value);
-  const filtered = !allSelected || !includeMotos;
+  const hidden = !includeMotos || OPTIONAL.some((option) => !includeGroups.includes(option.id));
+  const filtered = !allSelected || hidden;
 
   // Fecha ao clicar fora ou apertar Esc.
   useEffect(() => {
@@ -47,7 +64,7 @@ export function StatusFilterMenu({ value, onChange, includeMotos, onIncludeMotos
         <Filter size={14} aria-hidden="true" />
         <span>Filtros</span>
         {filtered && (
-          <span className="status-menu__badge">{allSelected ? "sem motos" : `${value.length}/${ALL_STATUS_IDS.length}`}</span>
+          <span className="status-menu__badge">{allSelected ? "ocultos" : `${value.length}/${ALL_STATUS_IDS.length}`}</span>
         )}
         <ChevronDown size={14} aria-hidden="true" className="status-menu__caret" />
       </button>
@@ -82,6 +99,22 @@ export function StatusFilterMenu({ value, onChange, includeMotos, onIncludeMotos
             <input type="checkbox" checked={includeMotos} onChange={(event) => onIncludeMotos(event.target.checked)} />
             <span>Motos</span>
           </label>
+          {OPTIONAL.map((option) => (
+            <label key={option.id} className="status-check">
+              <input
+                type="checkbox"
+                checked={includeGroups.includes(option.id)}
+                onChange={(event) =>
+                  onIncludeGroups(
+                    event.target.checked
+                      ? [...includeGroups.filter((id) => id !== option.id), option.id]
+                      : includeGroups.filter((id) => id !== option.id)
+                  )
+                }
+              />
+              <span>{option.label}</span>
+            </label>
+          ))}
         </div>
       )}
     </div>
