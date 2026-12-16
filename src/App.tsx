@@ -3792,12 +3792,10 @@ export default function App() {
                 </span>
                 <span className="vehicle-copy">
                   <strong>
-                    {vehicle.name}
+                    {vehicle.team?.prefix ? `${vehicle.team.prefix} · ${vehicle.plate}` : vehicle.name}
                     {isTat(vehicle.team?.prefix) && <span className="tat-badge">TAT</span>}
                   </strong>
-                  <small>
-                    {vehicle.plate} · {vehicleMoved(vehicle) ? statusLabels[vehicle.status] : "Não rodou"}
-                  </small>
+                  <small>{vehicleMoved(vehicle) ? statusLabels[vehicle.status] : "Não rodou"}</small>
                 </span>
                 <span className="vehicle-speed" title="Distância percorrida no dia">
                   <b>{formatNumber(vehicle.distanceTodayKm || 0, 1)}</b>
