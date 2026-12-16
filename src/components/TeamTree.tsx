@@ -12,7 +12,18 @@ interface TeamTreeProps<T extends { id: string; team?: { processo: string } }> {
   emptyText: string;
 }
 
-const TITLES: Record<GroupId, string> = { GOMAN: "GOMAN", GERE: "GERE", GSTC: "GSTC", SPOT: "SPOT", OUTROS: "Outros" };
+const TITLES: Record<GroupId, string> = {
+  GOMAN: "GOMAN",
+  GERE: "GERE",
+  GSTC: "GSTC",
+  SPOT: "SPOT",
+  SESMT: "SESMT",
+  ADM: "ADM",
+  FROTA: "FROTA",
+  TRANSPORTE: "Transporte",
+  PLA: "PLA",
+  OUTROS: "Outros"
+};
 
 /** GERAL (todos) → GOMAN, GERE, GSTC, Outros → veículos de cada grupo. */
 export function TeamTree<T extends { id: string; team?: { processo: string } }>({
