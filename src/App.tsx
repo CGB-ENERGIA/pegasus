@@ -3312,7 +3312,7 @@ export default function App() {
                     >
                       {data.source === "import" && trackceoLive ? (
                         <button className="time-menu-live" onClick={() => switchMapDay(null)}>
-                          Ao vivo
+                          Hoje · ao vivo
                         </button>
                       ) : null}
                       {data.source !== "import"
