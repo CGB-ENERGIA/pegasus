@@ -241,13 +241,17 @@ async function login(page, access) {
 
 async function openReportForm(page) {
   await writeStatus({ message: "Abrindo Transações por veículo" });
-  await page.goto(
-    "https://legacy-soulog.ticketlog.com.br/GoodManagerSSL/Fuel/FuelRelatorioTransacoesPorVeiculoForm.cfm",
-    { waitUntil: "domcontentloaded", timeout: 45000 }
-  );
+  // O endereço antigo redireciona para a tela de login do sistema antigo (/autenticacao/), que não
+  // aceita a sessão do portal novo. A navegação então é cancelada: tratamos o erro e seguimos pelo portal.
+  await page
+    .goto("https://legacy-soulog.ticketlog.com.br/GoodManagerSSL/Fuel/FuelRelatorioTransacoesPorVeiculoForm.cfm", {
+      waitUntil: "domcontentloaded",
+      timeout: 45000
+    })
+    .catch(() => undefined);
   await page.waitForTimeout(2500);
-  let text = await pageText(page);
-  if (/transaç|transac|período|periodo|veículo|veiculo/i.test(text)) return page;
+  let text = await pageText(page).catch(() => "");
+  if (!/autenticacao/i.test(page.url()) && /transaç|transac|período|periodo|veículo|veiculo/i.test(text)) return page;
 
   await page.goto("https://plataforma.ticketlog.com.br/reports", {
     waitUntil: "domcontentloaded",
