@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
-import { groupByBase, groupByProcess, groupBySubProcess, OPTIONAL_GROUPS, sortByPrefix, splitByRunning, type GroupId } from "../map/team-groups";
+import { groupByBase, groupByProcess, groupBySubProcess, hideEmptyGroups, OPTIONAL_GROUPS, sortByPrefix, splitByRunning, type GroupId } from "../map/team-groups";
 
 interface TeamTreeProps<T extends { id: string; team?: { processo: string; base?: string; prefix?: string } }> {
   vehicles: T[];
@@ -48,7 +48,8 @@ export function TeamTree<T extends { id: string; team?: { processo: string; base
   emptyText
 }: TeamTreeProps<T>) {
   const groups = useMemo(
-    () => groupByProcess(vehicles).filter((group) => !OPTIONAL_GROUPS.has(group.id) || includedGroups.includes(group.id)),
+    () =>
+      hideEmptyGroups(groupByProcess(vehicles)).filter((group) => !OPTIONAL_GROUPS.has(group.id) || includedGroups.includes(group.id)),
     [vehicles, includedGroups]
   );
   const [generalOpen, setGeneralOpen] = useState(true);

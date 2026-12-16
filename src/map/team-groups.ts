@@ -65,6 +65,11 @@ export function groupByProcess<T extends WithTeam>(vehicles: T[]): Array<Vehicle
   return GROUP_ORDER.map((id) => ({ id, vehicles: groups.get(id)! }));
 }
 
+/** Remove os grupos sem veículos: o painel não mostra grupo zerado. */
+export function hideEmptyGroups<T>(groups: Array<VehicleGroup<T>>): Array<VehicleGroup<T>> {
+  return groups.filter((group) => group.vehicles.length > 0);
+}
+
 /** Subgrupo dentro de GOMAN: o processo original do veículo ("SPOT - CONSTRUÇÃO" aparece como "CONSTRUÇÃO - SPOT"). */
 const SUBGROUP_LABEL: Record<string, string> = { "SPOT - CONSTRUÇÃO": "CONSTRUÇÃO - SPOT" };
 

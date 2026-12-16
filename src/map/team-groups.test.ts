@@ -1,5 +1,10 @@
 import { expect, test } from "bun:test";
-import { filterOptionalGroups, GOMAN_SUBGROUPS, GROUP_ORDER, groupByBase, groupByProcess, groupBySubProcess, groupIdOf, isAdminRole, isReserveRole, isTat, sortByPrefix, splitByRunning } from "./team-groups";
+import { filterOptionalGroups, GOMAN_SUBGROUPS, GROUP_ORDER, groupByBase, groupByProcess, groupBySubProcess, groupIdOf, hideEmptyGroups, isAdminRole, isReserveRole, isTat, sortByPrefix, splitByRunning } from "./team-groups";
+
+test("grupos sem veículos ficam ocultos (SPOT e Levantadores zerados não aparecem)", () => {
+  const groups = groupByProcess([{ id: "1", team: { processo: "GOMAN" } }] as Array<{ id: string; team: { processo: string } }>);
+  expect(hideEmptyGroups(groups).map((group) => group.id)).toEqual(["GOMAN"]);
+});
 
 const v = (id: string, processo?: string) =>
   ({ id, team: processo === undefined ? undefined : { processo } }) as { id: string; team?: { processo: string } };
