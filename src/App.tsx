@@ -43,6 +43,7 @@ import { buildFuelAudit, type FuelAudit } from "./map/fuel-audit";
 import { vehicleMoved } from "./map/movement";
 import { lunchKm, lunchTrips as computeLunchTrips } from "./map/lunch";
 import { hasPosition } from "./map/position";
+import { liveAvailableFrom, nextSelection, vehicleTitle } from "./map/live-state";
 import {
   applyTeamFilters,
   countRodaram,
@@ -578,15 +579,9 @@ export default function App() {
         }
         const dashboard = (await response.json()) as DashboardData;
         setData(dashboard);
-        if (dashboard.source === "trackceo") setLiveAvailable(true);
+        if (liveAvailableFrom(dashboard)) setLiveAvailable(true);
         if (dashboard.selectedDay) setSelectedDay(dashboard.selectedDay);
-        setSelectedId((current) => {
-          if (current && dashboard.vehicles.some((vehicle) => vehicle.id === current)) {
-            return current;
-          }
-          if (dashboard.source === "import" && dashboard.vehicles.length > 40) return null;
-          return dashboard.vehicles[0]?.id ?? null;
-        });
+        setSelectedId((current) => nextSelection(current, dashboard.vehicles, dashboard.source));
         setError(null);
       } catch (reason) {
         setError(reason instanceof Error ? reason.message : "Não foi possível carregar a operação.");
@@ -2079,7 +2074,7 @@ export default function App() {
   }, [focusWork, selectedVehicle]);
 
   /** Há Open API configurada? O painel ao vivo existe quando o dia escolhido é nulo. */
-  const trackceoLive = data.source === "trackceo" || (data.source === "import" && liveAvailable);
+  const trackceoLive = liveAvailableFrom(data) || liveAvailable;
 
   /** Troca o mapa entre o ao vivo (day = null) e um dia do histórico importado. */
   const switchMapDay = (day: string | null) => {
@@ -3504,7 +3499,7 @@ export default function App() {
                     className={`status-mark ${selectedIdle ? "idle" : selectedVehicle.status}`}
                   />
                   <div>
-                    <strong>{selectedVehicle.name}</strong>
+                    <strong>{vehicleTitle(selectedVehicle)}</strong>
                     <small>
                       {vehicleSubtitle(selectedVehicle.plate, selectedVehicle.driver)}
                     </small>
@@ -3793,7 +3788,7 @@ export default function App() {
                 </span>
                 <span className="vehicle-copy">
                   <strong>
-                    {vehicle.team?.prefix ? `${vehicle.team.prefix} · ${vehicle.plate}` : vehicle.name}
+                    {vehicleTitle(vehicle)}
                     {isTat(vehicle.team?.prefix) && <span className="tat-badge">T</span>}
                   </strong>
                   <small>{vehicleMoved(vehicle) ? statusLabels[vehicle.status] : "Não rodou"}</small>
@@ -4060,7 +4055,7 @@ export default function App() {
               <li key={`dist-${vehicle.id}`}>
                 <button type="button" onClick={() => selectVehicle(vehicle.id)}>
                   <strong>{vehicle.plate}</strong>
-                  <small>{vehicle.name}</small>
+                  <small>{vehicle.team?.prefix || vehicle.name}</small>
                 </button>
                 <b>{formatNumber(vehicle.distanceTodayKm, 1)} km</b>
               </li>
@@ -4076,7 +4071,7 @@ export default function App() {
               <li key={`stop-${vehicle.id}`}>
                 <button type="button" onClick={() => selectVehicle(vehicle.id)}>
                   <strong>{vehicle.plate}</strong>
-                  <small>{vehicle.name}</small>
+                  <small>{vehicle.team?.prefix || vehicle.name}</small>
                 </button>
                 <b>{formatDurationMinutes(vehicle.stoppedMinutes)}</b>
               </li>

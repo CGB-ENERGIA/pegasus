@@ -87,7 +87,7 @@ async function getRawDashboard(selectedDay: string | null = null): Promise<Dashb
   }
 
   const imported = await withSpeedingAlerts(await loadRouteDashboard(selectedDay));
-  if (imported) return imported;
+  if (imported) return { ...imported, liveAvailable: isTrackceoConfigured() };
 
   if (isTrackceoConfigured()) {
     try {

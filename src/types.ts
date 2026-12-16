@@ -125,6 +125,8 @@ export interface DashboardData {
   importKind?: "route" | "excess-speed";
   availableDays?: string[];
   selectedDay?: string | null;
+  /** Em dia do histórico: a Open API está configurada, então o modo "Hoje · ao vivo" continua disponível. */
+  liveAvailable?: boolean;
   generatedAt: number;
   vehicles: Vehicle[];
   alerts: OperationAlert[];

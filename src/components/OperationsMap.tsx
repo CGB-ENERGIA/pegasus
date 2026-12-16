@@ -1381,7 +1381,7 @@ export function OperationsMap({
               dim: highlightIds && !highlightIds.has(vehicle.id) ? 1 : 0,
               heading: Number.isFinite(vehicle.heading) ? vehicle.heading : 0,
               plate: vehicle.plate,
-              team: team || vehicle.name,
+              team: vehicle.team?.prefix || team || vehicle.name,
               name: vehicle.name
             },
             geometry: {
@@ -1695,7 +1695,7 @@ export function OperationsMap({
                     selected: true,
                     heading: Number.isFinite(selectedVehicle.heading) ? selectedVehicle.heading : 0,
                     plate: selectedVehicle.plate,
-                    team: team || selectedVehicle.name,
+                    team: selectedVehicle.team?.prefix || team || selectedVehicle.name,
                     name: selectedVehicle.name
                   },
                   geometry: {
