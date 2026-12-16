@@ -16,6 +16,8 @@ export interface FleetRecord {
   base: string;
   /** TIPO da frota (ex.: MOTO, MUNCK, PICAPE LEVE). Vazio quando a planilha não traz. */
   tipo: string;
+  /** SETOR da frota (ADM, OPERACIONAL, FROTA, RESERVA…). Vazio quando a planilha não traz. */
+  setor: string;
   status: string;
 }
 
@@ -38,12 +40,12 @@ export function parseFleetWorkbook(buffer: ArrayBuffer | Buffer): FleetRecord[] 
   const at = (name: string) => header.indexOf(name);
   const baseAt = at("BASE");
   const tipoAt = at("TIPO");
+  const setorAt = at("SETOR");
   const records: FleetRecord[] = [];
   for (const row of rows.slice(1)) {
     const plate = plateKey(cell(row[at("PLACA")]));
     if (!plate) continue;
     const status = cell(row[at("STATUS")]).toUpperCase();
-    if (status === "INATIVO") continue;
     records.push({
       plate,
       prefixo: cell(row[at("PREFIXO")]),
@@ -53,6 +55,7 @@ export function parseFleetWorkbook(buffer: ArrayBuffer | Buffer): FleetRecord[] 
       responsavel: cell(row[at("RESPONSÁVEL")]),
       base: baseAt >= 0 ? cell(row[baseAt]).toUpperCase() : "",
       tipo: tipoAt >= 0 ? cell(row[tipoAt]).toUpperCase() : "",
+      setor: setorAt >= 0 ? cell(row[setorAt]).toUpperCase() : "",
       status
     });
   }
@@ -76,7 +79,11 @@ export function attachFleet(
       const record = byPlate.get(plateKey(vehicle.plate ?? ""));
       if (!record) return vehicle;
       // O tipo vale para qualquer veículo da frota, mesmo quando a equipe já vem do cadastro.
-      const typed = record.tipo ? { ...vehicle, vehicleType: record.tipo } : vehicle;
+      const typed = {
+        ...vehicle,
+        ...(record.tipo ? { vehicleType: record.tipo } : {}),
+        ...(record.setor ? { sector: record.setor } : {})
+      };
       // A frota é a fonte do processo: o cadastro antigo de equipes pode ainda dizer GOMAN.
       if (typed.team) {
         return record.processo ? { ...typed, team: { ...typed.team, processo: record.processo } } : typed;

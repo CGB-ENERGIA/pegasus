@@ -32,9 +32,10 @@ test("coluna faltando: a mensagem nomeia a coluna", () => {
   expect(() => parseFleetWorkbook(workbook([semPlaca, []]))).toThrow(/PROCESSO/);
 });
 
-test("ignora veículos inativos na planilha", () => {
-  const records = parseFleetWorkbook(workbook([HEADER, row("AAA1A11", "SPOT", "INATIVO"), row("BBB2B22", "GSTC")]));
-  expect(records.map((r) => r.plate)).toEqual(["BBB2B22"]);
+test("veículos inativos continuam na leitura, marcados como INATIVO (o processo ainda vale)", () => {
+  const records = parseFleetWorkbook(workbook([HEADER, row("AAA1A11", "PODA", "INATIVO"), row("BBB2B22", "GSTC")]));
+  expect(records.map((r) => [r.plate, r.status])).toEqual([["AAA1A11", "INATIVO"], ["BBB2B22", "ATIVO"]]);
+  expect(records[0].processo).toBe("PODA");
 });
 
 function vehicle(id: string, plate: string, team?: VehicleTeam): Vehicle {
@@ -43,7 +44,7 @@ function vehicle(id: string, plate: string, team?: VehicleTeam): Vehicle {
 const dash = (vehicles: Vehicle[]) => ({ vehicles } as unknown as DashboardData);
 
 const fleet: FleetRecord[] = [
-  { plate: "SOX8C96", prefixo: "MA-STI-D003M", processo: "SPOT", coordenador: "AFONSO", supervisor: "SUP", responsavel: "R", base: "", tipo: "", status: "ATIVO" }
+  { plate: "SOX8C96", prefixo: "MA-STI-D003M", processo: "SPOT", coordenador: "AFONSO", supervisor: "SUP", responsavel: "R", base: "", tipo: "", setor: "", status: "ATIVO" }
 ];
 
 test("veículo sem equipe recebe o processo da frota pela placa", () => {
@@ -96,4 +97,11 @@ test("processo da frota vale mesmo quando a equipe vem do cadastro antigo", () =
   const out = attachFleet(dash([vehicle("1", "SOX8C96", cadastro)]), frotaNova, new Map()).vehicles[0];
   expect(out.team?.processo).toBe("CONSTRUÇÃO");
   expect(out.team?.base).toBe("BCB");
+});
+
+test("setor da frota (ADM…) vai para o veículo, mesmo quando ele já tem equipe", () => {
+  const adm = [{ ...fleet[0], setor: "ADM" }];
+  const existing: VehicleTeam = { prefix: "MA-X", name: "X", responsavel: "", supervisor: "S", coordenador: "C", gerencia: "G", base: "", processo: "GOMAN" };
+  const out = attachFleet(dash([vehicle("1", "SOX8C96", existing)]), adm, new Map()).vehicles[0];
+  expect(out.sector).toBe("ADM");
 });
