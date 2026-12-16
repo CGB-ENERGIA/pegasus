@@ -67,6 +67,7 @@ import { FuelUpload } from "./components/FuelUpload";
 import { TeamsUpload } from "./components/TeamsUpload";
 import { FleetUpload } from "./components/FleetUpload";
 import { TeamTree } from "./components/TeamTree";
+import { readViewState, writeViewState } from "./map/view-state";
 import { AuthContext } from "./auth/AuthGate";
 import type {
   AlertSeverity,
@@ -448,8 +449,11 @@ function estimateMovingMinutes(
 
 export default function App() {
   const [data, setData] = useState<DashboardData>(EMPTY_DATA);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [statusFilter, setStatusFilter] = useState<VehicleStatus | "all">("all");
+  const [initialView] = useState(() =>
+    readViewState(typeof window === "undefined" ? undefined : window.localStorage)
+  );
+  const [selectedId, setSelectedId] = useState<string | null>(initialView.selectedId);
+  const [statusFilter, setStatusFilter] = useState<VehicleStatus | "all">(initialView.statusFilter);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -476,9 +480,11 @@ export default function App() {
   const [alertSearch, setAlertSearch] = useState("");
   const [alertsView, setAlertsView] = useState<AlertsInsightView>("todos");
   const [filters, setFilters] = useState<TeamFilters>(loadTeamFilters);
-  const [counterFocus, setCounterFocus] = useState<"rodaram" | "nao" | null>(null);
-  const [sideMenuOpen, setSideMenuOpen] = useState(() => window.matchMedia("(min-width: 1700px)").matches);
-  const [lunchLayer, setLunchLayer] = useState(false);
+  const [counterFocus, setCounterFocus] = useState<"rodaram" | "nao" | null>(initialView.counterFocus);
+  const [sideMenuOpen, setSideMenuOpen] = useState(
+    () => initialView.sideMenuOpen ?? window.matchMedia("(min-width: 1700px)").matches
+  );
+  const [lunchLayer, setLunchLayer] = useState(initialView.lunchLayer);
   const [teamsConfigured, setTeamsConfigured] = useState(false);
   const [insightVehicleId, setInsightVehicleId] = useState<string | null>(null);
   const [orientations, setOrientations] = useState<OrientationNote[]>(() => loadOrientations());
@@ -490,7 +496,7 @@ export default function App() {
   const [rangeAnalytics, setRangeAnalytics] = useState<RangeAnalyticsPayload | null>(null);
   const [rangeLoading, setRangeLoading] = useState(false);
   const [timeRange, setTimeRange] = useState<"today" | "4h" | "1h" | string>("today");
-  const [selectedDay, setSelectedDay] = useState<string | null>(null);
+  const [selectedDay, setSelectedDay] = useState<string | null>(initialView.selectedDay);
   const [liveAvailable, setLiveAvailable] = useState(false);
   const [mileage, setMileage] = useState<{
     days: string[];
@@ -507,14 +513,14 @@ export default function App() {
   const [mapMaximized, setMapMaximized] = useState(false);
   const [summaryMinimized, setSummaryMinimized] = useState(false);
   const [waypointsOpen, setWaypointsOpen] = useState(false);
-  const [basemap, setBasemap] = useState<BasemapId>("dark");
+  const [basemap, setBasemap] = useState<BasemapId>(initialView.basemap);
   const [fuelStations, setFuelStations] = useState<FuelStation[]>([]);
-  const [showFuelStations, setShowFuelStations] = useState(true);
+  const [showFuelStations, setShowFuelStations] = useState(initialView.showFuelStations);
   const [hotels, setHotels] = useState<Hotel[]>([]);
   const [stationsReady, setStationsReady] = useState(false);
   const [hotelsReady, setHotelsReady] = useState(false);
-  const [showHotels, setShowHotels] = useState(true);
-  const [showPlan, setShowPlan] = useState(false);
+  const [showHotels, setShowHotels] = useState(initialView.showHotels);
+  const [showPlan, setShowPlan] = useState(initialView.showPlan);
   const [planDay, setPlanDay] = useState<DayPlan | null>(null);
   const [fuelRefills, setFuelRefills] = useState<FuelRefill[]>([]);
   const requestedRoutes = useRef(new Set<string>());
@@ -527,6 +533,22 @@ export default function App() {
     playbackProgressRef.current = next;
     setPlaybackProgress(next);
   };
+
+  // Guarda a última visão (seleção, dia, filtros, camadas e mapa base) para voltar igual ao recarregar.
+  useEffect(() => {
+    writeViewState(typeof window === "undefined" ? undefined : window.localStorage, {
+      selectedId,
+      selectedDay,
+      counterFocus,
+      sideMenuOpen,
+      lunchLayer,
+      showFuelStations,
+      showHotels,
+      showPlan,
+      basemap,
+      statusFilter
+    });
+  }, [selectedId, selectedDay, counterFocus, sideMenuOpen, lunchLayer, showFuelStations, showHotels, showPlan, basemap, statusFilter]);
 
   const loadDashboard = useCallback(
     async (background = false, day = selectedDay) => {
@@ -1235,9 +1257,12 @@ export default function App() {
     };
   }, []);
 
+  // Só age depois da primeira carga: antes disso a lista está vazia e apagaria a seleção salva.
   useEffect(() => {
-    if (selectedId && !teamVehicles.some((vehicle) => vehicle.id === selectedId)) setSelectedId(null);
-  }, [selectedId, teamVehicles]);
+    if (data.vehicles.length && selectedId && !teamVehicles.some((vehicle) => vehicle.id === selectedId)) {
+      setSelectedId(null);
+    }
+  }, [data.vehicles.length, selectedId, teamVehicles]);
 
   const selectVehicle = (id: string) => {
     setSelectedId(id);
