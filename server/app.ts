@@ -29,6 +29,8 @@ import { buildDayPlan, isSgpoConfigured, readDayPlan, syncSgpo } from "./sgpo";
 import { getRouteAvailableDays, getRoutePlayback, getVehicleDayTrace, loadRouteDashboard } from "./route-report";
 import { onVercel, store } from "./storage";
 import { buildTeamsStatus, importTeams, loadTeams, withTeams } from "./teams";
+import { parseGeofence } from "./geofence";
+import { fetchGeofenceRecords, isApiOwner } from "./trackceo";
 import { fleetStatus, importFleet, withFleet } from "./fleet";
 import { getDailyMileage, getLiveVehicleDay, getPlayback, isTrackceoConfigured } from "./trackceo";
 import { readTrackceoSyncStatus, runSyncSlice, startTrackceoSync } from "./trackceo-sync";
@@ -414,6 +416,25 @@ export async function handle(request: Request): Promise<Response | null> {
       return json({ route: await getPlayback(imei, begin, end) });
     } catch (error) {
       return failure(error, "Não foi possível consultar o histórico.");
+    }
+  }
+
+  if (pathname === "/api/geofences") {
+    // Leitura das cercas da conta TrackCEO. Só o processo dono da API consulta (no Vercel, a tarefa agendada).
+    if (!isApiOwner()) return json({ error: "Cercas são consultadas só pelo servidor dono da API." }, 503);
+    try {
+      const records = await fetchGeofenceRecords();
+      if (records === null) return json({ error: "TrackCEO não configurada." }, 503);
+      const items = records.map(parseGeofence);
+      return json({
+        count: items.length,
+        circles: items.filter((item) => item.kind === "circle").length,
+        polygons: items.filter((item) => item.kind === "polygon").length,
+        unknown: items.filter((item) => item.kind === "unknown").length,
+        items
+      });
+    } catch (error) {
+      return failure(error, "Não foi possível ler as cercas da TrackCEO.");
     }
   }
 
