@@ -9,13 +9,14 @@ interface StatusFilterMenuProps {
   includeMotos: boolean;
   onIncludeMotos: (next: boolean) => void;
   /** Grupos opcionais (frota, transporte, outros) marcados. Vêm vazios. */
-  includeGroups: Array<"FROTA" | "TRANSPORTE" | "OUTROS">;
-  onIncludeGroups: (next: Array<"FROTA" | "TRANSPORTE" | "OUTROS">) => void;
+  includeGroups: Array<"FROTA" | "TRANSPORTE" | "RESERVA" | "OUTROS">;
+  onIncludeGroups: (next: Array<"FROTA" | "TRANSPORTE" | "RESERVA" | "OUTROS">) => void;
 }
 
-const OPTIONAL: Array<{ id: "FROTA" | "TRANSPORTE" | "OUTROS"; label: string }> = [
+const OPTIONAL: Array<{ id: "FROTA" | "TRANSPORTE" | "RESERVA" | "OUTROS"; label: string }> = [
   { id: "FROTA", label: "Frota" },
   { id: "TRANSPORTE", label: "Transporte" },
+  { id: "RESERVA", label: "Reservas" },
   { id: "OUTROS", label: "Outros" }
 ];
 

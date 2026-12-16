@@ -462,7 +462,7 @@ export default function App() {
   const [selectedId, setSelectedId] = useState<string | null>(initialView.selectedId);
   const [statusFilters, setStatusFilters] = useState<StatusId[]>(initialView.statusFilters);
   const [includeMotos, setIncludeMotos] = useState(initialView.includeMotos);
-  const [includeGroups, setIncludeGroups] = useState<Array<"FROTA" | "TRANSPORTE" | "OUTROS">>(initialView.includeGroups);
+  const [includeGroups, setIncludeGroups] = useState<Array<"FROTA" | "TRANSPORTE" | "RESERVA" | "OUTROS">>(initialView.includeGroups);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);

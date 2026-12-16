@@ -12,12 +12,13 @@ export const GROUP_ORDER = [
   "LEVANTADOR",
   "FROTA",
   "TRANSPORTE",
+  "RESERVA",
   "OUTROS"
 ] as const;
 export type GroupId = (typeof GROUP_ORDER)[number];
 
 /** Grupos que só aparecem quando marcados no filtro. */
-export const OPTIONAL_GROUPS: ReadonlySet<GroupId> = new Set<GroupId>(["FROTA", "TRANSPORTE", "OUTROS"]);
+export const OPTIONAL_GROUPS: ReadonlySet<GroupId> = new Set<GroupId>(["FROTA", "TRANSPORTE", "RESERVA", "OUTROS"]);
 
 /** Subgrupos dentro de GOMAN, na ordem da tela. Construção, poda, linha viva e qualidade são processos de GOMAN. */
 export const GOMAN_SUBGROUPS = ["GOMAN", "CONSTRUÇÃO", "CONSTRUÇÃO - SPOT", "LINHA VIVA", "PODA", "QUALIDADE"] as const;
@@ -50,7 +51,9 @@ const PROCESS_TO_GROUP: Record<string, GroupId> = {
 
 /** Grupo de um veículo. Setor ADM da frota manda sobre o processo; sem equipe ou processo conhecido, OUTROS. */
 export function groupIdOf(vehicle: WithTeam): GroupId {
-  if ((vehicle.sector ?? "").trim().toUpperCase() === "ADM") return "ADM";
+  const sector = (vehicle.sector ?? "").trim().toUpperCase();
+  if (sector === "ADM") return "ADM";
+  if (sector === "RESERVA") return "RESERVA";
   const processo = (vehicle.team?.processo ?? "").trim().toUpperCase();
   return PROCESS_TO_GROUP[processo] ?? "OUTROS";
 }

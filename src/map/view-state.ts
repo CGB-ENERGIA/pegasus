@@ -20,7 +20,7 @@ export interface ViewState {
   /** Motos (vindas da frota) entram na visão só quando marcadas. */
   includeMotos: boolean;
   /** Grupos opcionais marcados no filtro (FROTA, TRANSPORTE, OUTROS). Vêm vazios. */
-  includeGroups: Array<"FROTA" | "TRANSPORTE" | "OUTROS">;
+  includeGroups: Array<"FROTA" | "TRANSPORTE" | "RESERVA" | "OUTROS">;
 }
 
 export const DEFAULT_VIEW: ViewState = {
@@ -47,9 +47,9 @@ function parseStatusIds(value: unknown): StatusId[] {
   return [...new Set(value.filter((item): item is StatusId => typeof item === "string" && known.has(item)))];
 }
 /** Grupos opcionais marcados: só ids conhecidos, sem repetir. */
-function parseGroupIds(value: unknown): Array<"FROTA" | "TRANSPORTE" | "OUTROS"> {
+function parseGroupIds(value: unknown): Array<"FROTA" | "TRANSPORTE" | "RESERVA" | "OUTROS"> {
   if (!Array.isArray(value)) return [];
-  const known = ["FROTA", "TRANSPORTE", "OUTROS"] as const;
+  const known = ["FROTA", "TRANSPORTE", "RESERVA", "OUTROS"] as const;
   return [...new Set(value.filter((item): item is (typeof known)[number] => typeof item === "string" && (known as readonly string[]).includes(item)))];
 }
 const bool = (value: unknown, fallback: boolean) => (typeof value === "boolean" ? value : fallback);

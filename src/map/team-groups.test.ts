@@ -5,7 +5,7 @@ const v = (id: string, processo?: string) =>
   ({ id, team: processo === undefined ? undefined : { processo } }) as { id: string; team?: { processo: string } };
 
 test("grupos na ordem: operacionais, depois apoio, depois Outros", () => {
-  expect([...GROUP_ORDER]).toEqual(["GOMAN", "GERE", "GSTC", "ADM", "PLA", "SPOT", "LEVANTADOR", "FROTA", "TRANSPORTE", "OUTROS"]);
+  expect([...GROUP_ORDER]).toEqual(["GOMAN", "GERE", "GSTC", "ADM", "PLA", "SPOT", "LEVANTADOR", "FROTA", "TRANSPORTE", "RESERVA", "OUTROS"]);
   const groups = groupByProcess([v("1", "GSTC"), v("2", "GOMAN"), v("3", "GERE"), v("4", "GSTC"), v("5", "SPOT")]);
   expect(groups.map((g) => g.id)).toEqual([...GROUP_ORDER]);
   expect(groups.find((g) => g.id === "GSTC")!.vehicles.map((x) => x.id)).toEqual(["1", "4"]);
@@ -48,7 +48,7 @@ test("'SPOT - CONSTRUÇÃO' fica em GOMAN, como subgrupo", () => {
 
 test("todos os grupos existem mesmo vazios", () => {
   const groups = groupByProcess([]);
-  expect(groups).toHaveLength(10);
+  expect(groups).toHaveLength(11);
   expect(groups.every((g) => g.vehicles.length === 0)).toBe(true);
 });
 
@@ -85,7 +85,7 @@ test("separa quem rodou de quem não rodou, mantendo a ordem", () => {
 const t = (id: string, processo: string, sector?: string) => ({ id, team: { processo }, sector });
 
 test("ordem dos grupos: GOMAN, GERE, GSTC, ADM, PLA, depois os demais", () => {
-  expect([...GROUP_ORDER]).toEqual(["GOMAN", "GERE", "GSTC", "ADM", "PLA", "SPOT", "LEVANTADOR", "FROTA", "TRANSPORTE", "OUTROS"]);
+  expect([...GROUP_ORDER]).toEqual(["GOMAN", "GERE", "GSTC", "ADM", "PLA", "SPOT", "LEVANTADOR", "FROTA", "TRANSPORTE", "RESERVA", "OUTROS"]);
 });
 
 test("SESMT entra em ADM; setor ADM manda sobre o processo", () => {
@@ -120,5 +120,13 @@ test("grupos opcionais (frota, transporte, outros) só entram quando marcados", 
   const vs = [t("1", "FROTA"), t("2", "TRANSPORTE"), t("3", ""), t("4", "GERE")];
   expect(filterOptionalGroups(vs, []).map((x) => x.id)).toEqual(["4"]);
   expect(filterOptionalGroups(vs, ["FROTA"]).map((x) => x.id)).toEqual(["1", "4"]);
-  expect(filterOptionalGroups(vs, ["FROTA", "TRANSPORTE", "OUTROS"]).map((x) => x.id)).toEqual(["1", "2", "3", "4"]);
+  expect(filterOptionalGroups(vs, ["FROTA", "TRANSPORTE", "RESERVA", "OUTROS"]).map((x) => x.id)).toEqual(["1", "2", "3", "4"]);
+});
+
+test("setor RESERVA vai para o grupo Reservas, mesmo com processo operacional", () => {
+  expect(groupIdOf({ team: { processo: "CONSTRUÇÃO" }, sector: "RESERVA" })).toBe("RESERVA");
+  expect(groupIdOf({ team: { processo: "GOMAN" }, sector: "OPERACIONAL" })).toBe("GOMAN");
+  expect(groupIdOf({ team: { processo: "CONSTRUÇÃO" }, sector: "ADM" })).toBe("ADM");
+  expect(filterOptionalGroups([{ team: { processo: "GERE" }, sector: "RESERVA" }], []).length).toBe(0);
+  expect(filterOptionalGroups([{ team: { processo: "GERE" }, sector: "RESERVA" }], ["RESERVA"]).length).toBe(1);
 });

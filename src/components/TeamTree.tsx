@@ -26,6 +26,7 @@ const TITLES: Record<GroupId, string> = {
   LEVANTADOR: "Levantadores",
   FROTA: "Frota",
   TRANSPORTE: "Transporte",
+  RESERVA: "Reservas",
   OUTROS: "Outros"
 };
 
