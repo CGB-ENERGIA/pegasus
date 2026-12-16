@@ -21,7 +21,8 @@ test("valores válidos são mantidos", () => {
     showHotels: true,
     showPlan: true,
     basemap: "satellite",
-    statusFilters: ["moving", "offline"]
+    statusFilters: ["moving", "offline"],
+    includeMotos: false
   };
   expect(parseViewState(JSON.stringify(saved))).toEqual(saved);
 });
@@ -56,4 +57,10 @@ test("sem armazenamento disponível, não quebra", () => {
 
 test("sem status salvo, todos ficam marcados", () => {
   expect(parseViewState("{}").statusFilters).toEqual(["moving", "stopped", "service", "offline"]);
+});
+
+test("motos vêm desmarcadas e a escolha é lembrada", () => {
+  expect(DEFAULT_VIEW.includeMotos).toBe(false);
+  expect(parseViewState(JSON.stringify({ includeMotos: true })).includeMotos).toBe(true);
+  expect(parseViewState(JSON.stringify({ includeMotos: "sim" })).includeMotos).toBe(false);
 });

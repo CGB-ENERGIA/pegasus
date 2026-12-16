@@ -72,6 +72,7 @@ import { TeamTree } from "./components/TeamTree";
 import { readViewState, writeViewState } from "./map/view-state";
 import { ALL_STATUS_IDS, isAllStatusSelected, type StatusId } from "./map/status-filter";
 import { distanceToRouteMeters } from "./map/plan-deviation";
+import { filterMotos } from "./map/vehicle-type";
 import { StatusFilterMenu } from "./components/StatusFilterMenu";
 import { AuthContext } from "./auth/AuthGate";
 import type {
@@ -459,6 +460,7 @@ export default function App() {
   );
   const [selectedId, setSelectedId] = useState<string | null>(initialView.selectedId);
   const [statusFilters, setStatusFilters] = useState<StatusId[]>(initialView.statusFilters);
+  const [includeMotos, setIncludeMotos] = useState(initialView.includeMotos);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -554,9 +556,10 @@ export default function App() {
       showHotels,
       showPlan,
       basemap,
-      statusFilters
+      statusFilters,
+      includeMotos
     });
-  }, [selectedId, selectedDay, counterFocus, sideMenuOpen, lunchLayer, showFuelStations, showHotels, showPlan, basemap, statusFilters]);
+  }, [selectedId, selectedDay, counterFocus, sideMenuOpen, lunchLayer, showFuelStations, showHotels, showPlan, basemap, statusFilters, includeMotos]);
 
   const loadDashboard = useCallback(
     async (background = false, day = selectedDay) => {
@@ -853,8 +856,10 @@ export default function App() {
   const selectedIdle = Boolean(selectedVehicle && !vehicleMoved(selectedVehicle));
 
   const registryReady = teamsConfigured || data.vehicles.some((vehicle) => vehicle.team);
-  const teamVehicles = useMemo(() => applyTeamFilters(data.vehicles, filters), [data.vehicles, filters]);
-  const teamFilterOptions = useMemo(() => filterOptions(data.vehicles, filters), [data.vehicles, filters]);
+  // Motos (frota) ficam fora de tudo — mapa, lista, rankings e contadores — até o usuário marcar "Motos".
+  const baseVehicles = useMemo(() => filterMotos(data.vehicles, includeMotos), [data.vehicles, includeMotos]);
+  const teamVehicles = useMemo(() => applyTeamFilters(baseVehicles, filters), [baseVehicles, filters]);
+  const teamFilterOptions = useMemo(() => filterOptions(baseVehicles, filters), [baseVehicles, filters]);
 
   const visibleVehicles = useMemo(() => {
     const term = search.trim().toLocaleLowerCase("pt-BR");
@@ -3449,7 +3454,7 @@ export default function App() {
                   options={teamFilterOptions}
                   registryReady={registryReady}
                   shown={teamVehicles.length}
-                  total={data.vehicles.length}
+                  total={baseVehicles.length}
                   onChange={(next) => setFilters(normalizeFilters(next, filterOptions(data.vehicles, next)))}
                   onClear={() => setFilters(NO_FILTERS)}
                   onOpenSettings={() => goToSection("configuracoes")}
@@ -3739,7 +3744,12 @@ export default function App() {
             onChange={(event) => setSearch(event.target.value)}
           />
         </label>
-        <StatusFilterMenu value={statusFilters} onChange={setStatusFilters} />
+        <StatusFilterMenu
+          value={statusFilters}
+          onChange={setStatusFilters}
+          includeMotos={includeMotos}
+          onIncludeMotos={setIncludeMotos}
+        />
         {hasActiveFilters(filters) && (
           <div className="team-filter-summary" role="status">
             <span>{describeFilters(filters)}</span>

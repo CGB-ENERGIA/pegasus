@@ -14,6 +14,8 @@ export interface FleetRecord {
   responsavel: string;
   /** Código da base (BCB, STI, ITM, PDS, PDT, BDC, TODAS). Vazio quando a planilha não traz. */
   base: string;
+  /** TIPO da frota (ex.: MOTO, MUNCK, PICAPE LEVE). Vazio quando a planilha não traz. */
+  tipo: string;
   status: string;
 }
 
@@ -35,6 +37,7 @@ export function parseFleetWorkbook(buffer: ArrayBuffer | Buffer): FleetRecord[] 
   }
   const at = (name: string) => header.indexOf(name);
   const baseAt = at("BASE");
+  const tipoAt = at("TIPO");
   const records: FleetRecord[] = [];
   for (const row of rows.slice(1)) {
     const plate = plateKey(cell(row[at("PLACA")]));
@@ -49,6 +52,7 @@ export function parseFleetWorkbook(buffer: ArrayBuffer | Buffer): FleetRecord[] 
       supervisor: cell(row[at("SUPERVISOR")]),
       responsavel: cell(row[at("RESPONSÁVEL")]),
       base: baseAt >= 0 ? cell(row[baseAt]).toUpperCase() : "",
+      tipo: tipoAt >= 0 ? cell(row[tipoAt]).toUpperCase() : "",
       status
     });
   }
@@ -69,9 +73,11 @@ export function attachFleet(
   return {
     ...dashboard,
     vehicles: dashboard.vehicles.map((vehicle) => {
-      if (vehicle.team) return vehicle;
       const record = byPlate.get(plateKey(vehicle.plate ?? ""));
       if (!record) return vehicle;
+      // O tipo vale para qualquer veículo da frota, mesmo quando a equipe já vem do cadastro.
+      const typed = record.tipo ? { ...vehicle, vehicleType: record.tipo } : vehicle;
+      if (typed.team) return typed;
       const team: VehicleTeam = {
         prefix: record.prefixo,
         name: record.prefixo,
@@ -82,7 +88,7 @@ export function attachFleet(
         base: record.base,
         processo: record.processo
       };
-      return { ...vehicle, team };
+      return { ...typed, team };
     })
   };
 }

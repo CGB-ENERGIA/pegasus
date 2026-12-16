@@ -3738,3 +3738,11 @@ button {
   color: var(--accent-text);
   font-weight: 650;
 }
+
+/* "Motos" fica separada das caixinhas de status, no mesmo menu Filtros. */
+.status-check--separated {
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--asphalt-700);
+  border-radius: 0 0 5px 5px;
+}

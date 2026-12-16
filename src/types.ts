@@ -93,6 +93,8 @@ export interface Vehicle {
   lunch?: { km: number; trips: Array<Array<[number, number]>> };
   /** Equipe do cadastro (gerência, coordenação, supervisor, processo), quando o veículo casa com uma. */
   team?: VehicleTeam;
+  /** Tipo do veículo na planilha de frota (ex.: MOTO, MUNCK, PICAPE LEVE). */
+  vehicleType?: string;
 }
 
 export interface VehicleTeam {

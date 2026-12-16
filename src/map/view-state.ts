@@ -17,6 +17,8 @@ export interface ViewState {
   basemap: "dark" | "satellite";
   /** Status marcados no painel de filtros; todos marcados = sem filtro. */
   statusFilters: StatusId[];
+  /** Motos (vindas da frota) entram na visão só quando marcadas. */
+  includeMotos: boolean;
 }
 
 export const DEFAULT_VIEW: ViewState = {
@@ -29,7 +31,8 @@ export const DEFAULT_VIEW: ViewState = {
   showHotels: true,
   showPlan: false,
   basemap: "dark",
-  statusFilters: [...ALL_STATUS_IDS]
+  statusFilters: [...ALL_STATUS_IDS],
+  includeMotos: false
 };
 
 const pick = <T extends string>(value: unknown, allowed: readonly T[], fallback: T): T =>
@@ -63,7 +66,8 @@ export function parseViewState(raw: string | null): ViewState {
     showHotels: bool(d.showHotels, DEFAULT_VIEW.showHotels),
     showPlan: bool(d.showPlan, DEFAULT_VIEW.showPlan),
     basemap: pick(d.basemap, ["dark", "satellite"] as const, DEFAULT_VIEW.basemap),
-    statusFilters: parseStatusIds(d.statusFilters)
+    statusFilters: parseStatusIds(d.statusFilters),
+    includeMotos: bool(d.includeMotos, DEFAULT_VIEW.includeMotos)
   };
 }
 

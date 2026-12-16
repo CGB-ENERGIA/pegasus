@@ -5,14 +5,18 @@ import { ALL_STATUS_IDS, isAllStatusSelected, STATUS_OPTIONS, type StatusId } fr
 interface StatusFilterMenuProps {
   value: StatusId[];
   onChange: (next: StatusId[]) => void;
+  /** Motos (da frota) entram na visão só quando marcadas. Vêm desmarcadas. */
+  includeMotos: boolean;
+  onIncludeMotos: (next: boolean) => void;
 }
 
 /** Botão "Filtros" que abre um menu suspenso com as caixinhas de status. */
-export function StatusFilterMenu({ value, onChange }: StatusFilterMenuProps) {
+export function StatusFilterMenu({ value, onChange, includeMotos, onIncludeMotos }: StatusFilterMenuProps) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const panelId = useId();
   const allSelected = isAllStatusSelected(value);
+  const filtered = !allSelected || !includeMotos;
 
   // Fecha ao clicar fora ou apertar Esc.
   useEffect(() => {
@@ -42,7 +46,9 @@ export function StatusFilterMenu({ value, onChange }: StatusFilterMenuProps) {
       >
         <Filter size={14} aria-hidden="true" />
         <span>Filtros</span>
-        {!allSelected && <span className="status-menu__badge">{value.length}/{ALL_STATUS_IDS.length}</span>}
+        {filtered && (
+          <span className="status-menu__badge">{allSelected ? "sem motos" : `${value.length}/${ALL_STATUS_IDS.length}`}</span>
+        )}
         <ChevronDown size={14} aria-hidden="true" className="status-menu__caret" />
       </button>
 
@@ -72,6 +78,10 @@ export function StatusFilterMenu({ value, onChange }: StatusFilterMenuProps) {
               <span>{option.label}</span>
             </label>
           ))}
+          <label className="status-check status-check--separated">
+            <input type="checkbox" checked={includeMotos} onChange={(event) => onIncludeMotos(event.target.checked)} />
+            <span>Motos</span>
+          </label>
         </div>
       )}
     </div>

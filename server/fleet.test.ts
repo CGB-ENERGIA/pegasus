@@ -43,7 +43,7 @@ function vehicle(id: string, plate: string, team?: VehicleTeam): Vehicle {
 const dash = (vehicles: Vehicle[]) => ({ vehicles } as unknown as DashboardData);
 
 const fleet: FleetRecord[] = [
-  { plate: "SOX8C96", prefixo: "MA-STI-D003M", processo: "SPOT", coordenador: "AFONSO", supervisor: "SUP", responsavel: "R", base: "", status: "ATIVO" }
+  { plate: "SOX8C96", prefixo: "MA-STI-D003M", processo: "SPOT", coordenador: "AFONSO", supervisor: "SUP", responsavel: "R", base: "", tipo: "", status: "ATIVO" }
 ];
 
 test("veículo sem equipe recebe o processo da frota pela placa", () => {
@@ -76,4 +76,16 @@ test("a base da frota vai para a equipe do veículo", () => {
 test("planilha de frota com coluna BASE lê a base", () => {
   const records = parseFleetWorkbook(workbook([HEADER, row("sox8c96", "SPOT")].map((r, i) => (i === 1 ? r.map((c, j) => (j === 9 ? "STI" : c)) : r))));
   expect(records[0].base).toBe("STI");
+});
+
+test("tipo do veículo (TIPO da frota) vai para o veículo, mesmo quando ele já tem equipe", () => {
+  const moto = [{ ...fleet[0], tipo: "MOTO" }];
+  const existing: VehicleTeam = { prefix: "MA-X", name: "X", responsavel: "", supervisor: "S", coordenador: "C", gerencia: "G", base: "", processo: "SPOT" };
+  const out = attachFleet(dash([vehicle("1", "SOX8C96", existing)]), moto, new Map()).vehicles[0] as Vehicle & { vehicleType?: string };
+  expect(out.vehicleType).toBe("MOTO");
+});
+
+test("leitura da frota traz o TIPO", () => {
+  const records = parseFleetWorkbook(workbook([HEADER, row("sox8c96", "SPOT")].map((r, i) => (i === 1 ? r.map((c, j) => (j === 3 ? "MOTO" : c)) : r))));
+  expect(records[0].tipo).toBe("MOTO");
 });
