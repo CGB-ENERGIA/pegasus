@@ -21,17 +21,17 @@ test("valores válidos são mantidos", () => {
     showHotels: true,
     showPlan: true,
     basemap: "satellite",
-    statusFilter: "moving"
+    statusFilters: ["moving", "offline"]
   };
   expect(parseViewState(JSON.stringify(saved))).toEqual(saved);
 });
 
 test("valor inválido cai para o padrão só daquele campo", () => {
   const state = parseViewState(
-    JSON.stringify({ basemap: "marte", statusFilter: "voando", showHotels: "sim", lunchLayer: true, selectedId: 123 })
+    JSON.stringify({ basemap: "marte", statusFilters: ["voando", "moving"], showHotels: "sim", lunchLayer: true, selectedId: 123 })
   );
   expect(state.basemap).toBe(DEFAULT_VIEW.basemap);
-  expect(state.statusFilter).toBe(DEFAULT_VIEW.statusFilter);
+  expect(state.statusFilters).toEqual(["moving"]);
   expect(state.showHotels).toBe(DEFAULT_VIEW.showHotels);
   expect(state.selectedId).toBe(DEFAULT_VIEW.selectedId);
   expect(state.lunchLayer).toBe(true);
@@ -52,4 +52,8 @@ test("grava e lê pelo mesmo armazenamento", () => {
 test("sem armazenamento disponível, não quebra", () => {
   expect(readViewState(undefined)).toEqual(DEFAULT_VIEW);
   expect(() => writeViewState(undefined, DEFAULT_VIEW)).not.toThrow();
+});
+
+test("sem status salvo, todos ficam marcados", () => {
+  expect(parseViewState("{}").statusFilters).toEqual(["moving", "stopped", "service", "offline"]);
 });

@@ -68,6 +68,7 @@ import { TeamsUpload } from "./components/TeamsUpload";
 import { FleetUpload } from "./components/FleetUpload";
 import { TeamTree } from "./components/TeamTree";
 import { readViewState, writeViewState } from "./map/view-state";
+import { ALL_STATUS_IDS, isAllStatusSelected, STATUS_OPTIONS, type StatusId } from "./map/status-filter";
 import { AuthContext } from "./auth/AuthGate";
 import type {
   AlertSeverity,
@@ -453,7 +454,7 @@ export default function App() {
     readViewState(typeof window === "undefined" ? undefined : window.localStorage)
   );
   const [selectedId, setSelectedId] = useState<string | null>(initialView.selectedId);
-  const [statusFilter, setStatusFilter] = useState<VehicleStatus | "all">(initialView.statusFilter);
+  const [statusFilters, setStatusFilters] = useState<StatusId[]>(initialView.statusFilters);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -546,9 +547,9 @@ export default function App() {
       showHotels,
       showPlan,
       basemap,
-      statusFilter
+      statusFilters
     });
-  }, [selectedId, selectedDay, counterFocus, sideMenuOpen, lunchLayer, showFuelStations, showHotels, showPlan, basemap, statusFilter]);
+  }, [selectedId, selectedDay, counterFocus, sideMenuOpen, lunchLayer, showFuelStations, showHotels, showPlan, basemap, statusFilters]);
 
   const loadDashboard = useCallback(
     async (background = false, day = selectedDay) => {
@@ -841,13 +842,13 @@ export default function App() {
   const visibleVehicles = useMemo(() => {
     const term = search.trim().toLocaleLowerCase("pt-BR");
     return teamVehicles.filter((vehicle) => {
-      const matchesStatus = statusFilter === "all" || vehicle.status === statusFilter;
+      const matchesStatus = statusFilters.includes(vehicle.status as StatusId);
       const matchesTerm =
         !term ||
         `${vehicle.name} ${vehicle.plate} ${vehicle.driver}`.toLocaleLowerCase("pt-BR").includes(term);
       return matchesStatus && matchesTerm;
     });
-  }, [teamVehicles, search, statusFilter]);
+  }, [teamVehicles, search, statusFilters]);
 
   const mappedVehicles = useMemo(() => {
     const cutoff =
@@ -3667,23 +3668,39 @@ export default function App() {
             onChange={(event) => setSearch(event.target.value)}
           />
         </label>
-        <div className="status-filters" aria-label="Filtrar por status">
-          {(["all", "moving", "stopped", "service", "offline"] as const).map((status) => (
-            <button
-              key={status}
-              className={statusFilter === status ? "active" : ""}
-              onClick={() => setStatusFilter(status)}
-            >
-              {status === "all" ? "Todas" : statusLabels[status]}
-            </button>
+        <fieldset className="status-checks">
+          <legend>Filtros</legend>
+          <label className="status-check">
+            <input
+              type="checkbox"
+              checked={isAllStatusSelected(statusFilters)}
+              onChange={(event) => setStatusFilters(event.target.checked ? [...ALL_STATUS_IDS] : [])}
+            />
+            <span>Todos</span>
+          </label>
+          {STATUS_OPTIONS.map((option) => (
+            <label key={option.id} className="status-check">
+              <input
+                type="checkbox"
+                checked={statusFilters.includes(option.id)}
+                onChange={(event) =>
+                  setStatusFilters((current) =>
+                    event.target.checked
+                      ? [...current.filter((id) => id !== option.id), option.id]
+                      : current.filter((id) => id !== option.id)
+                  )
+                }
+              />
+              <span>{option.label}</span>
+            </label>
           ))}
-        </div>
+        </fieldset>
         <TeamTree
           vehicles={visibleVehicles}
           selectedId={selectedId}
-          forceOpen={search.trim() !== "" || statusFilter !== "all"}
+          forceOpen={search.trim() !== "" || !isAllStatusSelected(statusFilters)}
           emptyText={
-            search.trim() !== "" || statusFilter !== "all" || hasActiveFilters(filters)
+            search.trim() !== "" || !isAllStatusSelected(statusFilters) || hasActiveFilters(filters)
               ? "Nenhum veículo com esses filtros."
               : "Nenhum veículo disponível."
           }

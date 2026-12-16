@@ -3481,3 +3481,52 @@ button {
 .topbar-meta {
   margin-top: 0;
 }
+
+/* Painel "Equipes e veículos": caixinhas de status (substituem as pílulas). */
+.status-checks {
+  display: grid;
+  gap: 4px;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--asphalt-700);
+  border-radius: 7px;
+  background: var(--asphalt-900);
+}
+
+.status-checks legend {
+  padding: 0 4px;
+  color: var(--chalk-muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.status-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  padding: 2px 4px;
+  border-radius: 5px;
+  color: var(--chalk);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.status-check:hover {
+  background: var(--asphalt-800);
+}
+
+.status-check input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.status-check:has(input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}

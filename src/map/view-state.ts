@@ -1,3 +1,5 @@
+import { ALL_STATUS_IDS, type StatusId } from "./status-filter";
+
 /** Último estado da tela que o usuário deixou: seleção, dia, filtros, camadas e mapa base. */
 export const VIEW_KEY = "pegasus.view";
 
@@ -13,7 +15,8 @@ export interface ViewState {
   showHotels: boolean;
   showPlan: boolean;
   basemap: "dark" | "satellite";
-  statusFilter: "all" | "moving" | "stopped" | "service" | "offline";
+  /** Status marcados no painel de filtros; todos marcados = sem filtro. */
+  statusFilters: StatusId[];
 }
 
 export const DEFAULT_VIEW: ViewState = {
@@ -26,11 +29,17 @@ export const DEFAULT_VIEW: ViewState = {
   showHotels: true,
   showPlan: false,
   basemap: "dark",
-  statusFilter: "all"
+  statusFilters: [...ALL_STATUS_IDS]
 };
 
 const pick = <T extends string>(value: unknown, allowed: readonly T[], fallback: T): T =>
   typeof value === "string" && (allowed as readonly string[]).includes(value) ? (value as T) : fallback;
+/** Lista salva de status: só ids conhecidos, sem repetir. Lista vazia é válida (nenhum marcado). */
+function parseStatusIds(value: unknown): StatusId[] {
+  if (!Array.isArray(value)) return [...ALL_STATUS_IDS];
+  const known = new Set<string>(ALL_STATUS_IDS);
+  return [...new Set(value.filter((item): item is StatusId => typeof item === "string" && known.has(item)))];
+}
 const bool = (value: unknown, fallback: boolean) => (typeof value === "boolean" ? value : fallback);
 
 /** Lê o texto salvo. Qualquer campo inválido volta ao padrão, sem derrubar a tela. */
@@ -54,7 +63,7 @@ export function parseViewState(raw: string | null): ViewState {
     showHotels: bool(d.showHotels, DEFAULT_VIEW.showHotels),
     showPlan: bool(d.showPlan, DEFAULT_VIEW.showPlan),
     basemap: pick(d.basemap, ["dark", "satellite"] as const, DEFAULT_VIEW.basemap),
-    statusFilter: pick(d.statusFilter, ["all", "moving", "stopped", "service", "offline"] as const, DEFAULT_VIEW.statusFilter)
+    statusFilters: parseStatusIds(d.statusFilters)
   };
 }
 
