@@ -623,3 +623,19 @@ export async function getRoutePlayback(imei: string, selectedDay: string | null 
   const trace = await getVehicleDayTrace(imei, selectedDay);
   return trace?.route ?? [];
 }
+
+/**
+ * Trajeto completo de cada veículo do dia (sem o corte do painel), chaveado pelo id do veículo.
+ * Usado para medir desvio da programação. Devolve null se não há relatório importado.
+ */
+export async function loadFullRoutes(day: string): Promise<Map<string, Coordinate[]> | null> {
+  const parsed = await getParsed();
+  if (!parsed) return null;
+  const routes = new Map<string, Coordinate[]>();
+  for (const item of parsed.vehicles) {
+    const daySegments = item.segments.filter((segment) => segmentTouchesDay(segment, day));
+    if (!daySegments.length) continue;
+    routes.set(item.id, buildRoute(daySegments, day, true));
+  }
+  return routes;
+}

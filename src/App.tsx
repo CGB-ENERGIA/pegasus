@@ -71,7 +71,6 @@ import { FleetUpload } from "./components/FleetUpload";
 import { TeamTree } from "./components/TeamTree";
 import { readViewState, writeViewState } from "./map/view-state";
 import { ALL_STATUS_IDS, isAllStatusSelected, type StatusId } from "./map/status-filter";
-import { planDeviation } from "./map/plan-deviation";
 import { StatusFilterMenu } from "./components/StatusFilterMenu";
 import { AuthContext } from "./auth/AuthGate";
 import type {
@@ -527,6 +526,9 @@ export default function App() {
   const [showHotels, setShowHotels] = useState(initialView.showHotels);
   const [showPlan, setShowPlan] = useState(initialView.showPlan);
   const [planDay, setPlanDay] = useState<DayPlan | null>(null);
+  const [deviationRows, setDeviationRows] = useState<
+    Array<{ vehicleId: string; name: string; far: number; checked: number; maxMeters: number | null }>
+  >([]);
   const [fuelRefills, setFuelRefills] = useState<FuelRefill[]>([]);
   const requestedRoutes = useRef(new Set<string>());
   const loadedTraceKey = useRef<string | null>(null);
@@ -591,6 +593,15 @@ export default function App() {
   const planDayKey = selectedDay ?? data.selectedDay ?? new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
   useEffect(() => {
     let cancelled = false;
+    const loadDeviation = () =>
+      fetch(`/api/programacao/desvio?day=${planDayKey}`)
+        .then(async (response) => (response.ok ? await response.json() : null))
+        .then((payload: { rows?: typeof deviationRows } | null) => {
+          if (!cancelled) setDeviationRows(payload?.rows ?? []);
+        })
+        .catch(() => undefined);
+    void loadDeviation();
+    const deviationTimer = window.setInterval(loadDeviation, 60_000);
     const load = () =>
       fetch(`/api/programacao?day=${planDayKey}`)
         .then(async (response) => (response.ok ? ((await response.json()) as DayPlan) : null))
@@ -603,6 +614,7 @@ export default function App() {
     return () => {
       cancelled = true;
       window.clearInterval(timer);
+      window.clearInterval(deviationTimer);
     };
   }, [planDayKey]);
 
@@ -1760,21 +1772,11 @@ export default function App() {
     };
   }, [data.vehicles, fuelRefills, fuelStations, hotels]);
 
-  // Equipes cujos locais programados (SGPO) ficam longe do trajeto do dia; quem desviou mais aparece primeiro.
-  const planDeviationRows = useMemo(() => {
-    if (!planDay?.configured) return [];
-    const rows: Array<{ vehicleId: string; name: string; far: number; checked: number; maxMeters: number | null }> = [];
-    for (const team of planDay.teams) {
-      if (!team.vehicleId) continue;
-      const vehicle = teamVehicles.find((item) => item.id === team.vehicleId);
-      if (!vehicle) continue;
-      const deviation = planDeviation(vehicle.route, team.works);
-      if (deviation.far > 0) {
-        rows.push({ vehicleId: vehicle.id, name: vehicle.name, ...deviation });
-      }
-    }
-    return rows.sort((a, b) => b.far - a.far || (b.maxMeters ?? 0) - (a.maxMeters ?? 0));
-  }, [planDay, teamVehicles]);
+  // Desvio da programação: calculado no servidor com o trajeto completo do dia; só as equipes filtradas aparecem.
+  const planDeviationRows = useMemo(
+    () => deviationRows.filter((row) => teamVehicles.some((vehicle) => vehicle.id === row.vehicleId)),
+    [deviationRows, teamVehicles]
+  );
 
   const rankingSections = useMemo<RankingSection[]>(() => {
     const ids = new Set(teamVehicles.map((vehicle) => vehicle.id));

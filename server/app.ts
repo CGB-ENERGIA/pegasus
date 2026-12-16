@@ -26,7 +26,8 @@ import { pendingHistoryDays, speedingAlertsForDay, SPEED_LIMIT_KMH } from "./his
 import { fetchHotels } from "./hotels";
 import { getLiveDashboard } from "./live";
 import { buildDayPlan, isSgpoConfigured, readDayPlan, syncSgpo } from "./sgpo";
-import { getRouteAvailableDays, getRoutePlayback, getVehicleDayTrace, loadRouteDashboard } from "./route-report";
+import { getRouteAvailableDays, getRoutePlayback, getVehicleDayTrace, loadFullRoutes, loadRouteDashboard } from "./route-report";
+import { planDeviation } from "../src/map/plan-deviation";
 import { onVercel, store } from "./storage";
 import { buildTeamsStatus, importTeams, loadTeams, withTeams } from "./teams";
 import { fleetStatus, importFleet, withFleet } from "./fleet";
@@ -475,6 +476,37 @@ export async function handle(request: Request): Promise<Response | null> {
       return json(buildDayPlan(day, items, vehicles, meta));
     } catch (error) {
       return failure(error, "Não foi possível ler a programação.");
+    }
+  }
+
+  // Desvio da programação: locais do SGPO longe do trajeto do dia (trajeto completo no histórico).
+  if (pathname === "/api/programacao/desvio") {
+    const asked = url.searchParams.get("day");
+    const today = new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
+    const day = asked && /^\d{4}-\d{2}-\d{2}$/.test(asked) ? asked : today;
+    if (!isSgpoConfigured()) return json({ day, configured: false, source: null, rows: [] });
+    try {
+      const [{ items, meta }, dashboard] = await Promise.all([
+        readDayPlan(day),
+        getPreferredDashboard(day < today ? day : null)
+      ]);
+      const plan = buildDayPlan(day, items, dashboard.vehicles.map((vehicle) => ({ id: vehicle.id, name: vehicle.name })), meta);
+      const fullRoutes = dashboard.source === "import" ? await loadFullRoutes(day) : null;
+      const rows = [];
+      for (const team of plan.teams) {
+        if (!team.vehicleId) continue;
+        const vehicle = dashboard.vehicles.find((item) => item.id === team.vehicleId);
+        if (!vehicle) continue;
+        const full = fullRoutes?.get(vehicle.id);
+        const deviation = planDeviation(full ?? vehicle.route, team.works);
+        if (deviation.far > 0) {
+          rows.push({ vehicleId: vehicle.id, name: vehicle.name, ...deviation, trajeto: full ? "completo" : "resumido" });
+        }
+      }
+      rows.sort((x, y) => y.far - x.far || (y.maxMeters ?? 0) - (x.maxMeters ?? 0));
+      return json({ day, configured: true, source: fullRoutes ? "completo" : "resumido", rows });
+    } catch (error) {
+      return failure(error, "Não foi possível calcular o desvio da programação.");
     }
   }
 
