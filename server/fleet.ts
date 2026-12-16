@@ -77,7 +77,10 @@ export function attachFleet(
       if (!record) return vehicle;
       // O tipo vale para qualquer veículo da frota, mesmo quando a equipe já vem do cadastro.
       const typed = record.tipo ? { ...vehicle, vehicleType: record.tipo } : vehicle;
-      if (typed.team) return typed;
+      // A frota é a fonte do processo: o cadastro antigo de equipes pode ainda dizer GOMAN.
+      if (typed.team) {
+        return record.processo ? { ...typed, team: { ...typed.team, processo: record.processo } } : typed;
+      }
       const team: VehicleTeam = {
         prefix: record.prefixo,
         name: record.prefixo,

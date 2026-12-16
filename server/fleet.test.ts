@@ -51,10 +51,10 @@ test("veículo sem equipe recebe o processo da frota pela placa", () => {
   expect(out.team).toMatchObject({ processo: "SPOT", coordenador: "AFONSO", supervisor: "SUP", prefix: "MA-STI-D003M" });
 });
 
-test("equipe já cadastrada não é trocada pela frota", () => {
+test("equipe já cadastrada mantém os dados; só o processo vem da frota", () => {
   const existing: VehicleTeam = { prefix: "MA-X", name: "X", responsavel: "", supervisor: "S2", coordenador: "C2", gerencia: "G2", base: "", processo: "GOMAN" };
   const out = attachFleet(dash([vehicle("1", "SOX8C96", existing)]), fleet, new Map()).vehicles[0];
-  expect(out.team).toEqual(existing);
+  expect(out.team).toEqual({ ...existing, processo: "SPOT" });
 });
 
 test("placa que não está na frota continua sem equipe", () => {
@@ -88,4 +88,12 @@ test("tipo do veículo (TIPO da frota) vai para o veículo, mesmo quando ele já
 test("leitura da frota traz o TIPO", () => {
   const records = parseFleetWorkbook(workbook([HEADER, row("sox8c96", "SPOT")].map((r, i) => (i === 1 ? r.map((c, j) => (j === 3 ? "MOTO" : c)) : r))));
   expect(records[0].tipo).toBe("MOTO");
+});
+
+test("processo da frota vale mesmo quando a equipe vem do cadastro antigo", () => {
+  const frotaNova = [{ ...fleet[0], processo: "CONSTRUÇÃO" }];
+  const cadastro: VehicleTeam = { prefix: "MA-X", name: "X", responsavel: "", supervisor: "S", coordenador: "C", gerencia: "G", base: "BCB", processo: "GOMAN" };
+  const out = attachFleet(dash([vehicle("1", "SOX8C96", cadastro)]), frotaNova, new Map()).vehicles[0];
+  expect(out.team?.processo).toBe("CONSTRUÇÃO");
+  expect(out.team?.base).toBe("BCB");
 });
