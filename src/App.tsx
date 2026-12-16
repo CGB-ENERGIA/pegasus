@@ -71,6 +71,7 @@ import { FleetUpload } from "./components/FleetUpload";
 import { TeamTree } from "./components/TeamTree";
 import { readViewState, writeViewState } from "./map/view-state";
 import { ALL_STATUS_IDS, isAllStatusSelected, type StatusId } from "./map/status-filter";
+import { planDeviation } from "./map/plan-deviation";
 import { StatusFilterMenu } from "./components/StatusFilterMenu";
 import { AuthContext } from "./auth/AuthGate";
 import type {
@@ -1759,6 +1760,22 @@ export default function App() {
     };
   }, [data.vehicles, fuelRefills, fuelStations, hotels]);
 
+  // Equipes cujos locais programados (SGPO) ficam longe do trajeto do dia; quem desviou mais aparece primeiro.
+  const planDeviationRows = useMemo(() => {
+    if (!planDay?.configured) return [];
+    const rows: Array<{ vehicleId: string; name: string; far: number; checked: number; maxMeters: number | null }> = [];
+    for (const team of planDay.teams) {
+      if (!team.vehicleId) continue;
+      const vehicle = teamVehicles.find((item) => item.id === team.vehicleId);
+      if (!vehicle) continue;
+      const deviation = planDeviation(vehicle.route, team.works);
+      if (deviation.far > 0) {
+        rows.push({ vehicleId: vehicle.id, name: vehicle.name, ...deviation });
+      }
+    }
+    return rows.sort((a, b) => b.far - a.far || (b.maxMeters ?? 0) - (a.maxMeters ?? 0));
+  }, [planDay, teamVehicles]);
+
   const rankingSections = useMemo<RankingSection[]>(() => {
     const ids = new Set(teamVehicles.map((vehicle) => vehicle.id));
     const byId = new globalThis.Map(teamVehicles.map((vehicle) => [vehicle.id, vehicle]));
@@ -1806,9 +1823,22 @@ export default function App() {
               value: formatDurationMinutes(row.hotelMinutes)
             })),
         emptyText: isLiveView ? liveText : !hotelsReady ? "Classificando paradas…" : "Nenhuma parada em hotel nesta seleção."
+      },
+      {
+        id: "desvio",
+        title: "Desvio da programação",
+        items: planDeviationRows.slice(0, 10).map((row) => ({
+          vehicleId: row.vehicleId,
+          title: row.name,
+          subtitle: `${row.far} de ${row.checked} ${row.checked === 1 ? "local programado" : "locais programados"} longe do trajeto`,
+          value: `${formatNumber((row.maxMeters ?? 0) / 1000, 1)} km`
+        })),
+        emptyText: planDay?.configured
+          ? "Nenhuma equipe com local programado a mais de 2 km do trajeto."
+          : "Programação do SGPO não configurada."
       }
     ];
-  }, [dayRankings, hotelsReady, isLiveView, stationsReady, teamVehicles]);
+  }, [dayRankings, hotelsReady, isLiveView, planDay, planDeviationRows, stationsReady, teamVehicles]);
 
   const timeSlices = useMemo<TimeSlice[]>(
     () => [
