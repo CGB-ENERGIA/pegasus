@@ -3746,3 +3746,10 @@ button {
   border-top: 1px solid var(--asphalt-700);
   border-radius: 0 0 5px 5px;
 }
+
+/* Dentro de um subgrupo do GOMAN: as bases aparecem um nível abaixo. */
+.team-tree__bases--nested {
+  margin-top: 2px;
+  margin-left: 6px;
+  padding-left: 8px;
+}

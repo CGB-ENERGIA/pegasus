@@ -30,6 +30,11 @@ const TITLES: Record<GroupId, string> = {
 };
 
 const baseKey = (group: GroupId, code: string) => `${group}/${code}`;
+/** Código do subgrupo do GOMAN (mesma regra de groupBySubProcess). */
+const subCode = (vehicle: { team?: { processo: string } }) => {
+  const processo = (vehicle.team?.processo ?? "").trim().toUpperCase();
+  return processo === "SPOT - CONSTRUÇÃO" ? "CONSTRUÇÃO - SPOT" : processo || "GOMAN";
+};
 
 /** GERAL (todos) → processo (GOMAN, GERE…) → base (Bacabal, Santa Inês…) → veículos. */
 export function TeamTree<T extends { id: string; team?: { processo: string; base?: string } }>({
@@ -59,7 +64,11 @@ export function TeamTree<T extends { id: string; team?: { processo: string; base
       const code = (vehicle.team?.base ?? "").trim().toUpperCase();
       setGeneralOpen(true);
       setOpen((current) => (current.has(group.id) ? current : new Set(current).add(group.id)));
-      setOpenBases((current) => (current.has(baseKey(group.id, code)) ? current : new Set(current).add(baseKey(group.id, code))));
+      const keys =
+        group.id === "GOMAN"
+          ? [`GOMAN/${subCode(vehicle)}`, `GOMAN/${subCode(vehicle)}/${code}`]
+          : [baseKey(group.id, code)];
+      setOpenBases((current) => new Set([...current, ...keys]));
       break;
     }
   }, [selectedId, groups]);
@@ -99,6 +108,34 @@ export function TeamTree<T extends { id: string; team?: { processo: string; base
     );
   };
 
+  // Lista de subgrupos. Dentro do GOMAN, cada subgrupo (construção, poda…) abre as bases; nos demais, as bases abrem os veículos.
+  const renderSubsections = (
+    prefix: string,
+    items: Array<{ code: string; label: string; vehicles: T[] }>,
+    nest: boolean
+  ): ReactNode =>
+    items.map((item) => {
+      const key = `${prefix}/${item.code}`;
+      const itemOpen = forceOpen || openBases.has(key);
+      const domId = `${baseId}-${key.replace(/[^A-Za-z0-9]/g, "_")}`;
+      return (
+        <section key={key} className="team-tree__base">
+          <h4>
+            <button type="button" aria-expanded={itemOpen} aria-controls={domId} onClick={() => toggleBase(key)}>
+              <ChevronDown size={13} aria-hidden="true" />
+              <span>{item.label}</span>
+              <span className="team-tree__count">{item.vehicles.length}</span>
+            </button>
+          </h4>
+          {itemOpen && (
+            <div id={domId} className={nest ? "team-tree__bases team-tree__bases--nested" : "team-tree__runs"}>
+              {nest ? renderSubsections(key, groupByBase(item.vehicles), false) : renderRuns(item.vehicles)}
+            </div>
+          )}
+        </section>
+      );
+    });
+
   return (
     <div className="team-tree">
       <button
@@ -135,31 +172,9 @@ export function TeamTree<T extends { id: string; team?: { processo: string; base
                 </h3>
                 {isOpen && (
                   <div id={`${baseId}-${group.id}`} className="team-tree__bases">
-                    {(group.id === "GOMAN" ? groupBySubProcess(group.vehicles) : groupByBase(group.vehicles)).map((base) => {
-                      const key = baseKey(group.id, base.code);
-                      const baseOpen = forceOpen || openBases.has(key);
-                      return (
-                        <section key={key} className="team-tree__base">
-                          <h4>
-                            <button
-                              type="button"
-                              aria-expanded={baseOpen}
-                              aria-controls={`${baseId}-${group.id}-${base.code || "sem"}`}
-                              onClick={() => toggleBase(key)}
-                            >
-                              <ChevronDown size={13} aria-hidden="true" />
-                              <span>{base.label}</span>
-                              <span className="team-tree__count">{base.vehicles.length}</span>
-                            </button>
-                          </h4>
-                          {baseOpen && (
-                            <div id={`${baseId}-${group.id}-${base.code || "sem"}`} className="team-tree__runs">
-                              {renderRuns(base.vehicles)}
-                            </div>
-                          )}
-                        </section>
-                      );
-                    })}
+                    {group.id === "GOMAN"
+                      ? renderSubsections(group.id, groupBySubProcess(group.vehicles), true)
+                      : renderSubsections(group.id, groupByBase(group.vehicles), false)}
                   </div>
                 )}
               </section>
