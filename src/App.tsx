@@ -3776,6 +3776,7 @@ export default function App() {
               : "Nenhum veículo disponível."
           }
           isRunning={(vehicle) => vehicleMoved(vehicle)}
+          includedGroups={includeGroups}
           renderItem={(vehicle) => (
               <button
                 className={vehicle.id === selectedId ? "selected" : ""}

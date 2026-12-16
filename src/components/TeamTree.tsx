@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
-import { groupByBase, groupByProcess, groupBySubProcess, splitByRunning, type GroupId } from "../map/team-groups";
+import { groupByBase, groupByProcess, groupBySubProcess, OPTIONAL_GROUPS, splitByRunning, type GroupId } from "../map/team-groups";
 
 interface TeamTreeProps<T extends { id: string; team?: { processo: string; base?: string } }> {
   vehicles: T[];
@@ -12,6 +12,8 @@ interface TeamTreeProps<T extends { id: string; team?: { processo: string; base?
   isRunning: (vehicle: T) => boolean;
   /** Mostrado quando não há nenhum veículo. */
   emptyText: string;
+  /** Grupos opcionais (frota, transporte, outros) marcados no filtro. Os desmarcados não aparecem. */
+  includedGroups: readonly string[];
 }
 
 const TITLES: Record<GroupId, string> = {
@@ -36,9 +38,13 @@ export function TeamTree<T extends { id: string; team?: { processo: string; base
   forceOpen,
   renderItem,
   isRunning,
+  includedGroups,
   emptyText
 }: TeamTreeProps<T>) {
-  const groups = useMemo(() => groupByProcess(vehicles), [vehicles]);
+  const groups = useMemo(
+    () => groupByProcess(vehicles).filter((group) => !OPTIONAL_GROUPS.has(group.id) || includedGroups.includes(group.id)),
+    [vehicles, includedGroups]
+  );
   const [generalOpen, setGeneralOpen] = useState(true);
   const [open, setOpen] = useState<Set<GroupId>>(new Set());
   const [openBases, setOpenBases] = useState<Set<string>>(new Set());
