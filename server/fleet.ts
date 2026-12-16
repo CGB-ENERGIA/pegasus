@@ -1,6 +1,6 @@
 import * as XLSX from "xlsx";
 import type { DashboardData, VehicleTeam } from "../src/types";
-import { isAdminRole } from "../src/map/team-groups";
+import { isAdminRole, isReserveRole } from "../src/map/team-groups";
 import { store as defaultStore, type Store } from "./storage";
 import type { TeamRecord } from "./teams";
 
@@ -85,6 +85,7 @@ export function attachFleet(
         ...(record.tipo ? { vehicleType: record.tipo } : {}),
         ...(record.setor ? { sector: record.setor } : {}),
         // Cargo administrativo (ex.: técnico de planejamento) é ADM, mesmo com setor operacional.
+        ...(isReserveRole(record.prefixo) ? { sector: "RESERVA" } : {}),
         ...(isAdminRole(record.prefixo) ? { sector: "ADM" } : {})
       };
       // A frota é a fonte do processo: o cadastro antigo de equipes pode ainda dizer GOMAN.

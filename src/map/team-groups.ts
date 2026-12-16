@@ -154,3 +154,8 @@ export function isAdminRole(role: string | undefined): boolean {
   const normalized = (role ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toUpperCase();
   return /^(TECNICO|COORDENADOR|SUPERVISOR|GERENTE)/.test(normalized);
 }
+
+/** Cargo RESERVA na frota: veículo reserva, mesmo com setor operacional. */
+export function isReserveRole(role: string | undefined): boolean {
+  return (role ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toUpperCase() === "RESERVA";
+}

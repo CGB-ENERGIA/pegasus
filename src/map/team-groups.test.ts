@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { filterOptionalGroups, GOMAN_SUBGROUPS, GROUP_ORDER, groupByBase, groupByProcess, groupBySubProcess, groupIdOf, isAdminRole, isTat, sortByPrefix, splitByRunning } from "./team-groups";
+import { filterOptionalGroups, GOMAN_SUBGROUPS, GROUP_ORDER, groupByBase, groupByProcess, groupBySubProcess, groupIdOf, isAdminRole, isReserveRole, isTat, sortByPrefix, splitByRunning } from "./team-groups";
 
 const v = (id: string, processo?: string) =>
   ({ id, team: processo === undefined ? undefined : { processo } }) as { id: string; team?: { processo: string } };
@@ -157,4 +157,11 @@ test("cargo TÉCNICO DE PLANEJAMENTO é administrativo (ADM), mesmo com setor op
   expect(isAdminRole("FISCAL OPERACIONAL")).toBe(false);
   expect(isAdminRole("LEVANTADOR")).toBe(false);
   expect(isAdminRole("MA-BCB-O001M")).toBe(false);
+});
+
+test("cargo RESERVA (prefixo da frota) é reserva, mesmo com setor operacional", () => {
+  expect(isReserveRole("RESERVA")).toBe(true);
+  expect(isReserveRole(" reserva ")).toBe(true);
+  expect(isReserveRole("MA-BCB-O001M")).toBe(false);
+  expect(isReserveRole("LEVANTADOR")).toBe(false);
 });
