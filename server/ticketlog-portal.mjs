@@ -241,6 +241,19 @@ async function login(page, access) {
 
 async function openReportForm(page) {
   await writeStatus({ message: "Abrindo Transações por veículo" });
+  // Caminho que o próprio portal novo usa para abrir a tela antiga (rota /legacy com o caminho em base64).
+  const legacyPath = "GoodManagerSSL/Fuel/FuelRelatorioTransacoesPorVeiculoForm.cfm";
+  const legacyLink = encodeURIComponent(Buffer.from(legacyPath).toString("base64"));
+  await page
+    .goto(`https://plataforma.ticketlog.com.br/legacy?link=${legacyLink}`, {
+      waitUntil: "domcontentloaded",
+      timeout: 45000
+    })
+    .catch(() => undefined);
+  await page.waitForTimeout(2500);
+  const viaPortal = await pageText(page).catch(() => "");
+  if (/transaç|transac|período|periodo|veículo|veiculo/i.test(viaPortal) && !/autenticacao/i.test(page.url())) return page;
+
   // O endereço antigo redireciona para a tela de login do sistema antigo (/autenticacao/), que não
   // aceita a sessão do portal novo. A navegação então é cancelada: tratamos o erro e seguimos pelo portal.
   await page
