@@ -7,7 +7,6 @@ export const GROUP_ORDER = [
   "GERE",
   "GSTC",
   "SPOT",
-  "CONSTRUÇÃO",
   "LEVANTADOR",
   "PODA",
   "LINHA VIVA",
@@ -21,15 +20,15 @@ export const GROUP_ORDER = [
 ] as const;
 export type GroupId = (typeof GROUP_ORDER)[number];
 
-/** Nomes da planilha de frota que caem em outro grupo. "SPOT - CONSTRUÇÃO" são equipes SPOT em obra. */
-const PROCESS_ALIASES: Record<string, GroupId> = { "SPOT - CONSTRUÇÃO": "SPOT" };
+/** Nomes da planilha de frota que caem em outro grupo: CONSTRUÇÃO é o mesmo grupo que GOMAN; "SPOT - CONSTRUÇÃO" é SPOT. */
+const PROCESS_ALIASES: Record<string, GroupId> = { "SPOT - CONSTRUÇÃO": "SPOT", CONSTRUÇÃO: "GOMAN" };
 
 export interface VehicleGroup<T> {
   id: GroupId;
   vehicles: T[];
 }
 
-type WithTeam = { team?: { processo: string } };
+type WithTeam = { team?: { processo: string }; sector?: string };
 
 const KNOWN: ReadonlySet<string> = new Set(GROUP_ORDER.filter((id) => id !== "OUTROS"));
 
@@ -38,7 +37,11 @@ export function groupByProcess<T extends WithTeam>(vehicles: T[]): Array<Vehicle
   const groups = new Map<GroupId, T[]>(GROUP_ORDER.map((id) => [id, []]));
   for (const vehicle of vehicles) {
     const processo = vehicle.team?.processo?.trim().toUpperCase() ?? "";
-    const id: GroupId = PROCESS_ALIASES[processo] ?? (KNOWN.has(processo) ? (processo as GroupId) : "OUTROS");
+    // Setor ADM da frota manda sobre o processo: são veículos administrativos, não de operação.
+    const id: GroupId =
+      (vehicle.sector ?? "").trim().toUpperCase() === "ADM"
+        ? "ADM"
+        : PROCESS_ALIASES[processo] ?? (KNOWN.has(processo) ? (processo as GroupId) : "OUTROS");
     groups.get(id)!.push(vehicle);
   }
   return GROUP_ORDER.map((id) => ({ id, vehicles: groups.get(id)! }));

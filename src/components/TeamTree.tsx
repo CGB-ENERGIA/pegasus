@@ -19,7 +19,6 @@ const TITLES: Record<GroupId, string> = {
   GERE: "GERE",
   GSTC: "GSTC",
   SPOT: "SPOT",
-  CONSTRUÇÃO: "Construção",
   LEVANTADOR: "Levantadores",
   PODA: "Poda",
   "LINHA VIVA": "Linha viva",

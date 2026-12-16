@@ -95,6 +95,8 @@ export interface Vehicle {
   team?: VehicleTeam;
   /** Tipo do veículo na planilha de frota (ex.: MOTO, MUNCK, PICAPE LEVE). */
   vehicleType?: string;
+  /** Setor na planilha de frota (ADM, OPERACIONAL, FROTA, RESERVA…). ADM vai para o grupo ADM. */
+  sector?: string;
 }
 
 export interface VehicleTeam {

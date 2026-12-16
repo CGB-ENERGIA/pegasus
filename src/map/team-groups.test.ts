@@ -6,7 +6,7 @@ const v = (id: string, processo?: string) =>
 
 test("grupos na ordem: operacionais, depois apoio, depois Outros", () => {
   expect(GROUP_ORDER).toEqual([
-    "GOMAN", "GERE", "GSTC", "SPOT", "CONSTRUÇÃO", "LEVANTADOR", "PODA", "LINHA VIVA", "QUALIDADE",
+    "GOMAN", "GERE", "GSTC", "SPOT", "LEVANTADOR", "PODA", "LINHA VIVA", "QUALIDADE",
     "SESMT", "ADM", "FROTA", "TRANSPORTE", "PLA", "OUTROS"
   ]);
   const groups = groupByProcess([v("1", "GSTC"), v("2", "GOMAN"), v("3", "GERE"), v("4", "GSTC"), v("5", "SPOT")]);
@@ -38,8 +38,8 @@ test("ignora caixa e espaços no processo", () => {
 });
 
 test("processos novos da frota têm grupo próprio", () => {
-  const groups = groupByProcess([v("1", "CONSTRUÇÃO"), v("2", "LEVANTADOR"), v("3", "PODA"), v("4", "LINHA VIVA"), v("5", "QUALIDADE")]);
-  for (const id of ["CONSTRUÇÃO", "LEVANTADOR", "PODA", "LINHA VIVA", "QUALIDADE"]) {
+  const groups = groupByProcess([v("2", "LEVANTADOR"), v("3", "PODA"), v("4", "LINHA VIVA"), v("5", "QUALIDADE")]);
+  for (const id of ["LEVANTADOR", "PODA", "LINHA VIVA", "QUALIDADE"]) {
     expect(groups.find((g) => g.id === id)!.vehicles).toHaveLength(1);
   }
   expect(groups.find((g) => g.id === "OUTROS")!.vehicles).toHaveLength(0);
@@ -48,12 +48,11 @@ test("processos novos da frota têm grupo próprio", () => {
 test("'SPOT - CONSTRUÇÃO' conta como SPOT", () => {
   const groups = groupByProcess([v("1", "SPOT - CONSTRUÇÃO"), v("2", "spot - construção")]);
   expect(groups.find((g) => g.id === "SPOT")!.vehicles.map((x) => x.id)).toEqual(["1", "2"]);
-  expect(groups.find((g) => g.id === "CONSTRUÇÃO")!.vehicles).toHaveLength(0);
 });
 
 test("todos os grupos existem mesmo vazios", () => {
   const groups = groupByProcess([]);
-  expect(groups).toHaveLength(15);
+  expect(groups).toHaveLength(14);
   expect(groups.every((g) => g.vehicles.length === 0)).toBe(true);
 });
 
@@ -84,4 +83,19 @@ test("separa quem rodou de quem não rodou, mantendo a ordem", () => {
   const { running, idle } = splitByRunning(xs, (x) => x.moved);
   expect(running.map((x) => x.id)).toEqual(["1", "3"]);
   expect(idle.map((x) => x.id)).toEqual(["2", "4"]);
+});
+
+test("CONSTRUÇÃO é GOMAN: o processo CONSTRUÇÃO cai no grupo GOMAN", () => {
+  const groups = groupByProcess([v("1", "CONSTRUÇÃO"), v("2", "GOMAN")]);
+  expect(groups.find((g) => g.id === "GOMAN")!.vehicles.map((x) => x.id)).toEqual(["1", "2"]);
+  expect(GROUP_ORDER as readonly string[]).not.toContain("CONSTRUÇÃO");
+});
+
+test("setor ADM da frota vai para ADM, mesmo com processo operacional", () => {
+  const admGomanSetor = { id: "1", team: { processo: "GOMAN" }, sector: "ADM" };
+  const admConstrucao = { id: "2", team: { processo: "CONSTRUÇÃO" }, sector: "ADM" };
+  const operacional = { id: "3", team: { processo: "GOMAN" }, sector: "OPERACIONAL" };
+  const groups = groupByProcess([admGomanSetor, admConstrucao, operacional]);
+  expect(groups.find((g) => g.id === "ADM")!.vehicles.map((x) => x.id)).toEqual(["1", "2"]);
+  expect(groups.find((g) => g.id === "GOMAN")!.vehicles.map((x) => x.id)).toEqual(["3"]);
 });

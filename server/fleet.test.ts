@@ -43,7 +43,7 @@ function vehicle(id: string, plate: string, team?: VehicleTeam): Vehicle {
 const dash = (vehicles: Vehicle[]) => ({ vehicles } as unknown as DashboardData);
 
 const fleet: FleetRecord[] = [
-  { plate: "SOX8C96", prefixo: "MA-STI-D003M", processo: "SPOT", coordenador: "AFONSO", supervisor: "SUP", responsavel: "R", base: "", tipo: "", status: "ATIVO" }
+  { plate: "SOX8C96", prefixo: "MA-STI-D003M", processo: "SPOT", coordenador: "AFONSO", supervisor: "SUP", responsavel: "R", base: "", tipo: "", setor: "", status: "ATIVO" }
 ];
 
 test("veículo sem equipe recebe o processo da frota pela placa", () => {
@@ -88,4 +88,11 @@ test("tipo do veículo (TIPO da frota) vai para o veículo, mesmo quando ele já
 test("leitura da frota traz o TIPO", () => {
   const records = parseFleetWorkbook(workbook([HEADER, row("sox8c96", "SPOT")].map((r, i) => (i === 1 ? r.map((c, j) => (j === 3 ? "MOTO" : c)) : r))));
   expect(records[0].tipo).toBe("MOTO");
+});
+
+test("setor da frota (ADM, OPERACIONAL…) vai para o veículo, mesmo quando ele já tem equipe", () => {
+  const adm = [{ ...fleet[0], setor: "ADM" }];
+  const existing: VehicleTeam = { prefix: "MA-X", name: "X", responsavel: "", supervisor: "S", coordenador: "C", gerencia: "G", base: "", processo: "GOMAN" };
+  const out = attachFleet(dash([vehicle("1", "SOX8C96", existing)]), adm, new Map()).vehicles[0] as Vehicle & { sector?: string };
+  expect(out.sector).toBe("ADM");
 });
