@@ -4,6 +4,7 @@ import { applyBasemap, BASEMAPS, type BasemapId } from "../map/basemaps";
 import { distanceMeters } from "../map/fuel";
 import { vehicleMoved } from "../map/movement";
 import { pointAtPlayback, readableRoute, routeUntilPlayback } from "../map/playback";
+import { planFeatures } from "../map/plan-areas";
 import type { Coordinate, FuelStation, Hotel, StopPoint, TeamPlan, Vehicle } from "../types";
 
 interface OperationsMapProps {
@@ -527,7 +528,7 @@ async function installOperationalLayers(map: Map) {
     "stops",
     "fuel",
     "hotels",
-    "plan-lines",
+    "plan-areas",
     "plan-points",
     "focus",
     "lunch",
@@ -736,24 +737,22 @@ async function installOperationalLayers(map: Map) {
     }
   });
   add({
-    id: "plan-lines",
-    type: "line",
-    source: "plan-lines",
+    id: "plan-areas",
+    type: "fill",
+    source: "plan-areas",
     paint: {
-      "line-color": "#e0627f",
-      "line-width": ["case", ["==", ["get", "selected"], 1], 2.6, 1.6],
-      "line-opacity": ["case", ["==", ["get", "selected"], 1], 0.9, 0.4],
-      "line-dasharray": [2, 1.6]
-    },
-    layout: { "line-cap": "round", "line-join": "round" }
+      "fill-color": "#b82054",
+      "fill-opacity": ["case", ["==", ["get", "selected"], 1], 0.22, 0.13]
+    }
   });
   add({
-    id: "plan-halos",
-    type: "circle",
-    source: "plan-points",
+    id: "plan-areas-outline",
+    type: "line",
+    source: "plan-areas",
     paint: {
-      "circle-radius": ["case", ["==", ["get", "selected"], 1], 15, 12],
-      "circle-color": "rgba(184, 32, 84, 0.28)"
+      "line-color": "#e0627f",
+      "line-width": ["case", ["==", ["get", "selected"], 1], 2, 1],
+      "line-opacity": ["case", ["==", ["get", "selected"], 1], 0.95, 0.55]
     }
   });
   add({
@@ -1025,6 +1024,7 @@ export function OperationsMap({
   const fuelPopupRef = useRef<maplibregl.Popup | null>(null);
   const hotelPopupRef = useRef<maplibregl.Popup | null>(null);
   const planPopupRef = useRef<maplibregl.Popup | null>(null);
+  const lastPlanFit = useRef<string | null>(null);
   const basemapRef = useRef<BasemapId>(basemap);
   const refreshDataRef = useRef<() => void>(() => undefined);
   const refreshPlaybackRef = useRef<() => void>(() => undefined);
@@ -1173,11 +1173,10 @@ export function OperationsMap({
         map.getCanvas().style.cursor = "";
         hotelPopup.remove();
       });
-      map.on("mousemove", "plan-points", (event) => {
-        map.getCanvas().style.cursor = "pointer";
+      map.on("mousemove", "plan-areas", (event) => {
         const feature = event.features?.[0];
-        if (!feature || feature.geometry.type !== "Point") return;
-        const [longitude, latitude] = feature.geometry.coordinates as [number, number];
+        if (!feature) return;
+        const { lng: longitude, lat: latitude } = event.lngLat;
         const props = feature.properties ?? {};
         const lines = [
           `<strong>${escapeHtml(`${props.order}. ${props.city || "Obra programada"}`)}</strong>`,
@@ -1188,8 +1187,7 @@ export function OperationsMap({
         ].join("");
         planPopup.setLngLat([longitude, latitude]).setHTML(`<div class="vehicle-hover-card">${lines}</div>`).addTo(map);
       });
-      map.on("mouseleave", "plan-points", () => {
-        map.getCanvas().style.cursor = "";
+      map.on("mouseleave", "plan-areas", () => {
         planPopup.remove();
       });
     };
@@ -1539,56 +1537,38 @@ export function OperationsMap({
     map.fitBounds(bounds, { padding: 90, maxZoom: 12.5, duration: reducedMotion ? 0 : 600 });
   }, [focus?.latitude, focus?.longitude, focus?.label, selectedId, layersEpoch]);
 
-  // Programação do SGPO: pinos numerados e linha tracejada por equipe; a equipe do veículo
-  // selecionado fica em destaque.
+  // Programação do SGPO: a região (raio) de cada obra; com um veículo escolhido, só a dele.
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !map.getSource("plan-points")) return;
-    const points: Array<{
-      type: "Feature";
-      properties: Record<string, string | number>;
-      geometry: { type: "Point"; coordinates: [number, number] };
-    }> = [];
-    const lines: Array<{
-      type: "Feature";
-      properties: Record<string, string | number>;
-      geometry: { type: "LineString"; coordinates: Array<[number, number]> };
-    }> = [];
-    for (const team of plan) {
-      const selected = team.vehicleId !== null && team.vehicleId === selectedId ? 1 : 0;
-      const located = team.works.filter(
-        (work) => work.latitude !== null && work.longitude !== null && validCoordinate(work.latitude, work.longitude)
-      );
-      for (const work of located) {
-        points.push({
-          type: "Feature",
-          properties: {
-            order: work.order,
-            time: work.time ?? "",
-            status: work.status,
-            city: work.city ?? "",
-            pep: work.pep ?? "",
-            note: work.note ?? "",
-            team: team.prefix,
-            selected
-          },
-          geometry: { type: "Point", coordinates: [work.longitude as number, work.latitude as number] }
-        });
-      }
-      if (located.length >= 2) {
-        lines.push({
-          type: "Feature",
-          properties: { team: team.prefix, selected },
-          geometry: {
-            type: "LineString",
-            coordinates: located.map((work) => [work.longitude as number, work.latitude as number] as [number, number])
-          }
-        });
-      }
-    }
+    if (!map || !map.getSource("plan-areas")) return;
+    const ids = new Set(
+      vehicles.filter((vehicle) => !highlightIds || highlightIds.has(vehicle.id)).map((vehicle) => vehicle.id)
+    );
+    const { areas, points } = planFeatures(plan, ids, selectedId);
+    (map.getSource("plan-areas") as GeoJSONSource | undefined)?.setData({ type: "FeatureCollection", features: areas });
     (map.getSource("plan-points") as GeoJSONSource | undefined)?.setData({ type: "FeatureCollection", features: points });
-    (map.getSource("plan-lines") as GeoJSONSource | undefined)?.setData({ type: "FeatureCollection", features: lines });
-  }, [plan, selectedId, layersEpoch]);
+    if (!areas.length) planPopupRef.current?.remove();
+
+    // Ao abrir um veículo, o enquadramento inclui a região programada dele (uma vez por veículo).
+    if (!selectedId) lastPlanFit.current = null;
+    if (!selectedId || !areas.length || playing || userMovedMap.current) return;
+    const fitId = `${selectedId}:${areas.length}:${playbackRoute.length}`;
+    if (lastPlanFit.current === fitId) return;
+    lastPlanFit.current = fitId;
+    const coords = [
+      ...areas.flatMap((area) => area.geometry.coordinates[0]),
+      ...playbackRoute
+        .filter((point) => validCoordinate(point.latitude, point.longitude))
+        .map((point): [number, number] => [point.longitude, point.latitude])
+    ];
+    const bounds = coords.reduce((result, coordinate) => result.extend(coordinate), new LngLatBounds(coords[0], coords[0]));
+    const panelWide = window.innerWidth >= 900;
+    map.fitBounds(bounds, {
+      padding: { top: 140, right: panelWide ? 500 : 60, bottom: 80, left: panelWide ? 80 : 48 },
+      maxZoom: 12.2,
+      duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 650
+    });
+  }, [plan, vehicles, highlightIds, selectedId, playing, playbackRoute, layersEpoch]);
 
   useEffect(() => {
     const map = mapRef.current;

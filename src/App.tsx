@@ -534,7 +534,7 @@ export default function App() {
   const [stationsReady, setStationsReady] = useState(false);
   const [hotelsReady, setHotelsReady] = useState(false);
   const [showHotels, setShowHotels] = useState(initialView.showHotels);
-  const [showPlan, setShowPlan] = useState(initialView.showPlan);
+  const [showPlan, setShowPlan] = useState(initialView.planLayer);
   const [planDay, setPlanDay] = useState<DayPlan | null>(null);
   const [deviationRows, setDeviationRows] = useState<
     Array<{ vehicleId: string; name: string; far: number; checked: number; maxMeters: number | null }>
@@ -561,7 +561,7 @@ export default function App() {
       lunchLayer,
       showFuelStations,
       showHotels,
-      showPlan,
+      planLayer: showPlan,
       basemap,
       statusFilters,
       includeMotos,

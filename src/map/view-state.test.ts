@@ -19,7 +19,7 @@ test("valores válidos são mantidos", () => {
     lunchLayer: true,
     showFuelStations: false,
     showHotels: true,
-    showPlan: true,
+    planLayer: true,
     basemap: "satellite",
     statusFilters: ["moving", "offline"],
     includeMotos: false,
@@ -47,9 +47,9 @@ test("dia com formato errado é descartado", () => {
 test("grava e lê pelo mesmo armazenamento", () => {
   const data = new Map<string, string>();
   const storage = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v) };
-  writeViewState(storage, { ...DEFAULT_VIEW, showPlan: true, selectedId: "abc" });
+  writeViewState(storage, { ...DEFAULT_VIEW, planLayer: false, selectedId: "abc" });
   expect(data.has(VIEW_KEY)).toBe(true);
-  expect(readViewState(storage)).toMatchObject({ showPlan: true, selectedId: "abc" });
+  expect(readViewState(storage)).toMatchObject({ planLayer: false, selectedId: "abc" });
 });
 
 test("sem armazenamento disponível, não quebra", () => {

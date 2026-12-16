@@ -13,7 +13,8 @@ export interface ViewState {
   lunchLayer: boolean;
   showFuelStations: boolean;
   showHotels: boolean;
-  showPlan: boolean;
+  /** Camada Programação. Nome novo de propósito: o antigo `showPlan` ficou salvo desligado de quando esse era o padrão. */
+  planLayer: boolean;
   basemap: "dark" | "satellite";
   /** Status marcados no painel de filtros; todos marcados = sem filtro. */
   statusFilters: StatusId[];
@@ -33,7 +34,7 @@ export const DEFAULT_VIEW: ViewState = {
   lunchLayer: false,
   showFuelStations: true,
   showHotels: true,
-  showPlan: false,
+  planLayer: true,
   basemap: "dark",
   statusFilters: [...ALL_STATUS_IDS],
   includeMotos: false,
@@ -76,7 +77,7 @@ export function parseViewState(raw: string | null): ViewState {
     lunchLayer: bool(d.lunchLayer, DEFAULT_VIEW.lunchLayer),
     showFuelStations: bool(d.showFuelStations, DEFAULT_VIEW.showFuelStations),
     showHotels: bool(d.showHotels, DEFAULT_VIEW.showHotels),
-    showPlan: bool(d.showPlan, DEFAULT_VIEW.showPlan),
+    planLayer: bool(d.planLayer, DEFAULT_VIEW.planLayer),
     basemap: pick(d.basemap, ["dark", "satellite"] as const, DEFAULT_VIEW.basemap),
     statusFilters: parseStatusIds(d.statusFilters),
     includeMotos: bool(d.includeMotos, DEFAULT_VIEW.includeMotos),
