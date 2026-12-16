@@ -3358,3 +3358,118 @@ button {
 .op-noresult button:hover {
   background: var(--accent-strong);
 }
+
+/* Painel "Equipes e veículos": GERAL → GOMAN / GERE / GSTC / Outros → veículos. */
+.team-tree {
+  display: grid;
+  gap: 8px;
+}
+
+.team-tree__general,
+.team-tree__group h3 button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 8px;
+  color: var(--chalk);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.team-tree__general {
+  padding: 10px 12px;
+  background: var(--asphalt-800);
+  border: 1px solid var(--asphalt-700);
+  border-radius: 7px;
+  font-size: 13px;
+}
+
+.team-tree__general strong {
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.team-tree__general svg,
+.team-tree__group h3 button svg {
+  flex: none;
+  color: var(--chalk-muted);
+  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.team-tree__general[aria-expanded="false"] svg,
+.team-tree__group h3 button[aria-expanded="false"] svg {
+  transform: rotate(-90deg);
+}
+
+.team-tree__count {
+  min-width: 26px;
+  margin-left: auto;
+  padding: 1px 8px;
+  color: var(--chalk-muted);
+  background: var(--asphalt-950);
+  border-radius: 10px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.team-tree__groups {
+  display: grid;
+  gap: 6px;
+  margin-left: 10px;
+  padding-left: 10px;
+  border-left: 1px solid var(--asphalt-700);
+}
+
+.team-tree__group h3 {
+  margin: 0;
+}
+
+.team-tree__group h3 button {
+  min-height: 38px;
+  padding: 8px 10px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.team-tree__group h3 button:hover:not(:disabled) {
+  background: var(--asphalt-800);
+}
+
+.team-tree__group h3 button:disabled {
+  color: var(--chalk-muted);
+  cursor: default;
+}
+
+.team-tree__group h3 button[aria-expanded="true"] {
+  background: var(--asphalt-800);
+  border-color: var(--asphalt-700);
+}
+
+.team-tree__list {
+  margin-top: 6px;
+}
+
+.team-tree__empty {
+  margin: 0;
+  padding: 6px 4px;
+  color: var(--chalk-muted);
+  font-size: 12px;
+}
+
+.team-tree button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .team-tree__general svg,
+  .team-tree__group h3 button svg {
+    transition: none;
+  }
+}

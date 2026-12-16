@@ -45,6 +45,7 @@ import {
   applyTeamFilters,
   countRodaram,
   filterOptions,
+  hasActiveFilters,
   NO_FILTERS,
   normalizeFilters,
   type TeamFilters
@@ -64,6 +65,7 @@ import { MileageStrip } from "./components/MileageStrip";
 import { PlanList } from "./components/PlanList";
 import { FuelUpload } from "./components/FuelUpload";
 import { TeamsUpload } from "./components/TeamsUpload";
+import { TeamTree } from "./components/TeamTree";
 import { AuthContext } from "./auth/AuthGate";
 import type {
   AlertSeverity,
@@ -3654,35 +3656,43 @@ export default function App() {
             </button>
           ))}
         </div>
-        <div className="vehicle-list">
-          {visibleVehicles.map((vehicle) => (
-            <button
-              className={vehicle.id === selectedId ? "selected" : ""}
-              key={vehicle.id}
-              onClick={() => selectVehicle(vehicle.id)}
-            >
-              <span
-                className={`vehicle-badge ${vehicleMoved(vehicle) ? vehicle.status : "idle"}`}
+        <TeamTree
+          vehicles={visibleVehicles}
+          selectedId={selectedId}
+          forceOpen={search.trim() !== "" || statusFilter !== "all"}
+          emptyText={
+            search.trim() !== "" || statusFilter !== "all" || hasActiveFilters(filters)
+              ? "Nenhum veículo com esses filtros."
+              : "Nenhum veículo disponível."
+          }
+          renderItem={(vehicle) => (
+              <button
+                className={vehicle.id === selectedId ? "selected" : ""}
+                key={vehicle.id}
+                onClick={() => selectVehicle(vehicle.id)}
               >
-                {vehicle.name
-                  .split(" ")
-                  .slice(-2)
-                  .map((part) => part[0])
-                  .join("")}
-              </span>
-              <span className="vehicle-copy">
-                <strong>{vehicle.name}</strong>
-                <small>
-                  {vehicle.plate} · {vehicleMoved(vehicle) ? statusLabels[vehicle.status] : "Não rodou"}
-                </small>
-              </span>
-              <span className="vehicle-speed">
-                <b>{vehicle.speed}</b>
-                <small>km/h</small>
-              </span>
-            </button>
-          ))}
-        </div>
+                <span
+                  className={`vehicle-badge ${vehicleMoved(vehicle) ? vehicle.status : "idle"}`}
+                >
+                  {vehicle.name
+                    .split(" ")
+                    .slice(-2)
+                    .map((part) => part[0])
+                    .join("")}
+                </span>
+                <span className="vehicle-copy">
+                  <strong>{vehicle.name}</strong>
+                  <small>
+                    {vehicle.plate} · {vehicleMoved(vehicle) ? statusLabels[vehicle.status] : "Não rodou"}
+                  </small>
+                </span>
+                <span className="vehicle-speed">
+                  <b>{vehicle.speed}</b>
+                  <small>km/h</small>
+                </span>
+              </button>
+          )}
+        />
       </aside>
       {teamPanelOpen && (
         <button
