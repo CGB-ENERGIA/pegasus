@@ -150,6 +150,11 @@ test("selo TAT: prefixos com T seguido de três dígitos (ex.: MA-BCB-T001M)", (
 test("cargo TÉCNICO DE PLANEJAMENTO é administrativo (ADM), mesmo com setor operacional", () => {
   expect(isAdminRole("TÉCNICO DE PLANEJAMENTO")).toBe(true);
   expect(isAdminRole("tecnico de planejamento")).toBe(true);
-  expect(isAdminRole("TECNICO DE OBRAS")).toBe(false);
+  expect(isAdminRole("TECNICO DE OBRAS")).toBe(true);
+  expect(isAdminRole("COORDENADOR OPERACIONAL")).toBe(true);
+  expect(isAdminRole("SUPERVISOR OPERACIONAL")).toBe(true);
+  expect(isAdminRole("GERENTE OPERACIONAL")).toBe(true);
+  expect(isAdminRole("FISCAL OPERACIONAL")).toBe(false);
+  expect(isAdminRole("LEVANTADOR")).toBe(false);
   expect(isAdminRole("MA-BCB-O001M")).toBe(false);
 });

@@ -149,8 +149,8 @@ export function isTat(prefix: string | undefined): boolean {
   return /-T\d{3}/.test(prefix ?? "");
 }
 
-/** Cargos administrativos da frota: o veículo vai para ADM mesmo com setor operacional. Hoje: técnico de planejamento. */
+/** Cargos administrativos da frota (técnicos, coordenadores, supervisores e gerentes): o veículo vai para ADM mesmo com setor operacional. */
 export function isAdminRole(role: string | undefined): boolean {
-  const normalized = (role ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toUpperCase();
-  return normalized.startsWith("TECNICO DE PLANEJAMENTO");
+  const normalized = (role ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toUpperCase();
+  return /^(TECNICO|COORDENADOR|SUPERVISOR|GERENTE)/.test(normalized);
 }
