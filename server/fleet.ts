@@ -76,9 +76,14 @@ export function attachFleet(
 ): DashboardData {
   if (!fleet.length) return dashboard;
   const byPlate = new Map(fleet.map((record) => [record.plate, record]));
+  const processoByPrefix = uniqueProcessoByPrefix(fleet);
   const attached = [...dashboard.vehicles, ...silentFleetVehicles(dashboard.vehicles, fleet)].map((vehicle) => {
       const record = byPlate.get(plateKey(vehicle.plate ?? ""));
-      if (!record) return vehicle;
+      if (!record) {
+        // Equipe do cadastro cuja placa não está na frota: usa o processo da frota do mesmo prefixo, quando há um só.
+        const processo = vehicle.team ? processoByPrefix.get(vehicle.team.prefix) : undefined;
+        return processo && vehicle.team ? { ...vehicle, team: { ...vehicle.team, processo } } : vehicle;
+      }
       // O tipo vale para qualquer veículo da frota, mesmo quando a equipe já vem do cadastro.
       const typed = {
         ...vehicle,
@@ -108,6 +113,16 @@ export function attachFleet(
       return { ...typed, team };
   });
   return { ...dashboard, vehicles: attached };
+}
+
+/** Processo da frota por prefixo de equipe, só quando todas as placas com aquele prefixo têm o mesmo processo. */
+function uniqueProcessoByPrefix(fleet: FleetRecord[]): Map<string, string> {
+  const byPrefix = new Map<string, Set<string>>();
+  for (const record of fleet) {
+    if (!TEAM_PREFIX.test(record.prefixo) || !record.processo) continue;
+    byPrefix.set(record.prefixo, (byPrefix.get(record.prefixo) ?? new Set<string>()).add(record.processo));
+  }
+  return new Map([...byPrefix].filter(([, processos]) => processos.size === 1).map(([prefix, processos]) => [prefix, [...processos][0]]));
 }
 
 /**

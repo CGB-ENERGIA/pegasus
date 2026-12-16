@@ -148,3 +148,16 @@ test("veículo INATIVO na frota e sem GPS não entra na lista", () => {
   const inativo = [{ ...fleet[0], status: "INATIVO" }];
   expect(attachFleet(dash([]), inativo, new Map()).vehicles).toHaveLength(0);
 });
+
+test("equipe do cadastro sem placa na frota pega o processo da frota do mesmo prefixo", () => {
+  const frotaPrefixo = [{ ...fleet[0], plate: "UVE3H74", prefixo: "MA-TST-P009M", processo: "SPOT - CONSTRUÇÃO" }];
+  const cadastro: VehicleTeam = { prefix: "MA-TST-P009M", name: "X", responsavel: "", supervisor: "S", coordenador: "C", gerencia: "G", base: "BDC", processo: "GOMAN" };
+  const out = attachFleet(dash([vehicle("1", "PDY2H93", cadastro)]), frotaPrefixo, new Map()).vehicles[0];
+  expect(out.team?.processo).toBe("SPOT - CONSTRUÇÃO");
+});
+
+test("equipe do cadastro sem placa e sem prefixo na frota mantém o processo do cadastro", () => {
+  const cadastro: VehicleTeam = { prefix: "MA-X-Z999M", name: "X", responsavel: "", supervisor: "S", coordenador: "C", gerencia: "G", base: "BDC", processo: "GOMAN" };
+  const out = attachFleet(dash([vehicle("1", "PDY2H93", cadastro)]), fleet, new Map()).vehicles[0];
+  expect(out.team?.processo).toBe("GOMAN");
+});
