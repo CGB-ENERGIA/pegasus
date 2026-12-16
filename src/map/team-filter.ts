@@ -95,3 +95,18 @@ export function countRodaram(vehicles: Vehicle[]) {
   const rodaram = vehicles.filter((vehicle) => vehicleMoved(vehicle)).length;
   return { rodaram, naoRodaram: vehicles.length - rodaram };
 }
+
+const FILTER_LABELS: Record<keyof TeamFilters, string> = {
+  gerencia: "Gerência",
+  coordenador: "Coordenador",
+  supervisor: "Supervisor",
+  processo: "Tipo"
+};
+
+/** Texto curto da seleção de equipe, na ordem da tela ("Gerência: X · Tipo: Y"). Vazio = sem filtro. */
+export function describeFilters(filters: TeamFilters): string {
+  return (Object.keys(FILTER_LABELS) as Array<keyof TeamFilters>)
+    .filter((key) => filters[key])
+    .map((key) => `${FILTER_LABELS[key]}: ${filters[key]}`)
+    .join(" · ");
+}

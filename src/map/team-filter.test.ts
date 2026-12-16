@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { applyTeamFilters, countRodaram, filterOptions, hasActiveFilters, NO_FILTERS, normalizeFilters } from "./team-filter";
+import { describeFilters, applyTeamFilters, countRodaram, filterOptions, hasActiveFilters, NO_FILTERS, normalizeFilters } from "./team-filter";
 
 const t = (gerencia: string, coordenador: string, supervisor: string, processo: string) => ({
   prefix: "P",
@@ -85,4 +85,10 @@ test("countRodaram usa a regra de movimento do sistema", () => {
 test("o filtro Tipo lista só os grupos do painel, não processos da frota (ADM, FROTA…)", () => {
   const frota = [t("N", "A", "S1", "GOMAN"), t("N", "A", "S1", "SPOT"), t("N", "A", "S1", "ADM"), t("N", "A", "S1", "FROTA")].map((team) => ({ team }));
   expect(filterOptions(frota, NO_FILTERS).processos).toEqual(["GOMAN", "SPOT"]);
+});
+
+test("resumo dos filtros de equipe em português, na ordem da tela", () => {
+  expect(describeFilters(NO_FILTERS)).toBe("");
+  expect(describeFilters({ ...NO_FILTERS, gerencia: "JAMERSON", processo: "GOMAN" })).toBe("Gerência: JAMERSON · Tipo: GOMAN");
+  expect(describeFilters({ ...NO_FILTERS, supervisor: "CLIMACO" })).toBe("Supervisor: CLIMACO");
 });

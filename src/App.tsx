@@ -45,6 +45,7 @@ import {
   applyTeamFilters,
   countRodaram,
   filterOptions,
+  describeFilters,
   hasActiveFilters,
   NO_FILTERS,
   normalizeFilters,
@@ -3648,7 +3649,10 @@ export default function App() {
         <div className="drawer-heading">
           <div>
             <h2>Equipes e veículos</h2>
-            <p>{visibleVehicles.length} resultados</p>
+            <p>
+              {visibleVehicles.length} de {teamVehicles.length} veículos
+              {hasActiveFilters(filters) ? " · filtros de equipe ativos" : ""}
+            </p>
           </div>
           <button
             onClick={() => {
@@ -3670,6 +3674,14 @@ export default function App() {
           />
         </label>
         <StatusFilterMenu value={statusFilters} onChange={setStatusFilters} />
+        {hasActiveFilters(filters) && (
+          <div className="team-filter-summary" role="status">
+            <span>{describeFilters(filters)}</span>
+            <button type="button" onClick={() => setFilters(NO_FILTERS)}>
+              Limpar
+            </button>
+          </div>
+        )}
         <TeamTree
           vehicles={visibleVehicles}
           selectedId={selectedId}
