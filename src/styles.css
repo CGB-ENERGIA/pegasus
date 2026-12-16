@@ -3700,3 +3700,41 @@ button {
 .vehicle-badge svg {
   stroke-width: 2.2;
 }
+
+/* Obra da programação clicável: marca o local no mapa. */
+.plan-list .plan-pick {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 10px;
+  padding: 0;
+  color: inherit;
+  background: none;
+  border: 0;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.plan-list .plan-pick:hover .plan-main b {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.plan-list .plan-pick[aria-pressed="true"] {
+  padding: 4px 6px;
+  margin: 0 -6px;
+  background: rgb(224 98 127 / 0.14);
+  border-radius: 6px;
+}
+
+.plan-list .plan-pick:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.plan-list .plan-distance {
+  color: var(--accent-text);
+  font-weight: 650;
+}

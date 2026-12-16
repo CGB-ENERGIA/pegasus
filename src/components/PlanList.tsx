@@ -24,10 +24,15 @@ interface PlanListProps {
   team: TeamPlan | null;
   /** A leitura do SGPO está velha ou falhou. */
   stale: boolean;
+  /** Obra escolhida na lista (destaque no mapa). */
+  selectedId?: number | null;
+  onSelect?: (work: PlannedWork | null) => void;
+  /** Distância, em km, do local escolhido até o trajeto do veículo. */
+  selectedDistanceKm?: number | null;
 }
 
-/** Obras programadas no SGPO para a equipe do veículo, na ordem do dia. */
-export function PlanList({ team, stale }: PlanListProps) {
+/** Obras programadas no SGPO para a equipe do veículo, na ordem do dia. Clique marca o local no mapa. */
+export function PlanList({ team, stale, selectedId = null, onSelect, selectedDistanceKm = null }: PlanListProps) {
   return (
     <section className="plan-list" aria-label="Programação do dia">
       <div className="plan-list-head">
@@ -37,21 +42,47 @@ export function PlanList({ team, stale }: PlanListProps) {
       {stale ? <p className="plan-list-stale">Dados do SGPO desatualizados.</p> : null}
       {team?.works.length ? (
         <ol>
-          {team.works.map((work) => (
-            <li key={work.id}>
-              <span className="plan-order" aria-hidden="true">
-                {work.order}
-              </span>
-              <span className="plan-main">
-                <b>{work.city ?? "Obra programada"}</b>
-                <small>
-                  {work.time ?? "sem horário"}
-                  {work.latitude === null ? " · sem localização" : ""}
-                </small>
-              </span>
-              <span className={`plan-status plan-status-${work.status.toLowerCase()}`}>{statusLabel(work.status)}</span>
-            </li>
-          ))}
+          {team.works.map((work) => {
+            const mappable = work.latitude !== null && work.longitude !== null && Boolean(onSelect);
+            const active = selectedId === work.id;
+            const content = (
+              <>
+                <span className="plan-order" aria-hidden="true">
+                  {work.order}
+                </span>
+                <span className="plan-main">
+                  <b>{work.city ?? "Obra programada"}</b>
+                  <small>
+                    {work.time ?? "sem horário"}
+                    {work.latitude === null ? " · sem localização" : ""}
+                  </small>
+                  {active && selectedDistanceKm !== null ? (
+                    <small className="plan-distance">
+                      {selectedDistanceKm.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} km do trajeto do veículo
+                    </small>
+                  ) : null}
+                </span>
+                <span className={`plan-status plan-status-${work.status.toLowerCase()}`}>{statusLabel(work.status)}</span>
+              </>
+            );
+            return (
+              <li key={work.id}>
+                {mappable ? (
+                  <button
+                    type="button"
+                    className="plan-pick"
+                    aria-pressed={active}
+                    title="Mostrar este local no mapa"
+                    onClick={() => onSelect?.(active ? null : work)}
+                  >
+                    {content}
+                  </button>
+                ) : (
+                  content
+                )}
+              </li>
+            );
+          })}
         </ol>
       ) : (
         <p className="plan-list-empty">Sem programação neste dia.</p>

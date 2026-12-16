@@ -71,6 +71,7 @@ import { FleetUpload } from "./components/FleetUpload";
 import { TeamTree } from "./components/TeamTree";
 import { readViewState, writeViewState } from "./map/view-state";
 import { ALL_STATUS_IDS, isAllStatusSelected, type StatusId } from "./map/status-filter";
+import { distanceToRouteMeters } from "./map/plan-deviation";
 import { StatusFilterMenu } from "./components/StatusFilterMenu";
 import { AuthContext } from "./auth/AuthGate";
 import type {
@@ -2039,6 +2040,31 @@ export default function App() {
     [planDay, selectedId]
   );
 
+  // Obra da programação escolhida na lista: marca o local no mapa e mede a distância até o trajeto.
+  const [focusWorkId, setFocusWorkId] = useState<number | null>(null);
+  useEffect(() => {
+    setFocusWorkId(null);
+  }, [selectedId]);
+  const focusWork = useMemo(
+    () =>
+      selectedTeamPlan?.works.find(
+        (work) => work.id === focusWorkId && work.latitude !== null && work.longitude !== null
+      ) ?? null,
+    [focusWorkId, selectedTeamPlan]
+  );
+  const focusTarget = useMemo(
+    () =>
+      focusWork
+        ? { latitude: focusWork.latitude!, longitude: focusWork.longitude!, label: focusWork.city ?? "Obra" }
+        : null,
+    [focusWork]
+  );
+  const focusDistanceKm = useMemo(() => {
+    if (!focusWork || !selectedVehicle) return null;
+    const meters = distanceToRouteMeters(selectedVehicle.route, focusWork.latitude!, focusWork.longitude!);
+    return meters === null ? null : meters / 1000;
+  }, [focusWork, selectedVehicle]);
+
   /** Há Open API configurada? O painel ao vivo existe quando o dia escolhido é nulo. */
   const trackceoLive = data.source === "trackceo" || (data.source === "import" && liveAvailable);
 
@@ -3405,6 +3431,7 @@ export default function App() {
                   highlightIds={highlightIds}
                   lunchTrips={lunchLayerTrips}
                   fitKey={`${JSON.stringify(filters)}|${selectedDay ?? data.selectedDay ?? "ao-vivo"}`}
+                  focus={focusTarget}
                 />
               </Suspense>
             ) : (
@@ -3654,7 +3681,13 @@ export default function App() {
                   <MileageStrip days={mileage?.days ?? []} km={selectedMileage.km} />
                 ) : null}
                 {!summaryMinimized && planDay?.configured ? (
-                  <PlanList team={selectedTeamPlan} stale={planDay.stale} />
+                  <PlanList
+                    team={selectedTeamPlan}
+                    stale={planDay.stale}
+                    selectedId={focusWorkId}
+                    onSelect={(work) => setFocusWorkId(work?.id ?? null)}
+                    selectedDistanceKm={focusDistanceKm}
+                  />
                 ) : null}
                 {!summaryMinimized && (
                   <button className="route-action" onClick={() => goToSection("historico")}>

@@ -26,6 +26,8 @@ interface OperationsMapProps {
   lunchTrips?: Coordinate[][];
   /** Quando muda, o mapa se ajusta aos veículos com coordenadas válidas. */
   fitKey?: string;
+  /** Local programado escolhido na lista: destaque no mapa e enquadramento junto com o veículo. */
+  focus?: { latitude: number; longitude: number; label: string } | null;
 }
 
 function validCoordinate(latitude: number, longitude: number) {
@@ -527,6 +529,7 @@ async function installOperationalLayers(map: Map) {
     "hotels",
     "plan-lines",
     "plan-points",
+    "focus",
     "lunch",
     "playback"
   ] as const;
@@ -779,6 +782,31 @@ async function installOperationalLayers(map: Map) {
     paint: { "text-color": "#ffffff" }
   });
   add({
+    id: "focus-halo",
+    type: "circle",
+    source: "focus",
+    paint: {
+      "circle-radius": 20,
+      "circle-color": "rgba(224, 98, 127, 0.22)",
+      "circle-stroke-width": 2.5,
+      "circle-stroke-color": "#e0627f"
+    }
+  });
+  add({
+    id: "focus-label",
+    type: "symbol",
+    source: "focus",
+    layout: {
+      "text-field": ["get", "label"],
+      "text-size": 11,
+      "text-font": MAP_TEXT_FONTS,
+      "text-offset": [0, -2.2],
+      "text-anchor": "bottom",
+      "text-allow-overlap": true
+    },
+    paint: { "text-color": "#f3ead8", "text-halo-color": "#121010", "text-halo-width": 1.6 }
+  });
+  add({
     id: "stop-halos",
     type: "circle",
     source: "stops",
@@ -981,7 +1009,8 @@ export function OperationsMap({
   plan = [],
   highlightIds = null,
   lunchTrips = [],
-  fitKey
+  fitKey,
+  focus = null
 }: OperationsMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<Map | null>(null);
@@ -1478,6 +1507,37 @@ export function OperationsMap({
     fittedAllRef.current = true;
     userMovedMap.current = false;
   }, [fitKey, layersEpoch, selectedId, vehicles.length > 0]);
+
+  // Local programado escolhido: marca o ponto e enquadra junto com a última posição do veículo.
+  useEffect(() => {
+    const map = mapRef.current;
+    const source = map?.getSource("focus") as GeoJSONSource | undefined;
+    if (!map || !source) return;
+    source.setData({
+      type: "FeatureCollection",
+      features: focus
+        ? [
+            {
+              type: "Feature" as const,
+              properties: { label: focus.label },
+              geometry: { type: "Point" as const, coordinates: [focus.longitude, focus.latitude] }
+            }
+          ]
+        : []
+    });
+    if (!focus) return;
+    const selected = vehicles.find((vehicle) => vehicle.id === selectedId);
+    const coords: [number, number][] = [[focus.longitude, focus.latitude]];
+    if (selected && validCoordinate(selected.latitude, selected.longitude)) {
+      coords.push([selected.longitude, selected.latitude]);
+    }
+    const bounds = coords.reduce(
+      (result, coordinate) => result.extend(coordinate),
+      new LngLatBounds(coords[0], coords[0])
+    );
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    map.fitBounds(bounds, { padding: 90, maxZoom: 12.5, duration: reducedMotion ? 0 : 600 });
+  }, [focus?.latitude, focus?.longitude, focus?.label, selectedId, layersEpoch]);
 
   // Programação do SGPO: pinos numerados e linha tracejada por equipe; a equipe do veículo
   // selecionado fica em destaque.
