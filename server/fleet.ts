@@ -12,6 +12,8 @@ export interface FleetRecord {
   coordenador: string;
   supervisor: string;
   responsavel: string;
+  /** Código da base (BCB, STI, ITM, PDS, PDT, BDC, TODAS). Vazio quando a planilha não traz. */
+  base: string;
   status: string;
 }
 
@@ -32,6 +34,7 @@ export function parseFleetWorkbook(buffer: ArrayBuffer | Buffer): FleetRecord[] 
     throw new Error(`A planilha não tem as colunas ${missing.join(", ")}. Use a planilha de frota exportada do sistema.`);
   }
   const at = (name: string) => header.indexOf(name);
+  const baseAt = at("BASE");
   const records: FleetRecord[] = [];
   for (const row of rows.slice(1)) {
     const plate = plateKey(cell(row[at("PLACA")]));
@@ -45,6 +48,7 @@ export function parseFleetWorkbook(buffer: ArrayBuffer | Buffer): FleetRecord[] 
       coordenador: cell(row[at("GERÊNCIA")]),
       supervisor: cell(row[at("SUPERVISOR")]),
       responsavel: cell(row[at("RESPONSÁVEL")]),
+      base: baseAt >= 0 ? cell(row[baseAt]).toUpperCase() : "",
       status
     });
   }
@@ -75,7 +79,7 @@ export function attachFleet(
         supervisor: record.supervisor,
         coordenador: record.coordenador,
         gerencia: gerenciaByCoordenador.get(record.coordenador) ?? "",
-        base: "",
+        base: record.base,
         processo: record.processo
       };
       return { ...vehicle, team };

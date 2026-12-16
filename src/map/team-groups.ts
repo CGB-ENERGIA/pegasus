@@ -35,3 +35,43 @@ export function groupByProcess<T extends WithTeam>(vehicles: T[]): Array<Vehicle
   }
   return GROUP_ORDER.map((id) => ({ id, vehicles: groups.get(id)! }));
 }
+
+/** Nome de cada base (código da planilha de equipes e da frota). */
+export const BASE_LABELS: Record<string, string> = {
+  BCB: "Bacabal",
+  STI: "Santa Inês",
+  ITM: "Itapecuru Mirim",
+  PDS: "Pedreiras",
+  PDT: "Presidente Dutra",
+  BDC: "Barra do Corda",
+  TODAS: "Todas as bases"
+};
+const BASE_ORDER = ["BCB", "STI", "ITM", "PDS", "PDT", "BDC"];
+
+export interface BaseGroup<T> {
+  code: string;
+  label: string;
+  vehicles: T[];
+}
+
+type WithBase = { team?: { base?: string } };
+
+/**
+ * Subgrupos por base dentro de um processo. Ordem: as seis bases conhecidas, outras bases (pelo código),
+ * "Todas as bases" e, por último, "Sem base". Grupos vazios não aparecem.
+ */
+export function groupByBase<T extends WithBase>(vehicles: T[]): Array<BaseGroup<T>> {
+  const byCode = new Map<string, T[]>();
+  for (const vehicle of vehicles) {
+    const code = (vehicle.team?.base ?? "").trim().toUpperCase();
+    byCode.set(code, [...(byCode.get(code) ?? []), vehicle]);
+  }
+  const known = BASE_ORDER.filter((code) => byCode.has(code));
+  const others = [...byCode.keys()].filter((code) => code && code !== "TODAS" && !BASE_ORDER.includes(code)).sort();
+  const order = [...known, ...others, ...(byCode.has("TODAS") ? ["TODAS"] : []), ...(byCode.has("") ? [""] : [])];
+  return order.map((code) => ({
+    code,
+    label: code === "" ? "Sem base" : BASE_LABELS[code] ?? code,
+    vehicles: byCode.get(code)!
+  }));
+}

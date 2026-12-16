@@ -1,11 +1,11 @@
 import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
-import { groupByProcess, type GroupId } from "../map/team-groups";
+import { groupByBase, groupByProcess, type GroupId } from "../map/team-groups";
 
-interface TeamTreeProps<T extends { id: string; team?: { processo: string } }> {
+interface TeamTreeProps<T extends { id: string; team?: { processo: string; base?: string } }> {
   vehicles: T[];
   selectedId: string | null;
-  /** Com busca ou filtro de status ativos, todos os grupos com resultado abrem sozinhos. */
+  /** Com busca ou filtro de status ativos, todos os grupos e bases com resultado abrem sozinhos. */
   forceOpen: boolean;
   renderItem: (vehicle: T) => ReactNode;
   /** Mostrado quando não há nenhum veículo. */
@@ -25,8 +25,10 @@ const TITLES: Record<GroupId, string> = {
   OUTROS: "Outros"
 };
 
-/** GERAL (todos) → GOMAN, GERE, GSTC, Outros → veículos de cada grupo. */
-export function TeamTree<T extends { id: string; team?: { processo: string } }>({
+const baseKey = (group: GroupId, code: string) => `${group}/${code}`;
+
+/** GERAL (todos) → processo (GOMAN, GERE…) → base (Bacabal, Santa Inês…) → veículos. */
+export function TeamTree<T extends { id: string; team?: { processo: string; base?: string } }>({
   vehicles,
   selectedId,
   forceOpen,
@@ -36,15 +38,20 @@ export function TeamTree<T extends { id: string; team?: { processo: string } }>(
   const groups = useMemo(() => groupByProcess(vehicles), [vehicles]);
   const [generalOpen, setGeneralOpen] = useState(true);
   const [open, setOpen] = useState<Set<GroupId>>(new Set());
+  const [openBases, setOpenBases] = useState<Set<string>>(new Set());
   const baseId = useId();
 
-  // Ao selecionar um veículo (no mapa ou nos rankings), o grupo dele abre.
+  // Ao selecionar um veículo (no mapa ou nos rankings), o processo e a base dele abrem.
   useEffect(() => {
     if (!selectedId) return;
-    const group = groups.find((item) => item.vehicles.some((vehicle) => vehicle.id === selectedId));
-    if (group) {
+    for (const group of groups) {
+      const vehicle = group.vehicles.find((item) => item.id === selectedId);
+      if (!vehicle) continue;
+      const code = (vehicle.team?.base ?? "").trim().toUpperCase();
       setGeneralOpen(true);
       setOpen((current) => (current.has(group.id) ? current : new Set(current).add(group.id)));
+      setOpenBases((current) => (current.has(baseKey(group.id, code)) ? current : new Set(current).add(baseKey(group.id, code))));
+      break;
     }
   }, [selectedId, groups]);
 
@@ -53,6 +60,14 @@ export function TeamTree<T extends { id: string; team?: { processo: string } }>(
       const next = new Set(current);
       if (next.has(id)) next.delete(id);
       else next.add(id);
+      return next;
+    });
+
+  const toggleBase = (key: string) =>
+    setOpenBases((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
       return next;
     });
 
@@ -91,8 +106,35 @@ export function TeamTree<T extends { id: string; team?: { processo: string } }>(
                   </button>
                 </h3>
                 {isOpen && (
-                  <div id={`${baseId}-${group.id}`} className="vehicle-list team-tree__list">
-                    {group.vehicles.map((vehicle) => renderItem(vehicle))}
+                  <div id={`${baseId}-${group.id}`} className="team-tree__bases">
+                    {groupByBase(group.vehicles).map((base) => {
+                      const key = baseKey(group.id, base.code);
+                      const baseOpen = forceOpen || openBases.has(key);
+                      return (
+                        <section key={key} className="team-tree__base">
+                          <h4>
+                            <button
+                              type="button"
+                              aria-expanded={baseOpen}
+                              aria-controls={`${baseId}-${group.id}-${base.code || "sem"}`}
+                              onClick={() => toggleBase(key)}
+                            >
+                              <ChevronDown size={13} aria-hidden="true" />
+                              <span>{base.label}</span>
+                              <span className="team-tree__count">{base.vehicles.length}</span>
+                            </button>
+                          </h4>
+                          {baseOpen && (
+                            <div
+                              id={`${baseId}-${group.id}-${base.code || "sem"}`}
+                              className="vehicle-list team-tree__list"
+                            >
+                              {base.vehicles.map((vehicle) => renderItem(vehicle))}
+                            </div>
+                          )}
+                        </section>
+                      );
+                    })}
                   </div>
                 )}
               </section>

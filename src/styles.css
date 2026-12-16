@@ -3623,3 +3623,57 @@ button {
   text-underline-offset: 3px;
   cursor: pointer;
 }
+
+/* Subgrupos por base dentro de cada processo (Bacabal, Santa Inês…). */
+.team-tree__bases {
+  display: grid;
+  gap: 4px;
+  margin-top: 4px;
+  margin-left: 10px;
+  padding-left: 10px;
+  border-left: 1px dashed var(--asphalt-700);
+}
+
+.team-tree__base h4 {
+  margin: 0;
+}
+
+.team-tree__base h4 button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 6px 8px;
+  color: var(--chalk-muted);
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  text-align: left;
+  cursor: pointer;
+}
+
+.team-tree__base h4 button:hover {
+  color: var(--chalk);
+  background: var(--asphalt-800);
+}
+
+.team-tree__base h4 button svg {
+  flex: none;
+  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.team-tree__base h4 button[aria-expanded="false"] svg {
+  transform: rotate(-90deg);
+}
+
+.team-tree__base .team-tree__list {
+  margin-top: 4px;
+}
+
+.team-tree__base h4 .team-tree__count {
+  margin-left: auto;
+}

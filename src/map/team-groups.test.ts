@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { GROUP_ORDER, groupByProcess } from "./team-groups";
+import { GROUP_ORDER, groupByBase, groupByProcess } from "./team-groups";
 
 const v = (id: string, processo?: string) =>
   ({ id, team: processo === undefined ? undefined : { processo } }) as { id: string; team?: { processo: string } };
@@ -38,4 +38,21 @@ test("todos os grupos existem mesmo vazios", () => {
   const groups = groupByProcess([]);
   expect(groups).toHaveLength(10);
   expect(groups.every((g) => g.vehicles.length === 0)).toBe(true);
+});
+
+const b = (id: string, base: string) => ({ id, team: { base } }) as { id: string; team: { base: string } };
+
+test("subgrupos por base: nomes das cidades, ordem fixa e base vazia por último", () => {
+  const groups = groupByBase([b("1", "PDT"), b("2", "BCB"), b("3", ""), b("4", "BCB"), b("5", "TODAS"), b("6", "XYZ")]);
+  expect(groups.map((g) => g.label)).toEqual(["Bacabal", "Presidente Dutra", "XYZ", "Todas as bases", "Sem base"]);
+  expect(groups[0].vehicles.map((x) => x.id)).toEqual(["2", "4"]);
+});
+
+test("nomes de todas as seis bases conhecidas", () => {
+  const groups = groupByBase(["BCB", "STI", "ITM", "PDS", "PDT", "BDC"].map((code, i) => b(String(i), code)));
+  expect(groups.map((g) => g.label)).toEqual(["Bacabal", "Santa Inês", "Itapecuru Mirim", "Pedreiras", "Presidente Dutra", "Barra do Corda"]);
+});
+
+test("sem veículos, nenhum subgrupo aparece", () => {
+  expect(groupByBase([])).toEqual([]);
 });
