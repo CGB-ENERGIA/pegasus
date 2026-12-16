@@ -23,7 +23,8 @@ test("valores válidos são mantidos", () => {
     basemap: "satellite",
     statusFilters: ["moving", "offline"],
     includeMotos: false,
-    includeGroups: []
+    includeGroups: [],
+    groupSelection: ["GOMAN/PODA"]
   };
   expect(parseViewState(JSON.stringify(saved))).toEqual(saved);
 });
@@ -70,4 +71,9 @@ test("grupos opcionais (frota, transporte, outros) vêm desmarcados e a escolha 
   expect(DEFAULT_VIEW.includeGroups).toEqual([]);
   expect(parseViewState(JSON.stringify({ includeGroups: ["FROTA", "GERE", "OUTROS"] })).includeGroups).toEqual(["FROTA", "OUTROS"]);
   expect(parseViewState(JSON.stringify({ includeGroups: "FROTA" })).includeGroups).toEqual([]);
+});
+
+test("grupos marcados na árvore voltam ao recarregar; valor inválido vira lista vazia", () => {
+  expect(parseViewState(JSON.stringify({ groupSelection: ["GOMAN/PODA", "GERE", "GERE", 3, ""] })).groupSelection).toEqual(["GOMAN/PODA", "GERE"]);
+  expect(parseViewState(JSON.stringify({ groupSelection: "GERE" })).groupSelection).toEqual([]);
 });

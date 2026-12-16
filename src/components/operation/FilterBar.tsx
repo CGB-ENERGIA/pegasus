@@ -13,6 +13,9 @@ export interface FilterBarProps {
   shown: number;
   total: number;
   onOpenSettings?: () => void;
+  /** Grupos marcados na árvore de equipes; null = nenhum. */
+  groupLabel?: string | null;
+  onClearGroups?: () => void;
 }
 
 const LABELS: Record<keyof TeamFilters, string> = {
@@ -69,7 +72,9 @@ export function FilterBar({
   registryReady,
   shown,
   total,
-  onOpenSettings
+  onOpenSettings,
+  groupLabel,
+  onClearGroups
 }: FilterBarProps) {
   const [open, setOpen] = useState(false);
   const bodyId = useId();
@@ -185,6 +190,18 @@ export function FilterBar({
               </div>
             )}
           </>
+        )}
+        {groupLabel && (
+          <div className="op-filters__active">
+            <ul className="op-tags" aria-label="Grupos marcados">
+              <li>
+                <button type="button" className="op-tag" aria-label={`Remover filtro de grupos: ${groupLabel}`} onClick={onClearGroups}>
+                  <span>{groupLabel}</span>
+                  <X size={12} aria-hidden="true" />
+                </button>
+              </li>
+            </ul>
+          </div>
         )}
       </div>
     </section>

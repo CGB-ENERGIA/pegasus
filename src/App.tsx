@@ -43,6 +43,7 @@ import { buildFuelAudit, type FuelAudit } from "./map/fuel-audit";
 import { vehicleMoved } from "./map/movement";
 import { lunchKm, lunchTrips as computeLunchTrips } from "./map/lunch";
 import { hasPosition } from "./map/position";
+import { describeSelection, filterBySelection, toggleSelection } from "./map/group-selection";
 import { liveAvailableFrom, nextSelection, vehicleTitle } from "./map/live-state";
 import {
   applyTeamFilters,
@@ -492,6 +493,7 @@ export default function App() {
   const [alertSearch, setAlertSearch] = useState("");
   const [alertsView, setAlertsView] = useState<AlertsInsightView>("todos");
   const [filters, setFilters] = useState<TeamFilters>(loadTeamFilters);
+  const [groupSelection, setGroupSelection] = useState<string[]>(initialView.groupSelection);
   const [counterFocus, setCounterFocus] = useState<"rodaram" | "nao" | null>(initialView.counterFocus);
   const [sideMenuOpen, setSideMenuOpen] = useState(
     () => initialView.sideMenuOpen ?? window.matchMedia("(min-width: 1700px)").matches
@@ -563,9 +565,10 @@ export default function App() {
       basemap,
       statusFilters,
       includeMotos,
-      includeGroups
+      includeGroups,
+      groupSelection
     });
-  }, [selectedId, selectedDay, counterFocus, sideMenuOpen, lunchLayer, showFuelStations, showHotels, showPlan, basemap, statusFilters, includeMotos, includeGroups]);
+  }, [selectedId, selectedDay, counterFocus, sideMenuOpen, lunchLayer, showFuelStations, showHotels, showPlan, basemap, statusFilters, includeMotos, includeGroups, groupSelection]);
 
   const loadDashboard = useCallback(
     async (background = false, day = selectedDay) => {
@@ -862,9 +865,11 @@ export default function App() {
     [data.vehicles, includeMotos, includeGroups]
   );
   const teamVehicles = useMemo(() => applyTeamFilters(baseVehicles, filters), [baseVehicles, filters]);
+  // O que está marcado na árvore de equipes recorta mapa, contadores e rankings; a árvore continua mostrando tudo.
+  const scopedVehicles = useMemo(() => filterBySelection(teamVehicles, groupSelection), [teamVehicles, groupSelection]);
   const teamFilterOptions = useMemo(() => filterOptions(baseVehicles, filters), [baseVehicles, filters]);
 
-  const visibleVehicles = useMemo(() => {
+  const treeVehicles = useMemo(() => {
     const term = search.trim().toLocaleLowerCase("pt-BR");
     return teamVehicles.filter((vehicle) => {
       const matchesStatus = statusFilters.includes(vehicle.status as StatusId);
@@ -874,6 +879,7 @@ export default function App() {
       return matchesStatus && matchesTerm;
     });
   }, [teamVehicles, search, statusFilters]);
+  const visibleVehicles = useMemo(() => filterBySelection(treeVehicles, groupSelection), [treeVehicles, groupSelection]);
 
   const mappedVehicles = useMemo(() => {
     const cutoff =
@@ -882,24 +888,26 @@ export default function App() {
         : timeRange === "4h"
           ? Date.now() - 4 * 60 * 60_000
           : 0;
-    return visibleVehicles.map((vehicle) => ({
+    // O veículo escolhido na lista aparece mesmo se estiver fora dos grupos marcados.
+    const outside = treeVehicles.find((vehicle) => vehicle.id === selectedId && !visibleVehicles.includes(vehicle));
+    return [...visibleVehicles, ...(outside ? [outside] : [])].map((vehicle) => ({
       ...vehicle,
       stops: vehicle.stops ?? [],
       route: cutoff ? vehicle.route.filter((point) => point.timestamp >= cutoff) : vehicle.route
     }));
-  }, [timeRange, visibleVehicles]);
+  }, [selectedId, timeRange, treeVehicles, visibleVehicles]);
 
-  const counts = useMemo(() => countRodaram(teamVehicles), [teamVehicles]);
+  const counts = useMemo(() => countRodaram(scopedVehicles), [scopedVehicles]);
   const highlightIds = useMemo(
     () =>
       counterFocus
         ? new Set(
-            teamVehicles
+            scopedVehicles
               .filter((vehicle) => (counterFocus === "rodaram") === vehicleMoved(vehicle))
               .map((vehicle) => vehicle.id)
           )
         : null,
-    [counterFocus, teamVehicles]
+    [counterFocus, scopedVehicles]
   );
 
   const isLiveView = data.source !== "import";
@@ -1783,13 +1791,13 @@ export default function App() {
 
   // Desvio da programação: calculado no servidor com o trajeto completo do dia; só as equipes filtradas aparecem.
   const planDeviationRows = useMemo(
-    () => deviationRows.filter((row) => teamVehicles.some((vehicle) => vehicle.id === row.vehicleId)),
-    [deviationRows, teamVehicles]
+    () => deviationRows.filter((row) => scopedVehicles.some((vehicle) => vehicle.id === row.vehicleId)),
+    [deviationRows, scopedVehicles]
   );
 
   const rankingSections = useMemo<RankingSection[]>(() => {
-    const ids = new Set(teamVehicles.map((vehicle) => vehicle.id));
-    const byId = new globalThis.Map(teamVehicles.map((vehicle) => [vehicle.id, vehicle]));
+    const ids = new Set(scopedVehicles.map((vehicle) => vehicle.id));
+    const byId = new globalThis.Map(scopedVehicles.map((vehicle) => [vehicle.id, vehicle]));
     const who = (row: DayRankRow, place?: string) => {
       const team = byId.get(row.vehicleId)?.team;
       const owner = team ? `${team.supervisor} · ${team.processo}` : "Sem equipe";
@@ -1849,7 +1857,7 @@ export default function App() {
           : "Programação do SGPO não configurada."
       }
     ];
-  }, [dayRankings, hotelsReady, isLiveView, planDay, planDeviationRows, stationsReady, teamVehicles]);
+  }, [dayRankings, hotelsReady, isLiveView, planDay, planDeviationRows, stationsReady, scopedVehicles]);
 
   const timeSlices = useMemo<TimeSlice[]>(
     () => [
@@ -3438,7 +3446,7 @@ export default function App() {
                   plan={showPlan ? (planDay?.teams ?? []) : []}
                   highlightIds={highlightIds}
                   lunchTrips={lunchLayerTrips}
-                  fitKey={`${JSON.stringify(filters)}|${selectedDay ?? data.selectedDay ?? "ao-vivo"}`}
+                  fitKey={`${JSON.stringify(filters)}|${groupSelection.join("|")}|${selectedDay ?? data.selectedDay ?? "ao-vivo"}`}
                   focus={focusTarget}
                 />
               </Suspense>
@@ -3456,7 +3464,9 @@ export default function App() {
                   filters={filters}
                   options={teamFilterOptions}
                   registryReady={registryReady}
-                  shown={teamVehicles.length}
+                  shown={scopedVehicles.length}
+                  groupLabel={groupSelection.length ? describeSelection(groupSelection) : null}
+                  onClearGroups={() => setGroupSelection([])}
                   total={baseVehicles.length}
                   onChange={(next) => setFilters(normalizeFilters(next, filterOptions(data.vehicles, next)))}
                   onClear={() => setFilters(NO_FILTERS)}
@@ -3482,10 +3492,16 @@ export default function App() {
                   stale: Boolean(planDay?.stale)
                 }}
               />
-              {!loading && data.vehicles.length > 0 && teamVehicles.length === 0 && (
+              {!loading && data.vehicles.length > 0 && scopedVehicles.length === 0 && (
                 <div className="op-noresult" role="status">
                   <strong>Nenhum veículo nesta seleção</strong>
-                  <button type="button" onClick={() => setFilters(NO_FILTERS)}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFilters(NO_FILTERS);
+                      setGroupSelection([]);
+                    }}
+                  >
                     Limpar filtros
                   </button>
                 </div>
@@ -3724,7 +3740,7 @@ export default function App() {
           <div>
             <h2>Equipes e veículos</h2>
             <p>
-              {visibleVehicles.length} de {teamVehicles.length} veículos
+              {treeVehicles.length} de {teamVehicles.length} veículos
               {hasActiveFilters(filters) ? " · filtros de equipe ativos" : ""}
             </p>
           </div>
@@ -3763,8 +3779,22 @@ export default function App() {
             </button>
           </div>
         )}
+        {groupSelection.length > 0 && (
+          <div className="team-filter-summary" role="status">
+            <span>No mapa: {describeSelection(groupSelection)}</span>
+            <button type="button" onClick={() => setGroupSelection([])}>
+              Limpar
+            </button>
+          </div>
+        )}
         <TeamTree
-          vehicles={visibleVehicles}
+          vehicles={treeVehicles}
+          selection={groupSelection}
+          onToggleSelection={(key) => {
+            setGroupSelection((current) => toggleSelection(current, key, baseVehicles));
+            // Com um veículo aberto o mapa mostra só ele; ao marcar um grupo, volta a mostrar o grupo.
+            setSelectedId(null);
+          }}
           selectedId={selectedId}
           forceOpen={search.trim() !== "" || !isAllStatusSelected(statusFilters)}
           emptyText={

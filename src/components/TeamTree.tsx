@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
+import { selectionState } from "../map/group-selection";
 import { groupByBase, groupByProcess, groupBySubProcess, hideEmptyGroups, OPTIONAL_GROUPS, sortByPrefix, splitByRunning, type GroupId } from "../map/team-groups";
 
 interface TeamTreeProps<T extends { id: string; team?: { processo: string; base?: string; prefix?: string } }> {
@@ -14,6 +15,31 @@ interface TeamTreeProps<T extends { id: string; team?: { processo: string; base?
   emptyText: string;
   /** Grupos opcionais (frota, transporte, outros) marcados no filtro. Os desmarcados não aparecem. */
   includedGroups: readonly string[];
+  /** Grupos, subgrupos e bases marcados para aparecer no mapa. Vazio = todos. */
+  selection: readonly string[];
+  onToggleSelection: (key: string) => void;
+}
+
+function TreeCheck({ nodeKey, label, selection, onToggle }: {
+  nodeKey: string;
+  label: string;
+  selection: readonly string[];
+  onToggle: (key: string) => void;
+}) {
+  const state = selectionState(nodeKey, selection);
+  return (
+    <label className="team-tree__check">
+      <input
+        type="checkbox"
+        checked={state === "checked"}
+        ref={(input) => {
+          if (input) input.indeterminate = state === "partial";
+        }}
+        aria-label={`Mostrar ${label} no mapa`}
+        onChange={() => onToggle(nodeKey)}
+      />
+    </label>
+  );
 }
 
 const TITLES: Record<GroupId, string> = {
@@ -45,7 +71,9 @@ export function TeamTree<T extends { id: string; team?: { processo: string; base
   renderItem,
   isRunning,
   includedGroups,
-  emptyText
+  emptyText,
+  selection,
+  onToggleSelection
 }: TeamTreeProps<T>) {
   const groups = useMemo(
     () =>
@@ -122,13 +150,16 @@ export function TeamTree<T extends { id: string; team?: { processo: string; base
       const domId = `${baseId}-${key.replace(/[^A-Za-z0-9]/g, "_")}`;
       return (
         <section key={key} className="team-tree__base">
-          <h4>
-            <button type="button" aria-expanded={itemOpen} aria-controls={domId} onClick={() => toggleBase(key)}>
-              <ChevronDown size={13} aria-hidden="true" />
-              <span>{item.label}</span>
-              <span className="team-tree__count">{item.vehicles.length}</span>
-            </button>
-          </h4>
+          <div className="team-tree__row">
+            <TreeCheck nodeKey={key} label={item.label} selection={selection} onToggle={onToggleSelection} />
+            <h4>
+              <button type="button" aria-expanded={itemOpen} aria-controls={domId} onClick={() => toggleBase(key)}>
+                <ChevronDown size={13} aria-hidden="true" />
+                <span>{item.label}</span>
+                <span className="team-tree__count">{item.vehicles.length}</span>
+              </button>
+            </h4>
+          </div>
           {itemOpen && (
             <div id={domId} className={nest ? "team-tree__bases team-tree__bases--nested" : "team-tree__runs"}>
               {nest ? renderSubsections(key, groupByBase(item.vehicles), false) : renderRuns(item.vehicles)}
@@ -159,6 +190,8 @@ export function TeamTree<T extends { id: string; team?: { processo: string; base
             const isOpen = group.vehicles.length > 0 && (forceOpen || open.has(group.id));
             return (
               <section key={group.id} className="team-tree__group">
+                <div className="team-tree__row">
+                <TreeCheck nodeKey={group.id} label={TITLES[group.id]} selection={selection} onToggle={onToggleSelection} />
                 <h3>
                   <button
                     type="button"
@@ -172,6 +205,7 @@ export function TeamTree<T extends { id: string; team?: { processo: string; base
                     <span className="team-tree__count">{group.vehicles.length}</span>
                   </button>
                 </h3>
+                </div>
                 {isOpen && (
                   <div id={`${baseId}-${group.id}`} className="team-tree__bases">
                     {group.id === "GOMAN"

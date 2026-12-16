@@ -3769,3 +3769,45 @@ button {
   letter-spacing: 0.06em;
   vertical-align: middle;
 }
+
+/* Caixa ao lado de grupo, subgrupo e base: marca o que aparece no mapa. */
+.team-tree__row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.team-tree__row > h3,
+.team-tree__row > h4 {
+  flex: 1;
+  min-width: 0;
+}
+
+.team-tree__check {
+  display: grid;
+  flex: none;
+  width: 30px;
+  align-self: stretch;
+  min-height: 32px;
+  place-items: center;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.team-tree__check:hover {
+  background: var(--asphalt-800);
+}
+
+.team-tree__check input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+  color-scheme: dark;
+  cursor: pointer;
+}
+
+.team-tree__check input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}

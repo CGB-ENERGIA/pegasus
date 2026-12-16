@@ -21,6 +21,8 @@ export interface ViewState {
   includeMotos: boolean;
   /** Grupos opcionais marcados no filtro (FROTA, TRANSPORTE, OUTROS). Vêm vazios. */
   includeGroups: Array<"FROTA" | "TRANSPORTE" | "RESERVA" | "OUTROS">;
+  /** Grupos, subgrupos e bases marcados na árvore de equipes; vazio = sem filtro. */
+  groupSelection: string[];
 }
 
 export const DEFAULT_VIEW: ViewState = {
@@ -35,7 +37,8 @@ export const DEFAULT_VIEW: ViewState = {
   basemap: "dark",
   statusFilters: [...ALL_STATUS_IDS],
   includeMotos: false,
-  includeGroups: []
+  includeGroups: [],
+  groupSelection: []
 };
 
 const pick = <T extends string>(value: unknown, allowed: readonly T[], fallback: T): T =>
@@ -77,7 +80,10 @@ export function parseViewState(raw: string | null): ViewState {
     basemap: pick(d.basemap, ["dark", "satellite"] as const, DEFAULT_VIEW.basemap),
     statusFilters: parseStatusIds(d.statusFilters),
     includeMotos: bool(d.includeMotos, DEFAULT_VIEW.includeMotos),
-    includeGroups: parseGroupIds(d.includeGroups)
+    includeGroups: parseGroupIds(d.includeGroups),
+    groupSelection: Array.isArray(d.groupSelection)
+      ? [...new Set(d.groupSelection.filter((item): item is string => typeof item === "string" && item !== ""))]
+      : []
   };
 }
 
