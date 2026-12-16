@@ -3482,32 +3482,84 @@ button {
   margin-top: 0;
 }
 
-/* Painel "Equipes e veículos": caixinhas de status (substituem as pílulas). */
-.status-checks {
-  display: grid;
-  gap: 4px;
+/* Painel "Equipes e veículos": botão Filtros com menu suspenso de caixinhas de status. */
+.status-menu {
+  position: relative;
   margin: 0 0 12px;
-  padding: 10px 12px;
-  border: 1px solid var(--asphalt-700);
-  border-radius: 7px;
-  background: var(--asphalt-900);
 }
 
-.status-checks legend {
-  padding: 0 4px;
+.status-menu__toggle {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 12px;
+  color: var(--chalk);
+  background: var(--asphalt-900);
+  border: 1px solid var(--asphalt-700);
+  border-radius: 7px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.status-menu__toggle:hover,
+.status-menu__toggle[aria-expanded="true"] {
+  background: var(--asphalt-800);
+  border-color: var(--asphalt-600);
+}
+
+.status-menu__toggle span:nth-child(2) {
+  flex: 1;
+  text-align: left;
+}
+
+.status-menu__toggle svg {
   color: var(--chalk-muted);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+}
+
+.status-menu__caret {
+  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.status-menu__toggle[aria-expanded="true"] .status-menu__caret {
+  transform: rotate(180deg);
+}
+
+.status-menu__badge {
+  min-width: 34px;
+  padding: 1px 7px;
+  color: var(--on-accent);
+  background: var(--accent);
+  border-radius: 10px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.status-menu__panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  left: 0;
+  z-index: 20;
+  display: grid;
+  gap: 2px;
+  padding: 8px;
+  background: var(--asphalt-850);
+  border: 1px solid var(--asphalt-600);
+  border-radius: 8px;
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.45);
 }
 
 .status-check {
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 32px;
-  padding: 2px 4px;
+  min-height: 34px;
+  padding: 2px 8px;
   border-radius: 5px;
   color: var(--chalk);
   font-size: 13px;
@@ -3526,7 +3578,14 @@ button {
   cursor: pointer;
 }
 
+.status-menu button:focus-visible,
 .status-check:has(input:focus-visible) {
   outline: 2px solid var(--focus);
   outline-offset: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .status-menu__caret {
+    transition: none;
+  }
 }

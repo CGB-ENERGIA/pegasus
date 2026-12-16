@@ -68,7 +68,8 @@ import { TeamsUpload } from "./components/TeamsUpload";
 import { FleetUpload } from "./components/FleetUpload";
 import { TeamTree } from "./components/TeamTree";
 import { readViewState, writeViewState } from "./map/view-state";
-import { ALL_STATUS_IDS, isAllStatusSelected, STATUS_OPTIONS, type StatusId } from "./map/status-filter";
+import { ALL_STATUS_IDS, isAllStatusSelected, type StatusId } from "./map/status-filter";
+import { StatusFilterMenu } from "./components/StatusFilterMenu";
 import { AuthContext } from "./auth/AuthGate";
 import type {
   AlertSeverity,
@@ -3668,33 +3669,7 @@ export default function App() {
             onChange={(event) => setSearch(event.target.value)}
           />
         </label>
-        <fieldset className="status-checks">
-          <legend>Filtros</legend>
-          <label className="status-check">
-            <input
-              type="checkbox"
-              checked={isAllStatusSelected(statusFilters)}
-              onChange={(event) => setStatusFilters(event.target.checked ? [...ALL_STATUS_IDS] : [])}
-            />
-            <span>Todos</span>
-          </label>
-          {STATUS_OPTIONS.map((option) => (
-            <label key={option.id} className="status-check">
-              <input
-                type="checkbox"
-                checked={statusFilters.includes(option.id)}
-                onChange={(event) =>
-                  setStatusFilters((current) =>
-                    event.target.checked
-                      ? [...current.filter((id) => id !== option.id), option.id]
-                      : current.filter((id) => id !== option.id)
-                  )
-                }
-              />
-              <span>{option.label}</span>
-            </label>
-          ))}
-        </fieldset>
+        <StatusFilterMenu value={statusFilters} onChange={setStatusFilters} />
         <TeamTree
           vehicles={visibleVehicles}
           selectedId={selectedId}
