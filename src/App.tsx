@@ -3711,9 +3711,9 @@ export default function App() {
                     {vehicle.plate} · {vehicleMoved(vehicle) ? statusLabels[vehicle.status] : "Não rodou"}
                   </small>
                 </span>
-                <span className="vehicle-speed">
-                  <b>{vehicle.speed}</b>
-                  <small>km/h</small>
+                <span className="vehicle-speed" title="Distância percorrida no dia">
+                  <b>{formatNumber(vehicle.distanceTodayKm || 0, 1)}</b>
+                  <small>km hoje</small>
                 </span>
               </button>
           )}
