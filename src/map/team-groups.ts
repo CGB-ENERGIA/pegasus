@@ -148,3 +148,9 @@ export function sortByPrefix<T extends { team?: { prefix?: string } }>(vehicles:
 export function isTat(prefix: string | undefined): boolean {
   return /-T\d{3}/.test(prefix ?? "");
 }
+
+/** Cargos administrativos da frota: o veículo vai para ADM mesmo com setor operacional. Hoje: técnico de planejamento. */
+export function isAdminRole(role: string | undefined): boolean {
+  const normalized = (role ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toUpperCase();
+  return normalized.startsWith("TECNICO DE PLANEJAMENTO");
+}

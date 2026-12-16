@@ -105,3 +105,9 @@ test("setor da frota (ADM…) vai para o veículo, mesmo quando ele já tem equi
   const out = attachFleet(dash([vehicle("1", "SOX8C96", existing)]), adm, new Map()).vehicles[0];
   expect(out.sector).toBe("ADM");
 });
+
+test("cargo TÉCNICO DE PLANEJAMENTO vira setor ADM, mesmo com setor operacional na frota", () => {
+  const cargo = [{ ...fleet[0], prefixo: "TECNICO DE PLANEJAMENTO", setor: "OPERACIONAL" }];
+  const out = attachFleet(dash([vehicle("1", "SOX8C96")]), cargo, new Map()).vehicles[0];
+  expect(out.sector).toBe("ADM");
+});

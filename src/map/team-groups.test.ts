@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { filterOptionalGroups, GOMAN_SUBGROUPS, GROUP_ORDER, groupByBase, groupByProcess, groupBySubProcess, groupIdOf, isTat, sortByPrefix, splitByRunning } from "./team-groups";
+import { filterOptionalGroups, GOMAN_SUBGROUPS, GROUP_ORDER, groupByBase, groupByProcess, groupBySubProcess, groupIdOf, isAdminRole, isTat, sortByPrefix, splitByRunning } from "./team-groups";
 
 const v = (id: string, processo?: string) =>
   ({ id, team: processo === undefined ? undefined : { processo } }) as { id: string; team?: { processo: string } };
@@ -145,4 +145,11 @@ test("selo TAT: prefixos com T seguido de três dígitos (ex.: MA-BCB-T001M)", (
   expect(isTat("MA-BCB-T001M")).toBe(true);
   expect(isTat("MA-BCB-O001M")).toBe(false);
   expect(isTat(undefined)).toBe(false);
+});
+
+test("cargo TÉCNICO DE PLANEJAMENTO é administrativo (ADM), mesmo com setor operacional", () => {
+  expect(isAdminRole("TÉCNICO DE PLANEJAMENTO")).toBe(true);
+  expect(isAdminRole("tecnico de planejamento")).toBe(true);
+  expect(isAdminRole("TECNICO DE OBRAS")).toBe(false);
+  expect(isAdminRole("MA-BCB-O001M")).toBe(false);
 });
