@@ -87,8 +87,8 @@ export function TeamTree<T extends { id: string; team?: { processo: string; base
     const { running, idle } = splitByRunning(list, isRunning);
     return (
       <>
-        {running.length > 0 && runBlock("Rodaram", running)}
-        {idle.length > 0 && runBlock("Não rodaram", idle)}
+        {running.length > 0 && runBlock("Rodaram no dia", running)}
+        {idle.length > 0 && runBlock("Não rodaram no dia", idle)}
       </>
     );
   };
