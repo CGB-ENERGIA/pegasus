@@ -1,5 +1,6 @@
 import type { DashboardData } from "../src/types";
 import { getJson, onVercel, putJson } from "./storage";
+import { refreshTodayKm, withTodayKm } from "./today-movement";
 import { getTrackceoDashboard, isApiOwner } from "./trackceo";
 
 /**
@@ -25,7 +26,8 @@ let inflight: Promise<DashboardData> | null = null;
 /** Consulta a TrackCEO agora e grava (só para o "dono" da API). */
 export async function refreshLiveDashboard(): Promise<DashboardData> {
   inflight ??= getTrackceoDashboard()
-    .then(async (value) => {
+    .then(async (raw) => {
+      const value = await withTodayKm(raw);
       const savedAt = Date.now();
       memory = { value, savedAt, checkedAt: savedAt };
       if (onVercel) {
@@ -48,8 +50,10 @@ export async function storedLiveAgeMs() {
 
 export async function getLiveDashboard(): Promise<DashboardData> {
   if (isApiOwner()) {
-    if (memory && Date.now() - memory.savedAt < OWNER_CACHE_MS) return memory.value;
-    return refreshLiveDashboard();
+    const value = memory && Date.now() - memory.savedAt < OWNER_CACHE_MS ? memory.value : await refreshLiveDashboard();
+    // Local: o km de hoje é calculado em segundo plano. No Vercel quem chama é a tarefa agendada, com prazo.
+    if (!onVercel) void refreshTodayKm(value).catch(() => undefined);
+    return withTodayKm(value);
   }
 
   // Só leitura: usa o que a tarefa agendada gravou.

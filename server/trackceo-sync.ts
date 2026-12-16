@@ -6,7 +6,8 @@ import {
   writeStatus,
   type HistorySyncProgress
 } from "./history";
-import { refreshLiveDashboard } from "./live";
+import { getLiveDashboard, refreshLiveDashboard } from "./live";
+import { refreshTodayKm } from "./today-movement";
 import { getJson, onVercel, putJson } from "./storage";
 import { asApiOwner, ensureMileageDays, warmTrackceo } from "./trackceo";
 
@@ -230,6 +231,15 @@ export async function runSyncSlice(budgetMs: number): Promise<SyncSliceResult> {
       lastLiveRefreshAt = 0;
       await refreshLiveIfDue();
       await ensureMileageDays(historyTargetDays());
+      // Até metade da rodada para o km de hoje; o resto continua com o histórico.
+      try {
+        await refreshTodayKm(await getLiveDashboard(), {
+          deadlineAt: Math.min(deadlineAt, Date.now() + budgetMs / 2),
+          onTick: refreshLiveIfDue
+        });
+      } catch {
+        // Sem posição ao vivo agora: tenta na próxima rodada.
+      }
 
       const pending = await pendingHistoryDays();
       if (!pending.length) {
