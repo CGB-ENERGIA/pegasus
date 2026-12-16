@@ -1,0 +1,68 @@
+import { expect, test } from "bun:test";
+import * as XLSX from "xlsx";
+import { attachFleet, parseFleetWorkbook, type FleetRecord } from "./fleet";
+import type { DashboardData, Vehicle, VehicleTeam } from "../src/types";
+
+const HEADER = ["PLACA", "ANO", "MODELO", "TIPO", "PROPRIETÁRIO", "PREFIXO", "RESPONSÁVEL", "SUPERVISOR", "GERÊNCIA", "BASE", "SETOR", "PROCESSO", "STATUS"];
+function workbook(rows: unknown[][]) {
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), "Frota");
+  return XLSX.write(wb, { type: "buffer", bookType: "xlsx" }) as Buffer;
+}
+const row = (placa: string, processo: string, status = "ATIVO") => {
+  const cells = HEADER.map(() => "");
+  cells[0] = placa;
+  cells[5] = "MA-TST-E001M";
+  cells[6] = "RESP";
+  cells[7] = "SUP";
+  cells[8] = "AFONSO";
+  cells[11] = processo;
+  cells[12] = status;
+  return cells;
+};
+
+test("lê a planilha de frota pelo cabeçalho", () => {
+  const records = parseFleetWorkbook(workbook([HEADER, row("sox8c96", "SPOT")]));
+  expect(records).toHaveLength(1);
+  expect(records[0]).toMatchObject({ plate: "SOX8C96", processo: "SPOT", coordenador: "AFONSO", supervisor: "SUP" });
+});
+
+test("coluna faltando: a mensagem nomeia a coluna", () => {
+  const semPlaca = HEADER.filter((h) => h !== "PROCESSO");
+  expect(() => parseFleetWorkbook(workbook([semPlaca, []]))).toThrow(/PROCESSO/);
+});
+
+test("ignora veículos inativos na planilha", () => {
+  const records = parseFleetWorkbook(workbook([HEADER, row("AAA1A11", "SPOT", "INATIVO"), row("BBB2B22", "GSTC")]));
+  expect(records.map((r) => r.plate)).toEqual(["BBB2B22"]);
+});
+
+function vehicle(id: string, plate: string, team?: VehicleTeam): Vehicle {
+  return { id, plate, name: `${plate} · X`, team } as unknown as Vehicle;
+}
+const dash = (vehicles: Vehicle[]) => ({ vehicles } as unknown as DashboardData);
+
+const fleet: FleetRecord[] = [
+  { plate: "SOX8C96", prefixo: "MA-STI-D003M", processo: "SPOT", coordenador: "AFONSO", supervisor: "SUP", responsavel: "R", status: "ATIVO" }
+];
+
+test("veículo sem equipe recebe o processo da frota pela placa", () => {
+  const out = attachFleet(dash([vehicle("1", "SOX8C96")]), fleet, new Map()).vehicles[0];
+  expect(out.team).toMatchObject({ processo: "SPOT", coordenador: "AFONSO", supervisor: "SUP", prefix: "MA-STI-D003M" });
+});
+
+test("equipe já cadastrada não é trocada pela frota", () => {
+  const existing: VehicleTeam = { prefix: "MA-X", name: "X", responsavel: "", supervisor: "S2", coordenador: "C2", gerencia: "G2", base: "", processo: "GOMAN" };
+  const out = attachFleet(dash([vehicle("1", "SOX8C96", existing)]), fleet, new Map()).vehicles[0];
+  expect(out.team).toEqual(existing);
+});
+
+test("placa que não está na frota continua sem equipe", () => {
+  const out = attachFleet(dash([vehicle("1", "ZZZ9Z99")]), fleet, new Map()).vehicles[0];
+  expect(out.team).toBeUndefined();
+});
+
+test("gerência vem do cadastro de equipes pelo coordenador, quando existe", () => {
+  const out = attachFleet(dash([vehicle("1", "SOX8C96")]), fleet, new Map([["AFONSO", "CESAR AUGUSTO"]])).vehicles[0];
+  expect(out.team?.gerencia).toBe("CESAR AUGUSTO");
+});

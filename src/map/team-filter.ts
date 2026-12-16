@@ -32,6 +32,9 @@ export function applyTeamFilters<T extends WithTeam>(vehicles: T[], filters: Tea
   });
 }
 
+/** Processos que aparecem no filtro Tipo: os grupos do painel (o resto da frota fica em Outros). */
+const FILTER_PROCESSOS: ReadonlySet<string> = new Set(["GOMAN", "GERE", "GSTC", "SPOT"]);
+
 export interface FilterOptions {
   gerencias: string[];
   coordenadores: string[];
@@ -60,7 +63,9 @@ export function filterOptions(vehicles: WithTeam[], filters: TeamFilters): Filte
     coordenadores: sorted(under((f) => ({ gerencia: f.gerencia })).map((team) => team.coordenador)),
     supervisores: sorted(under((f) => ({ gerencia: f.gerencia, coordenador: f.coordenador })).map((team) => team.supervisor)),
     processos: sorted(
-      under((f) => ({ gerencia: f.gerencia, coordenador: f.coordenador, supervisor: f.supervisor })).map((team) => team.processo)
+      under((f) => ({ gerencia: f.gerencia, coordenador: f.coordenador, supervisor: f.supervisor }))
+        .map((team) => team.processo)
+        .filter((processo) => FILTER_PROCESSOS.has(processo))
     )
   };
 }

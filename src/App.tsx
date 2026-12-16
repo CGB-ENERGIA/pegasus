@@ -65,6 +65,7 @@ import { MileageStrip } from "./components/MileageStrip";
 import { PlanList } from "./components/PlanList";
 import { FuelUpload } from "./components/FuelUpload";
 import { TeamsUpload } from "./components/TeamsUpload";
+import { FleetUpload } from "./components/FleetUpload";
 import { TeamTree } from "./components/TeamTree";
 import { AuthContext } from "./auth/AuthGate";
 import type {
@@ -4060,6 +4061,7 @@ export default function App() {
               void loadDashboard(true);
             }}
           />
+          <FleetUpload onUploaded={() => void loadDashboard(true)} />
           {fuelSync?.needsAccess ? (
             <form
               className="settings-form"

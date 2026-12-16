@@ -1,0 +1,162 @@
+import * as XLSX from "xlsx";
+import type { DashboardData, VehicleTeam } from "../src/types";
+import { store as defaultStore, type Store } from "./storage";
+import type { TeamRecord } from "./teams";
+
+/** Veículo da planilha de frota: a placa liga cada veículo ao processo (GSTC, GOMAN, GERE, SPOT…). */
+export interface FleetRecord {
+  plate: string;
+  prefixo: string;
+  processo: string;
+  /** Na planilha de frota a coluna GERÊNCIA traz o nome do coordenador. */
+  coordenador: string;
+  supervisor: string;
+  responsavel: string;
+  status: string;
+}
+
+const REQUIRED = ["PLACA", "PREFIXO", "PROCESSO", "SUPERVISOR", "GERÊNCIA", "RESPONSÁVEL", "STATUS"] as const;
+
+const cell = (value: unknown) => String(value ?? "").trim();
+/** Placa em forma comparável: maiúscula, sem traço nem espaço. */
+export const plateKey = (value: string) => value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+
+export function parseFleetWorkbook(buffer: ArrayBuffer | Buffer): FleetRecord[] {
+  const workbook = XLSX.read(buffer, { type: "buffer" });
+  const sheet = workbook.Sheets[workbook.SheetNames[0]];
+  if (!sheet) throw new Error("A planilha de frota está vazia.");
+  const rows = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, defval: "" });
+  const header = (rows[0] ?? []).map(cell);
+  const missing = REQUIRED.filter((name) => !header.includes(name));
+  if (missing.length) {
+    throw new Error(`A planilha não tem as colunas ${missing.join(", ")}. Use a planilha de frota exportada do sistema.`);
+  }
+  const at = (name: string) => header.indexOf(name);
+  const records: FleetRecord[] = [];
+  for (const row of rows.slice(1)) {
+    const plate = plateKey(cell(row[at("PLACA")]));
+    if (!plate) continue;
+    const status = cell(row[at("STATUS")]).toUpperCase();
+    if (status === "INATIVO") continue;
+    records.push({
+      plate,
+      prefixo: cell(row[at("PREFIXO")]),
+      processo: cell(row[at("PROCESSO")]).toUpperCase(),
+      coordenador: cell(row[at("GERÊNCIA")]),
+      supervisor: cell(row[at("SUPERVISOR")]),
+      responsavel: cell(row[at("RESPONSÁVEL")]),
+      status
+    });
+  }
+  return records;
+}
+
+/**
+ * Veículo sem equipe no cadastro recebe o processo da frota (pela placa). Equipe já cadastrada não muda.
+ * `gerenciaByCoordenador` vem do cadastro de equipes: a frota só traz o coordenador.
+ */
+export function attachFleet(
+  dashboard: DashboardData,
+  fleet: FleetRecord[],
+  gerenciaByCoordenador: Map<string, string>
+): DashboardData {
+  if (!fleet.length) return dashboard;
+  const byPlate = new Map(fleet.map((record) => [record.plate, record]));
+  return {
+    ...dashboard,
+    vehicles: dashboard.vehicles.map((vehicle) => {
+      if (vehicle.team) return vehicle;
+      const record = byPlate.get(plateKey(vehicle.plate ?? ""));
+      if (!record) return vehicle;
+      const team: VehicleTeam = {
+        prefix: record.prefixo,
+        name: record.prefixo,
+        responsavel: record.responsavel,
+        supervisor: record.supervisor,
+        coordenador: record.coordenador,
+        gerencia: gerenciaByCoordenador.get(record.coordenador) ?? "",
+        base: "",
+        processo: record.processo
+      };
+      return { ...vehicle, team };
+    })
+  };
+}
+
+export function gerenciasByCoordenador(teams: TeamRecord[]): Map<string, string> {
+  return new Map(teams.map((team) => [team.coordenador, team.gerencia]));
+}
+
+const FLEET_KEY = "teams/frota.json";
+
+export async function loadFleet(deps: { store?: Store } = {}): Promise<{ fleet: FleetRecord[]; updatedAt: number | null }> {
+  try {
+    const bytes = await (deps.store ?? defaultStore).getBytes(FLEET_KEY);
+    if (!bytes) return { fleet: [], updatedAt: null };
+    const parsed = JSON.parse(new TextDecoder().decode(bytes)) as { fleet?: FleetRecord[]; updatedAt?: number };
+    return { fleet: Array.isArray(parsed.fleet) ? parsed.fleet : [], updatedAt: parsed.updatedAt ?? null };
+  } catch {
+    return { fleet: [], updatedAt: null };
+  }
+}
+
+export async function saveFleet(fleet: FleetRecord[], deps: { store?: Store } = {}) {
+  const updatedAt = Date.now();
+  await (deps.store ?? defaultStore).putBytes(
+    FLEET_KEY,
+    new TextEncoder().encode(JSON.stringify({ updatedAt, fleet })),
+    "application/json"
+  );
+  return updatedAt;
+}
+
+export interface FleetStatus {
+  configured: boolean;
+  updatedAt: number | null;
+  /** Linhas ativas da planilha. */
+  records: number;
+  /** Veículos do painel encontrados pela placa na frota. */
+  matchedVehicles: number;
+}
+
+export function buildFleetStatus(
+  dashboard: DashboardData,
+  fleet: FleetRecord[],
+  updatedAt: number | null
+): FleetStatus {
+  const plates = new Set(fleet.map((record) => record.plate));
+  return {
+    configured: fleet.length > 0,
+    updatedAt,
+    records: fleet.length,
+    matchedVehicles: dashboard.vehicles.filter((vehicle) => plates.has(plateKey(vehicle.plate ?? ""))).length
+  };
+}
+
+export async function importFleet(
+  bytes: ArrayBuffer | Buffer,
+  dashboard: DashboardData,
+  deps: { store?: Store } = {}
+): Promise<FleetStatus> {
+  const fleet = parseFleetWorkbook(bytes);
+  if (!fleet.length) throw new Error("A planilha de frota não tem nenhum veículo ativo.");
+  const updatedAt = await saveFleet(fleet, deps);
+  fleetCache = null;
+  return buildFleetStatus(dashboard, fleet, updatedAt);
+}
+
+let fleetCache: { fleet: FleetRecord[]; checkedAt: number } | null = null;
+const FLEET_CACHE_MS = 30_000;
+
+/** Aplica a frota ao painel (com cache curto, como as equipes). */
+export async function withFleet(dashboard: DashboardData, teams: TeamRecord[], deps: { store?: Store } = {}): Promise<DashboardData> {
+  if (!fleetCache || Date.now() - fleetCache.checkedAt > FLEET_CACHE_MS) {
+    fleetCache = { fleet: (await loadFleet(deps)).fleet, checkedAt: Date.now() };
+  }
+  return attachFleet(dashboard, fleetCache.fleet, gerenciasByCoordenador(teams));
+}
+
+export async function fleetStatus(dashboard: DashboardData, deps: { store?: Store } = {}): Promise<FleetStatus> {
+  const { fleet, updatedAt } = await loadFleet(deps);
+  return buildFleetStatus(dashboard, fleet, updatedAt);
+}

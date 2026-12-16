@@ -81,3 +81,8 @@ test("normalizeFilters mantém o que continua válido e limpa os níveis abaixo 
 test("countRodaram usa a regra de movimento do sistema", () => {
   expect(countRodaram(frota)).toEqual({ rodaram: 2, naoRodaram: 2 });
 });
+
+test("o filtro Tipo lista só os grupos do painel, não processos da frota (ADM, FROTA…)", () => {
+  const frota = [t("N", "A", "S1", "GOMAN"), t("N", "A", "S1", "SPOT"), t("N", "A", "S1", "ADM"), t("N", "A", "S1", "FROTA")].map((team) => ({ team }));
+  expect(filterOptions(frota, NO_FILTERS).processos).toEqual(["GOMAN", "SPOT"]);
+});
