@@ -7,6 +7,11 @@ export const GROUP_ORDER = [
   "GERE",
   "GSTC",
   "SPOT",
+  "CONSTRUÇÃO",
+  "LEVANTADOR",
+  "PODA",
+  "LINHA VIVA",
+  "QUALIDADE",
   "SESMT",
   "ADM",
   "FROTA",
@@ -15,6 +20,9 @@ export const GROUP_ORDER = [
   "OUTROS"
 ] as const;
 export type GroupId = (typeof GROUP_ORDER)[number];
+
+/** Nomes da planilha de frota que caem em outro grupo. "SPOT - CONSTRUÇÃO" são equipes SPOT em obra. */
+const PROCESS_ALIASES: Record<string, GroupId> = { "SPOT - CONSTRUÇÃO": "SPOT" };
 
 export interface VehicleGroup<T> {
   id: GroupId;
@@ -30,7 +38,7 @@ export function groupByProcess<T extends WithTeam>(vehicles: T[]): Array<Vehicle
   const groups = new Map<GroupId, T[]>(GROUP_ORDER.map((id) => [id, []]));
   for (const vehicle of vehicles) {
     const processo = vehicle.team?.processo?.trim().toUpperCase() ?? "";
-    const id: GroupId = KNOWN.has(processo) ? (processo as GroupId) : "OUTROS";
+    const id: GroupId = PROCESS_ALIASES[processo] ?? (KNOWN.has(processo) ? (processo as GroupId) : "OUTROS");
     groups.get(id)!.push(vehicle);
   }
   return GROUP_ORDER.map((id) => ({ id, vehicles: groups.get(id)! }));
