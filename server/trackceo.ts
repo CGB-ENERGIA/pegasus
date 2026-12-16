@@ -1,5 +1,6 @@
 import { getJson, onVercel, putJson } from "./storage";
 import type { Coordinate, DashboardData, StopPoint, Vehicle } from "../src/types";
+import type { GeofenceRecord } from "./geofence";
 
 const API_URL = "https://api.trackceo.com/api";
 
@@ -803,4 +804,26 @@ export async function getTrackceoDashboard(): Promise<DashboardData> {
     vehicles,
     alerts
   };
+}
+
+/**
+ * Lista todas as cercas virtuais da conta (leitura). Devolve null se a conta não estiver configurada.
+ * Pagina de 100 em 100; para em 20 páginas por segurança.
+ */
+export async function fetchGeofenceRecords(): Promise<GeofenceRecord[] | null> {
+  const auth = credentials();
+  if (!auth) return null;
+  const records: GeofenceRecord[] = [];
+  for (let page = 1; page <= 20; page += 1) {
+    const payload = await apiGet<{ code: number; message?: string; record?: GeofenceRecord[] }>("/geofence/list", {
+      account: auth.account,
+      pagenumber: String(page),
+      pagesize: "100"
+    });
+    if (payload.code !== 0) throw new Error(payload.message ? `Falha ao listar cercas: ${payload.message}` : `Falha ao listar cercas (${payload.code}).`);
+    const batch = Array.isArray(payload.record) ? payload.record : [];
+    records.push(...batch);
+    if (batch.length < 100) break;
+  }
+  return records;
 }
