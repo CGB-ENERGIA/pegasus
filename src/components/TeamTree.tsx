@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
-import { groupByBase, groupByProcess, type GroupId } from "../map/team-groups";
+import { groupByBase, groupByProcess, splitByRunning, type GroupId } from "../map/team-groups";
 
 interface TeamTreeProps<T extends { id: string; team?: { processo: string; base?: string } }> {
   vehicles: T[];
@@ -8,6 +8,8 @@ interface TeamTreeProps<T extends { id: string; team?: { processo: string; base?
   /** Com busca ou filtro de status ativos, todos os grupos e bases com resultado abrem sozinhos. */
   forceOpen: boolean;
   renderItem: (vehicle: T) => ReactNode;
+  /** Quem rodou no dia; os que não rodaram ficam numa seção separada dentro de cada base. */
+  isRunning: (vehicle: T) => boolean;
   /** Mostrado quando não há nenhum veículo. */
   emptyText: string;
 }
@@ -33,6 +35,7 @@ export function TeamTree<T extends { id: string; team?: { processo: string; base
   selectedId,
   forceOpen,
   renderItem,
+  isRunning,
   emptyText
 }: TeamTreeProps<T>) {
   const groups = useMemo(() => groupByProcess(vehicles), [vehicles]);
@@ -70,6 +73,25 @@ export function TeamTree<T extends { id: string; team?: { processo: string; base
       else next.add(key);
       return next;
     });
+
+  const runBlock = (title: string, list: T[]) => (
+    <div className="team-tree__run" key={title}>
+      <p className="team-tree__run-title">
+        {title} <span className="team-tree__count">{list.length}</span>
+      </p>
+      <div className="vehicle-list team-tree__list">{list.map((vehicle) => renderItem(vehicle))}</div>
+    </div>
+  );
+
+  const renderRuns = (list: T[]) => {
+    const { running, idle } = splitByRunning(list, isRunning);
+    return (
+      <>
+        {running.length > 0 && runBlock("Rodaram", running)}
+        {idle.length > 0 && runBlock("Não rodaram", idle)}
+      </>
+    );
+  };
 
   return (
     <div className="team-tree">
@@ -125,11 +147,8 @@ export function TeamTree<T extends { id: string; team?: { processo: string; base
                             </button>
                           </h4>
                           {baseOpen && (
-                            <div
-                              id={`${baseId}-${group.id}-${base.code || "sem"}`}
-                              className="vehicle-list team-tree__list"
-                            >
-                              {base.vehicles.map((vehicle) => renderItem(vehicle))}
+                            <div id={`${baseId}-${group.id}-${base.code || "sem"}`} className="team-tree__runs">
+                              {renderRuns(base.vehicles)}
                             </div>
                           )}
                         </section>

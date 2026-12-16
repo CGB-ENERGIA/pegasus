@@ -75,3 +75,11 @@ export function groupByBase<T extends WithBase>(vehicles: T[]): Array<BaseGroup<
     vehicles: byCode.get(code)!
   }));
 }
+
+/** Veículos que rodaram no dia e os que não rodaram, na mesma ordem da lista. */
+export function splitByRunning<T>(vehicles: T[], isRunning: (vehicle: T) => boolean): { running: T[]; idle: T[] } {
+  const running: T[] = [];
+  const idle: T[] = [];
+  for (const vehicle of vehicles) (isRunning(vehicle) ? running : idle).push(vehicle);
+  return { running, idle };
+}

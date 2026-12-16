@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { GROUP_ORDER, groupByBase, groupByProcess } from "./team-groups";
+import { GROUP_ORDER, groupByBase, groupByProcess, splitByRunning } from "./team-groups";
 
 const v = (id: string, processo?: string) =>
   ({ id, team: processo === undefined ? undefined : { processo } }) as { id: string; team?: { processo: string } };
@@ -55,4 +55,16 @@ test("nomes de todas as seis bases conhecidas", () => {
 
 test("sem veículos, nenhum subgrupo aparece", () => {
   expect(groupByBase([])).toEqual([]);
+});
+
+test("separa quem rodou de quem não rodou, mantendo a ordem", () => {
+  const xs = [
+    { id: "1", moved: true },
+    { id: "2", moved: false },
+    { id: "3", moved: true },
+    { id: "4", moved: false }
+  ];
+  const { running, idle } = splitByRunning(xs, (x) => x.moved);
+  expect(running.map((x) => x.id)).toEqual(["1", "3"]);
+  expect(idle.map((x) => x.id)).toEqual(["2", "4"]);
 });

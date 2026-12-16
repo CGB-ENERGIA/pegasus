@@ -3677,3 +3677,26 @@ button {
 .team-tree__base h4 .team-tree__count {
   margin-left: auto;
 }
+
+/* Dentro de cada base: quem rodou primeiro, depois quem não rodou. */
+.team-tree__runs {
+  display: grid;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.team-tree__run-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 2px 0;
+  color: var(--chalk-muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.vehicle-badge svg {
+  stroke-width: 2.2;
+}

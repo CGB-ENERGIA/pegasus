@@ -26,7 +26,8 @@ import {
   Search,
   Settings,
   Users,
-  X
+  X,
+  Car,
 } from "lucide-react";
 import {
   annotateStopsWithFuel,
@@ -3691,6 +3692,7 @@ export default function App() {
               ? "Nenhum veículo com esses filtros."
               : "Nenhum veículo disponível."
           }
+          isRunning={(vehicle) => vehicleMoved(vehicle)}
           renderItem={(vehicle) => (
               <button
                 className={vehicle.id === selectedId ? "selected" : ""}
@@ -3699,12 +3701,9 @@ export default function App() {
               >
                 <span
                   className={`vehicle-badge ${vehicleMoved(vehicle) ? vehicle.status : "idle"}`}
+                  aria-hidden="true"
                 >
-                  {vehicle.name
-                    .split(" ")
-                    .slice(-2)
-                    .map((part) => part[0])
-                    .join("")}
+                  <Car size={17} />
                 </span>
                 <span className="vehicle-copy">
                   <strong>{vehicle.name}</strong>
