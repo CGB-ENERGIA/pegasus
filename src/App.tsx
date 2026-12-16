@@ -73,6 +73,7 @@ import { readViewState, writeViewState } from "./map/view-state";
 import { ALL_STATUS_IDS, isAllStatusSelected, type StatusId } from "./map/status-filter";
 import { distanceToRouteMeters } from "./map/plan-deviation";
 import { filterMotos } from "./map/vehicle-type";
+import { isTat } from "./map/team-groups";
 import { filterOptionalGroups } from "./map/team-groups";
 import { StatusFilterMenu } from "./components/StatusFilterMenu";
 import { AuthContext } from "./auth/AuthGate";
@@ -3790,7 +3791,10 @@ export default function App() {
                   <Car size={17} />
                 </span>
                 <span className="vehicle-copy">
-                  <strong>{vehicle.name}</strong>
+                  <strong>
+                    {vehicle.name}
+                    {isTat(vehicle.team?.prefix) && <span className="tat-badge">TAT</span>}
+                  </strong>
                   <small>
                     {vehicle.plate} · {vehicleMoved(vehicle) ? statusLabels[vehicle.status] : "Não rodou"}
                   </small>

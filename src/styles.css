@@ -3753,3 +3753,18 @@ button {
   margin-left: 6px;
   padding-left: 8px;
 }
+
+/* Selo TAT: equipe de prefixo T (ex.: MA-BCB-T001M). */
+.tat-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  color: var(--chalk);
+  background: var(--asphalt-800);
+  border: 1px solid var(--accent-strong);
+  border-radius: 10px;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  vertical-align: middle;
+}

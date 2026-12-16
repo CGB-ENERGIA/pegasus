@@ -1,8 +1,8 @@
 import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
-import { groupByBase, groupByProcess, groupBySubProcess, OPTIONAL_GROUPS, splitByRunning, type GroupId } from "../map/team-groups";
+import { groupByBase, groupByProcess, groupBySubProcess, OPTIONAL_GROUPS, sortByPrefix, splitByRunning, type GroupId } from "../map/team-groups";
 
-interface TeamTreeProps<T extends { id: string; team?: { processo: string; base?: string } }> {
+interface TeamTreeProps<T extends { id: string; team?: { processo: string; base?: string; prefix?: string } }> {
   vehicles: T[];
   selectedId: string | null;
   /** Com busca ou filtro de status ativos, todos os grupos e bases com resultado abrem sozinhos. */
@@ -38,7 +38,7 @@ const subCode = (vehicle: { team?: { processo: string } }) => {
 };
 
 /** GERAL (todos) → processo (GOMAN, GERE…) → base (Bacabal, Santa Inês…) → veículos. */
-export function TeamTree<T extends { id: string; team?: { processo: string; base?: string } }>({
+export function TeamTree<T extends { id: string; team?: { processo: string; base?: string; prefix?: string } }>({
   vehicles,
   selectedId,
   forceOpen,
@@ -95,7 +95,7 @@ export function TeamTree<T extends { id: string; team?: { processo: string; base
       <p className="team-tree__run-title">
         {title} <span className="team-tree__count">{list.length}</span>
       </p>
-      <div className="vehicle-list team-tree__list">{list.map((vehicle) => renderItem(vehicle))}</div>
+      <div className="vehicle-list team-tree__list">{sortByPrefix(list).map((vehicle) => renderItem(vehicle))}</div>
     </div>
   );
 

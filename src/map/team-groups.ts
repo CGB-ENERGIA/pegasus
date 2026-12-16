@@ -137,3 +137,14 @@ export function filterOptionalGroups<T extends WithTeam>(vehicles: T[], included
     return !OPTIONAL_GROUPS.has(id) || includedGroups.includes(id);
   });
 }
+
+/** Ordena por prefixo da equipe (numérico e crescente). Veículo sem equipe vai para o fim. */
+export function sortByPrefix<T extends { team?: { prefix?: string } }>(vehicles: T[]): T[] {
+  const key = (vehicle: T) => vehicle.team?.prefix?.trim() || "￿";
+  return [...vehicles].sort((a, b) => key(a).localeCompare(key(b), "pt-BR", { numeric: true }));
+}
+
+/** Equipe de tração/transporte "T": prefixo com T seguido de três dígitos (ex.: MA-BCB-T001M). */
+export function isTat(prefix: string | undefined): boolean {
+  return /-T\d{3}/.test(prefix ?? "");
+}

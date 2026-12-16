@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { filterOptionalGroups, GOMAN_SUBGROUPS, GROUP_ORDER, groupByBase, groupByProcess, groupBySubProcess, groupIdOf, splitByRunning } from "./team-groups";
+import { filterOptionalGroups, GOMAN_SUBGROUPS, GROUP_ORDER, groupByBase, groupByProcess, groupBySubProcess, groupIdOf, isTat, sortByPrefix, splitByRunning } from "./team-groups";
 
 const v = (id: string, processo?: string) =>
   ({ id, team: processo === undefined ? undefined : { processo } }) as { id: string; team?: { processo: string } };
@@ -129,4 +129,20 @@ test("setor RESERVA vai para o grupo Reservas, mesmo com processo operacional", 
   expect(groupIdOf({ team: { processo: "CONSTRUÇÃO" }, sector: "ADM" })).toBe("ADM");
   expect(filterOptionalGroups([{ team: { processo: "GERE" }, sector: "RESERVA" }], []).length).toBe(0);
   expect(filterOptionalGroups([{ team: { processo: "GERE" }, sector: "RESERVA" }], ["RESERVA"]).length).toBe(1);
+});
+
+test("ordena por prefixo da equipe em ordem crescente (numérica), sem equipe por último", () => {
+  const vs = [
+    { id: "1", team: { prefix: "MA-BCB-T001M" } },
+    { id: "2", team: { prefix: "MA-BCB-O010M" } },
+    { id: "3" },
+    { id: "4", team: { prefix: "MA-BCB-O002M" } }
+  ];
+  expect(sortByPrefix(vs).map((x) => x.id)).toEqual(["4", "2", "1", "3"]);
+});
+
+test("selo TAT: prefixos com T seguido de três dígitos (ex.: MA-BCB-T001M)", () => {
+  expect(isTat("MA-BCB-T001M")).toBe(true);
+  expect(isTat("MA-BCB-O001M")).toBe(false);
+  expect(isTat(undefined)).toBe(false);
 });
