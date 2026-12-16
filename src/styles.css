@@ -3758,7 +3758,8 @@ button {
 .tat-badge {
   display: inline-block;
   margin-left: 6px;
-  padding: 1px 6px;
+  padding: 1px 5px;
+  white-space: nowrap;
   color: var(--chalk);
   background: var(--asphalt-800);
   border: 1px solid var(--accent-strong);

@@ -3793,7 +3793,7 @@ export default function App() {
                 <span className="vehicle-copy">
                   <strong>
                     {vehicle.team?.prefix ? `${vehicle.team.prefix} · ${vehicle.plate}` : vehicle.name}
-                    {isTat(vehicle.team?.prefix) && <span className="tat-badge">TAT</span>}
+                    {isTat(vehicle.team?.prefix) && <span className="tat-badge">T</span>}
                   </strong>
                   <small>{vehicleMoved(vehicle) ? statusLabels[vehicle.status] : "Não rodou"}</small>
                 </span>
