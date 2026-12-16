@@ -42,6 +42,7 @@ import {
 import { buildFuelAudit, type FuelAudit } from "./map/fuel-audit";
 import { vehicleMoved } from "./map/movement";
 import { lunchKm, lunchTrips as computeLunchTrips } from "./map/lunch";
+import { hasPosition } from "./map/position";
 import {
   applyTeamFilters,
   countRodaram,
@@ -1053,7 +1054,7 @@ export default function App() {
 
   const fleetPlaceQuery = useMemo(() => {
     const points = data.vehicles
-      .filter((vehicle) => Number.isFinite(vehicle.latitude) && Number.isFinite(vehicle.longitude))
+      .filter((vehicle) => hasPosition(vehicle))
       .map((vehicle) => ({
         latitude: vehicle.latitude,
         longitude: vehicle.longitude

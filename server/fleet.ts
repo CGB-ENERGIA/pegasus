@@ -1,5 +1,5 @@
 import * as XLSX from "xlsx";
-import type { DashboardData, VehicleTeam } from "../src/types";
+import type { DashboardData, Vehicle, VehicleTeam } from "../src/types";
 import { isAdminRole, isReserveRole } from "../src/map/team-groups";
 import { store as defaultStore, type Store } from "./storage";
 import type { TeamRecord } from "./teams";
@@ -76,9 +76,7 @@ export function attachFleet(
 ): DashboardData {
   if (!fleet.length) return dashboard;
   const byPlate = new Map(fleet.map((record) => [record.plate, record]));
-  return {
-    ...dashboard,
-    vehicles: dashboard.vehicles.map((vehicle) => {
+  const attached = [...dashboard.vehicles, ...silentFleetVehicles(dashboard.vehicles, fleet)].map((vehicle) => {
       const record = byPlate.get(plateKey(vehicle.plate ?? ""));
       if (!record) return vehicle;
       // O tipo vale para qualquer veículo da frota, mesmo quando a equipe já vem do cadastro.
@@ -108,8 +106,36 @@ export function attachFleet(
         processo: record.processo
       };
       return { ...typed, team };
-    })
-  };
+  });
+  return { ...dashboard, vehicles: attached };
+}
+
+/**
+ * Veículo da frota (não inativo) sem nenhuma posição no painel: entra na lista como sem comunicação.
+ * Coordenadas 0,0 = sem ponto no mapa. Equipe, setor e tipo vêm do mesmo caminho dos demais veículos.
+ */
+function silentFleetVehicles(vehicles: Vehicle[], fleet: FleetRecord[]): Vehicle[] {
+  const seen = new Set(vehicles.map((vehicle) => plateKey(vehicle.plate ?? "")));
+  return fleet
+    .filter((record) => record.status !== "INATIVO" && !seen.has(record.plate))
+    .map((record) => ({
+      id: `fleet:${record.plate}`,
+      imei: "",
+      name: record.prefixo || record.plate,
+      plate: record.plate,
+      driver: "Não informado",
+      status: "offline",
+      speed: 0,
+      latitude: 0,
+      longitude: 0,
+      heading: 0,
+      lastUpdate: 0,
+      stoppedMinutes: 0,
+      distanceTodayKm: 0,
+      route: [],
+      stops: [],
+      repeatedSegments: 0
+    }));
 }
 
 export function gerenciasByCoordenador(teams: TeamRecord[]): Map<string, string> {

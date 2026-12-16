@@ -131,3 +131,20 @@ test("cargo RESERVA na frota vira setor RESERVA, mesmo com setor operacional", (
   const out = attachFleet(dash([vehicle("1", "SOX8C96")]), reserva, new Map()).vehicles[0];
   expect(out.sector).toBe("RESERVA");
 });
+
+test("veículo da frota sem GPS entra na lista como sem comunicação, sem posição", () => {
+  const out = attachFleet(dash([]), fleet, new Map()).vehicles;
+  expect(out).toHaveLength(1);
+  expect(out[0]).toMatchObject({ id: "fleet:SOX8C96", plate: "SOX8C96", status: "offline", latitude: 0, longitude: 0 });
+  expect(out[0].team).toMatchObject({ prefix: "MA-STI-D003M", processo: "SPOT" });
+});
+
+test("veículo da frota que já está no painel não é duplicado", () => {
+  const out = attachFleet(dash([vehicle("1", "SOX8C96")]), fleet, new Map()).vehicles;
+  expect(out.map((v) => v.id)).toEqual(["1"]);
+});
+
+test("veículo INATIVO na frota e sem GPS não entra na lista", () => {
+  const inativo = [{ ...fleet[0], status: "INATIVO" }];
+  expect(attachFleet(dash([]), inativo, new Map()).vehicles).toHaveLength(0);
+});
