@@ -1,3 +1,4 @@
+import { MANEUVER_MAX_M, SAME_SPOT_M } from "./split-stops";
 import { getJson, onVercel, putJson } from "./storage";
 import type { Coordinate, DashboardData, StopPoint, Vehicle } from "../src/types";
 import type { GeofenceRecord } from "./geofence";
@@ -498,7 +499,7 @@ export async function fetchPlaybackPoints(imei: string, beginTime: number, endTi
 }
 
 /** Paradas = permanência de pelo menos 15 min num raio de 80 m, mais início e fim do dia. */
-function detectStops(route: Coordinate[]): StopPoint[] {
+export function detectStops(route: Coordinate[]): StopPoint[] {
   if (route.length < 2) return [];
   const stops: StopPoint[] = [];
   const first = route[0];
@@ -513,12 +514,24 @@ function detectStops(route: Coordinate[]): StopPoint[] {
     title: "Início"
   });
 
-  let from = 0;
-  while (from < route.length) {
+  // Primeiro as permanências no raio; depois junta as separadas só por uma manobra no pátio.
+  const dwells: Array<{ from: number; to: number }> = [];
+  for (let from = 0; from < route.length; ) {
     let to = from;
     while (to + 1 < route.length && distanceMeters(route[from], route[to + 1]) <= STOP_RADIUS_M) {
       to += 1;
     }
+    if (route[to].timestamp - route[from].timestamp >= 60_000) {
+      const previous = dwells[dwells.length - 1];
+      let walked = 0;
+      if (previous) for (let i = previous.to + 1; i <= from; i++) walked += distanceMeters(route[i - 1], route[i]);
+      if (previous && walked < MANEUVER_MAX_M && distanceMeters(route[previous.from], route[from]) <= SAME_SPOT_M) previous.to = to;
+      else dwells.push({ from, to });
+    }
+    from = to + 1;
+  }
+
+  for (const { from, to } of dwells) {
     const minutes = Math.round((route[to].timestamp - route[from].timestamp) / 60_000);
     if (minutes >= STOP_MIN_MINUTES) {
       const anchor = route[from];
@@ -548,7 +561,6 @@ function detectStops(route: Coordinate[]): StopPoint[] {
         });
       }
     }
-    from = Math.max(to, from) + 1;
   }
 
   const end = route[route.length - 1];

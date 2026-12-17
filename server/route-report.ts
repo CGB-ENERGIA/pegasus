@@ -7,6 +7,7 @@ import type {
 } from "../src/types";
 import { compactLunchTrips, lunchKm, lunchTrips } from "../src/map/lunch";
 import { parseDateTime } from "./import-shared";
+import { mergeSplitParks } from "./split-stops";
 import { loadHistoryReport } from "./history";
 import { ensureMileageDays, makeMileageLookup } from "./trackceo";
 
@@ -187,9 +188,9 @@ export function buildRoute(segments: RouteSegment[], day: string | null, full = 
 
 /** Pontos ordenados do dia: 1 = início, depois cada parada relevante, fim se necessário. */
 export function buildStops(segments: RouteSegment[], day: string | null, limit = MAX_MAP_STOPS): StopPoint[] {
-  const daySegments = day
-    ? segments.filter((segment) => segmentTouchesDay(segment, day))
-    : segments;
+  const daySegments = mergeSplitParks(
+    day ? segments.filter((segment) => segmentTouchesDay(segment, day)) : segments
+  );
   if (!daySegments.length) return [];
 
   const points: StopPoint[] = [];
