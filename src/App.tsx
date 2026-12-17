@@ -1027,7 +1027,7 @@ export default function App() {
 
   const longestStop = useMemo(() => {
     return [...journeyPoints]
-      .filter((stop) => stop.kind === "stop" && !stop.rest && !stop.meal && stop.durationMinutes > 0)
+      .filter((stop) => stop.kind === "stop" && !stop.rest && !stop.meal && !stop.support && stop.durationMinutes > 0)
       .sort((a, b) => b.durationMinutes - a.durationMinutes)[0] ?? null;
   }, [journeyPoints]);
 
@@ -1061,8 +1061,11 @@ export default function App() {
       journeyPoints.filter((point) => point.plan?.inside === inside).reduce((sum, point) => sum + point.durationMinutes, 0);
     const onPlanMinutes = planMinutes(true);
     const offPlanMinutes = planMinutes(false);
+    const supportMinutes = journeyPoints
+      .filter((point) => point.kind === "stop" && point.support && !point.rest)
+      .reduce((sum, point) => sum + Math.max(0, point.durationMinutes), 0);
     // "Campo" fica só com o que não deu para comparar com a programação.
-    const fieldMinutes = Math.max(0, parked - totalFuelMinutes - totalHotelMinutes - totalBaseMinutes - onPlanMinutes - offPlanMinutes);
+    const fieldMinutes = Math.max(0, parked - totalFuelMinutes - totalHotelMinutes - totalBaseMinutes - supportMinutes - onPlanMinutes - offPlanMinutes);
     return [
       {
         id: "moving",
@@ -1088,6 +1091,12 @@ export default function App() {
         label: "Base",
         minutes: totalBaseMinutes,
         color: "#9b8cf0"
+      },
+      {
+        id: "support",
+        label: "Ponto de apoio",
+        minutes: supportMinutes,
+        color: "#8aa4b8"
       },
       {
         id: "onPlan",
@@ -1552,7 +1561,7 @@ export default function App() {
         now: Date.now(),
         moved: vehicleMoved(vehicle),
         route: vehicle.route
-      }).stops.filter((stop) => !stop.rest && !stop.meal && !stop.baseName);
+      }).stops.filter((stop) => !stop.rest && !stop.meal && !stop.support && !stop.baseName);
 
       const fuelStops = workStops.filter((stop) => stop.isFuelStop && stop.durationMinutes > 0);
       const hotelStops = workStops.filter((stop) => stop.isHotelStop && stop.durationMinutes > 0);
@@ -1808,7 +1817,7 @@ export default function App() {
         now: Date.now(),
         moved: vehicleMoved(vehicle),
         route: vehicle.route
-      }).stops.filter((stop) => !stop.rest && !stop.meal);
+      }).stops.filter((stop) => !stop.rest && !stop.meal && !stop.support);
       const baseStops = workStops.filter((stop) => stop.baseName);
       const baseMinutes = baseStops.reduce((sum, stop) => sum + stop.durationMinutes, 0);
       const longestBase = [...baseStops].sort((a, b) => b.durationMinutes - a.durationMinutes)[0];
@@ -4009,6 +4018,8 @@ export default function App() {
                     ? "rest"
                     : point.meal
                     ? "hotel"
+                    : point.support
+                    ? "support"
                     : point.plan
                     ? point.plan.inside ? "plan-in" : "plan-out"
                     : point.baseName
@@ -4030,6 +4041,8 @@ export default function App() {
                     ? point.baseName ? `Descanso · ${point.baseName}` : point.isHotelStop ? `Descanso · ${point.hotelName ?? "Hotel"}` : "Descanso"
                     : point.meal
                     ? point.baseName || point.hotelName ? `Almoço · ${point.baseName || point.hotelName}` : "Almoço"
+                    : point.support
+                    ? `Ponto de apoio · ${formatDurationMinutes(point.durationMinutes)}`
                     : point.plan
                     ? `${point.plan.inside ? "Na programação" : "Fora da programação"} · ${formatDurationMinutes(point.durationMinutes)}`
                     : point.baseName
@@ -4039,9 +4052,9 @@ export default function App() {
                     : point.isHotelStop
                       ? `Hotel · ${point.hotelName ?? "Hospedagem"}`
                       : point.kind === "start"
-                        ? workday ? "Início da jornada" : "Início do percurso"
+                        ? workday?.carried ? "Continuação do turno de ontem" : workday ? "Início da jornada" : "Início do percurso"
                         : point.kind === "end"
-                          ? workday ? "Fim da jornada" : "Fim do percurso"
+                          ? workday?.continues ? "Fim do dia" : workday ? "Fim da jornada" : "Fim do percurso"
                           : point.kind === "jump" || point.anchor
                             ? point.title
                             : point.title || "Parada";
@@ -4052,9 +4065,11 @@ export default function App() {
                         })} L`
                       : "";
                   const detail = role === "rest"
-                    ? "Fora da jornada"
+                    ? `Fora da jornada · ${formatDurationMinutes(point.stayMinutes ?? point.durationMinutes)} parado`
                     : point.meal
                     ? `${formatDurationMinutes(point.durationMinutes)} · descontado da jornada`
+                    : point.support
+                    ? `${formatDurationMinutes(point.durationMinutes)} parado onde a equipe descansa`
                     : point.plan
                     ? `${formatDurationMinutes(point.durationMinutes)} parado · a ${point.plan.distanceM < 1000 ? `${point.plan.distanceM} m` : `${formatNumber(point.plan.distanceM / 1000, 1)} km`} da obra${point.plan.inside ? "" : " mais próxima"}`
                     : point.baseName
@@ -4068,9 +4083,9 @@ export default function App() {
                         : point.kind === "stop" && point.durationMinutes > 0
                         ? `${formatDurationMinutes(point.durationMinutes)} parado`
                         : point.kind === "start"
-                          ? workday?.arrived ? (sleptAtBase ? `Primeiro sinal do dia, na Base ${sleptAtBase.name}` : "Primeiro sinal do dia") : sleptAtBase ? `Saiu da Base ${sleptAtBase.name}` : sleptAtHotel ? `Saiu do hotel (${sleptAtHotel.name})` : workday ? "Saiu de onde dormiu" : "Partida"
+                          ? workday?.carried ? "Já estava rodando na virada do dia" : workday?.arrived ? (sleptAtBase ? `Primeiro sinal do dia, na Base ${sleptAtBase.name}` : "Primeiro sinal do dia") : sleptAtBase ? `Saiu da Base ${sleptAtBase.name}` : sleptAtHotel ? `Saiu do hotel (${sleptAtHotel.name})` : workday ? "Saiu de onde dormiu" : "Partida"
                           : point.kind === "end"
-                            ? sleptAtBase ? `Dormiu na Base ${sleptAtBase.name}` : sleptAtHotel ? `Dormiu no hotel (${sleptAtHotel.name})` : workday ? "Dormiu fora da base" : "Chegada"
+                            ? workday?.continues ? "O turno segue no dia seguinte" : sleptAtBase ? `Dormiu na Base ${sleptAtBase.name}` : sleptAtHotel ? `Dormiu no hotel (${sleptAtHotel.name})` : workday ? "Dormiu fora da base" : "Chegada"
                             : point.kind === "jump"
                               ? "Relatório sem caminho entre os pontos"
                               : point.anchor

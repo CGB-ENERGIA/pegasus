@@ -169,3 +169,126 @@ test("jornada curta, de menos de 6h, não tem almoço descontado", () => {
   expect(out.stops.some((s) => s.meal)).toBe(false);
   expect(out.workday!.minutes).toBe(310);
 });
+
+// --- Turnos que viram a noite, plantão e emergência -------------------------------------------
+
+const APOIO: [number, number] = [-4.54822, -45.12649];
+const APOIO_PERTO: [number, number] = [-4.54829, -45.12644];
+const D15 = "2026-12-15";
+const endAt = (place: [number, number], ts: number, durationMinutes = 0): StopPoint => ({ ...point("end", place, ts), durationMinutes });
+
+test("já rodando na virada do dia: a jornada vem de ontem, começa à meia-noite e o descanso do meio sai da conta", () => {
+  const out = run([
+    point("start", CASA, at("23:58", D15)),
+    stop(OBRA, at("02:41"), at("02:58")),
+    stop(APOIO, at("04:05"), at("12:57"), { stayMinutes: 532 }),
+    stop(OBRA, at("14:30"), at("16:00")),
+    endAt(CASA, at("17:30"))
+  ]);
+  expect(out.workday!.carried).toBe(true);
+  expect([hm(out.workday!.start), hm(out.workday!.end)]).toEqual(["00:00", "17:30"]);
+  expect(rests(out.stops)).toEqual(["04:05"]);
+  expect(out.workday!.minutes).toBe(17 * 60 + 30 - 532);
+});
+
+test("acordou de madrugada de um descanso longo: não é continuação de ontem", () => {
+  const out = run([
+    point("start", CASA, at("20:00", D15)),
+    stop(OBRA, at("08:00"), at("16:00")),
+    endAt(CASA, at("17:30"))
+  ]);
+  expect(out.workday!.carried).toBeUndefined();
+});
+
+test("rota resumida que perdeu a manhã não adianta o início: vale o primeiro sinal do dia", () => {
+  const route = [
+    { latitude: CASA[0], longitude: CASA[1], timestamp: at("00:00"), speed: 0 },
+    { latitude: OBRA[0], longitude: OBRA[1], timestamp: at("20:40"), speed: 35 }
+  ];
+  const out = run([point("start", CASA, at("08:23")), stop(OBRA, at("09:55"), at("10:39")), endAt(HOTEL, at("17:40"))], { route });
+  expect(hm(out.workday!.start)).toBe("08:23");
+});
+
+test("parou e ficou dias parado: a jornada termina quando ele parou, não quando saiu de novo", () => {
+  const sixDaysLater = at("10:52", "2026-12-22");
+  const out = run([
+    point("start", CASA, at("08:23")),
+    stop(OBRA, at("09:55"), at("10:39")),
+    endAt(HOTEL, sixDaysLater, (sixDaysLater - at("10:52")) / 60_000)
+  ]);
+  expect([hm(out.workday!.start), hm(out.workday!.end), out.workday!.minutes]).toEqual(["08:23", "10:52", 149]);
+});
+
+test("parada que atravessa o fim do dia, mesmo começando cedo, encerra a jornada onde começou", () => {
+  const out = run([
+    stop(CASA, at("00:00"), at("06:30")),
+    stop(OBRA, at("08:00"), at("11:00")),
+    stop(HOTEL, at("12:00"), at("23:59"), { stayMinutes: 1800 })
+  ]);
+  expect(hm(out.workday!.end)).toBe("12:00");
+  expect(rests(out.stops)).toEqual(["00:00", "12:00"]);
+});
+
+test("turno que segue depois da meia-noite termina às 24h do dia e avisa que continua", () => {
+  const out = run([stop(CASA, at("00:00"), at("06:30")), stop(OBRA, at("08:00"), at("20:00")), endAt(CASA, at("00:01", "2026-12-17"), 2)]);
+  expect(out.workday!.end).toBe(at("00:00", "2026-12-17"));
+  expect(out.workday!.continues).toBe(true);
+});
+
+test("o almoço precisa vir depois de 2h de turno: parada logo depois do descanso não é almoço", () => {
+  const out = run([
+    point("start", CASA, at("23:58", D15)),
+    stop(APOIO, at("04:05"), at("12:57"), { stayMinutes: 532 }),
+    stop(OBRA, at("13:39"), at("14:37")),
+    stop(OBRA, at("16:00"), at("17:00")),
+    endAt(CASA, at("22:00"))
+  ]);
+  expect(out.stops.some((s) => s.meal)).toBe(false);
+  expect(out.workday!.lunchMinutes).toBeUndefined();
+});
+
+test("ponto de apoio: parada no lugar onde a equipe descansa não é campo, e o almoço continua sendo almoço", () => {
+  const out = run([
+    point("start", CASA, at("23:58", D15)),
+    stop(APOIO, at("04:05"), at("08:45"), { stayMinutes: 280 }),
+    stop(OBRA, at("09:30"), at("11:30")),
+    stop(APOIO_PERTO, at("12:00"), at("13:10")),
+    stop(APOIO_PERTO, at("15:11"), at("16:28")),
+    stop(OBRA, at("17:00"), at("17:30")),
+    endAt(CASA, at("22:00"))
+  ]);
+  expect(out.stops.filter((s) => s.kind === "stop").map((s) => [Boolean(s.meal), Boolean(s.support)])).toEqual([
+    [false, false], [false, false], [true, false], [false, true], [false, false]
+  ]);
+});
+
+test("posto, hotel e base nunca viram ponto de apoio", () => {
+  const out = run([
+    point("start", CASA, at("23:58", D15)),
+    stop(APOIO, at("04:05"), at("08:45"), { stayMinutes: 280 }),
+    stop(APOIO_PERTO, at("15:11"), at("16:28"), { isHotelStop: true }),
+    stop(APOIO_PERTO, at("16:40"), at("17:20"), { isFuelStop: true }),
+    stop(APOIO_PERTO, at("17:30"), at("18:20"), { baseName: "Base Bacabal" }),
+    endAt(CASA, at("22:00"))
+  ]);
+  expect(out.stops.some((s) => s.support)).toBe(false);
+});
+
+test("estacionado por dias e saiu de manhã: o início é a saída, não a meia-noite", () => {
+  const route = [
+    { latitude: CASA[0], longitude: CASA[1], timestamp: at("08:53"), speed: 0 },
+    { latitude: OBRA[0], longitude: OBRA[1], timestamp: at("09:25"), speed: 38 }
+  ];
+  const out = run([point("start", CASA, at("12:04", "2026-12-12")), stop(OBRA, at("09:02"), at("09:24")), stop(OBRA, at("13:00"), at("16:00")), endAt(CASA, at("17:30"))], { route });
+  expect(out.workday!.carried).toBeUndefined();
+  expect(hm(out.workday!.start)).toBe("08:53");
+});
+
+test("parada antiga, de dias antes, no relatório não puxa o início para trás do dia", () => {
+  const route = [
+    { latitude: CASA[0], longitude: CASA[1], timestamp: at("11:56"), speed: 0 },
+    { latitude: OBRA[0], longitude: OBRA[1], timestamp: at("12:10"), speed: 30 }
+  ];
+  const out = run([stop(CASA, at("10:54", "2026-12-13"), at("11:19", "2026-12-13")), stop(OBRA, at("12:32"), at("14:36")), endAt(HOTEL, at("17:30"))], { route });
+  expect(hm(out.workday!.start)).toBe("11:56");
+});

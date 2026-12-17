@@ -22,7 +22,7 @@ export function historyStopAlerts(vehicles: Vehicle[], day: string, now: number,
         markWorkday(annotateStopsWithBases(vehicle.stops ?? [], vehicle.team?.base), { day, now, moved: true, route: vehicle.route }).stops,
         worksOf(vehicle.id)
       )
-        .filter((stop) => stop.kind === "stop" && !stop.anchor && !stop.rest && !stop.meal && !stop.plan?.inside && stop.durationMinutes >= ALERT_FROM_MIN)
+        .filter((stop) => stop.kind === "stop" && !stop.anchor && !stop.rest && !stop.meal && !stop.support && !stop.plan?.inside && stop.durationMinutes >= ALERT_FROM_MIN)
         .map((stop): OperationAlert => {
           const minutes = stop.durationMinutes;
           return {

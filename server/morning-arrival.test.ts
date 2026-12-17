@@ -59,3 +59,14 @@ test("SNQ1J62: a jornada começa às 07:22 e a parada na base conta como trabalh
   expect(out.workday).toEqual({ start: at("07:22"), end: at("18:30"), minutes: 668, arrived: true });
   expect(out.stops[0].rest).toBeFalsy();
 });
+
+test("se o carro rodou antes da primeira parada, é o primeiro sinal do dia que chegou, não a parada", () => {
+  const start: StopPoint = { index: 1, kind: "start", ...A_900M, timestamp: at("08:23"), durationMinutes: 0, label: "1", title: "Início" };
+  const [first, second] = markMorningArrival([start, stop("09:55", "10:39", { latitude: -3.7 })], "2026-12-16", lastNight(BASE));
+  expect([first.sleptElsewhere, second.sleptElsewhere]).toEqual([true, undefined]);
+});
+
+test("início colado na meia-noite não é chegada de manhã", () => {
+  const start: StopPoint = { index: 1, kind: "start", ...A_900M, timestamp: at("00:00"), durationMinutes: 0, label: "1", title: "Início" };
+  expect(markMorningArrival([start], "2026-12-16", lastNight(BASE))).toEqual([start]);
+});

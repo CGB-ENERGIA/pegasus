@@ -45,6 +45,8 @@ export interface StopPoint {
   sleptElsewhere?: boolean;
   /** A parada de almoço do dia: no meio da jornada e descontada dela. */
   meal?: boolean;
+  /** Parada no meio do turno no lugar onde a equipe descansa: ponto de apoio, não serviço de campo. */
+  support?: boolean;
   /** Parada de trabalho comparada com a programação do SGPO; ausente quando não dá para afirmar. */
   plan?: { inside: boolean; distanceM: number };
 }

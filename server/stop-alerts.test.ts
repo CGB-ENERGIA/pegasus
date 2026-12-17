@@ -82,3 +82,15 @@ test("equipe sem programação continua com o alerta comum", () => {
   const alerts = historyStopAlerts([vehicle(stops)], "2026-12-16", now, () => null);
   expect(alerts.map((alert) => alert.title)).toEqual(["Parada prolongada"]);
 });
+
+test("parada no lugar onde a equipe descansa é ponto de apoio e não alerta", () => {
+  const stops = [
+    stop(CASA, "00:00", "07:00"),
+    stop(OBRA, "08:00", "10:00"),
+    stop(OBRA, "15:00", "15:45"),
+    stop(CASA, "16:00", "17:00"),
+    stop(CASA, "18:30", "23:59")
+  ];
+  const alerts = historyStopAlerts([vehicle(stops)], "2026-12-16", now);
+  expect(alerts.map((alert) => alert.detail)).toEqual(["45 min parado · ABC1D23", "2.0 h parado · ABC1D23"]);
+});

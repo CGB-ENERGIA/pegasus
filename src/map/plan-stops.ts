@@ -24,7 +24,7 @@ export function annotateStopsWithPlan(stops: StopPoint[], works: PlannedWork[] |
 
   return stops.map((stop) => {
     if (stop.kind !== "stop" || stop.anchor || !(stop.durationMinutes > 0)) return stop;
-    if (stop.rest || stop.meal || stop.baseName || stop.isFuelStop || stop.isHotelStop) return stop;
+    if (stop.rest || stop.meal || stop.support || stop.baseName || stop.isFuelStop || stop.isHotelStop) return stop;
     let inside = false;
     let nearest = Infinity;
     for (const work of known) {

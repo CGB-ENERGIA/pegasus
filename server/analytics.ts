@@ -413,7 +413,7 @@ export async function buildRangeAnalytics(
       const withBases = annotateStopsWithBases(withPlaces, vehicle.team?.base);
       // Tempo na base não é campo.
       const workStops = markWorkday(withBases, { day, now: Date.now(), moved: true, route: vehicle.route }).stops.filter(
-        (stop) => !stop.rest && !stop.meal && !stop.baseName
+        (stop) => !stop.rest && !stop.meal && !stop.support && !stop.baseName
       );
       const fuelStops = workStops.filter((stop) => stop.isFuelStop && stop.durationMinutes > 0);
       const hotelStops = workStops.filter((stop) => stop.isHotelStop && stop.durationMinutes > 0);

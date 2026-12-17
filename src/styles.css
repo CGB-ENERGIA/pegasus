@@ -2588,6 +2588,11 @@ button {
   box-shadow: 0 0 0 1px #c9a46a;
 }
 
+.history-event.support i {
+  background: #8aa4b8;
+  box-shadow: 0 0 0 1px #8aa4b8;
+}
+
 .history-event.plan-in i {
   background: #8fd14f;
   box-shadow: 0 0 0 1px #8fd14f;

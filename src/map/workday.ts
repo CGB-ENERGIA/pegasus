@@ -3,7 +3,8 @@ import { distanceMeters } from "./fuel";
 
 /**
  * Jornada da equipe num dia: começa quando o veículo sai de onde dormiu e termina quando chega
- * para dormir de novo. O que fica fora disso é descanso, não parada de trabalho.
+ * para dormir de novo. O que fica fora disso é descanso, não parada de trabalho. Turno que vira
+ * a noite é contado em cada dia pelo que aconteceu nele, com o descanso longo no meio descontado.
  */
 export interface Workday {
   start: number;
@@ -15,6 +16,10 @@ export interface Workday {
   lunchMinutes?: number;
   /** A jornada começa no primeiro sinal do dia, com o veículo chegando a um lugar onde não dormiu. */
   arrived?: boolean;
+  /** O veículo já estava rodando na virada do dia: é a continuação do turno de ontem. */
+  carried?: boolean;
+  /** O veículo segue rodando depois da meia-noite: o turno continua no dia seguinte. */
+  continues?: boolean;
 }
 
 export interface WorkdayContext {
@@ -46,6 +51,16 @@ const LUNCH_MIN = 30;
 const LUNCH_MAX = 150;
 /** Jornada até isso não tem intervalo de almoço obrigatório (CLT, art. 71). */
 const LUNCH_ABOVE_MIN = 6 * 60;
+/** Ninguém almoça antes de trabalhar isso desde que o turno começou (ou voltou do descanso). */
+const LUNCH_AFTER = 2 * HOUR;
+/** Rodando na virada: o primeiro sinal é desta janela em volta da meia-noite, sem descanso longo antes. */
+const CARRIED_BEFORE = 3 * HOUR;
+const CARRIED_AFTER = 30 * MIN;
+/** Terminar nesta folga antes da meia-noite, sem estar parado, é turno que continua. */
+const CONTINUES_WITHIN = 30 * MIN;
+/** Ponto de apoio: parada tão perto assim do lugar onde a equipe descansa, no meio do turno. */
+const SUPPORT_M = 250;
+const SUPPORT_MIN = 15;
 
 const samePlace = (a: StopPoint, b: StopPoint) => distanceMeters(a.latitude, a.longitude, b.latitude, b.longitude) <= SAME_PLACE_M;
 const leftAt = (stop: StopPoint) => stop.timestamp + (stop.stayMinutes ?? stop.durationMinutes) * MIN;
@@ -63,14 +78,27 @@ export function markWorkday(input: StopPoint[], context: WorkdayContext): { work
     return { workday: null, stops: input.map((stop) => (isStay(stop) ? { ...stop, rest: true } : stop)) };
   }
 
+  // O primeiro sinal do dia: o início, ou a primeira parada quando o início já veio colado nela.
+  const firstSignal = input
+    .filter((point) => point.kind === "start" || isStay(point))
+    .sort((a, b) => a.timestamp - b.timestamp)[0];
+  const arrived = Boolean(firstSignal?.sleptElsewhere);
+  const carried =
+    !arrived &&
+    Boolean(startPoint) &&
+    firstSignal === startPoint &&
+    startPoint!.timestamp > dayStart - CARRIED_BEFORE &&
+    startPoint!.timestamp <= dayStart + CARRIED_AFTER;
+
   // Início: a saída do lugar onde amanheceu (encadeia manobras no mesmo lugar, até o meio-dia).
   let start: number | null = null;
   const first = stays[0];
   const origin = startPoint ?? first;
-  const arrived = Boolean(first?.sleptElsewhere);
-  if (first && arrived) {
-    start = first.timestamp;
-  } else if (first && origin && samePlace(first, origin) && first.timestamp < dayStart + 12 * HOUR && first.timestamp - origin.timestamp < 30 * MIN) {
+  if (arrived && firstSignal) {
+    start = firstSignal.timestamp;
+  } else if (carried) {
+    start = Math.max(startPoint!.timestamp, dayStart);
+  } else if (first && origin && samePlace(first, origin) && leftAt(first) > dayStart && first.timestamp < dayStart + 12 * HOUR && first.timestamp - origin.timestamp < 30 * MIN) {
     start = leftAt(first);
     for (const stay of stays.slice(1)) {
       if (samePlace(stay, first) && stay.timestamp - start < 30 * MIN && stay.timestamp < dayStart + 12 * HOUR) start = leftAt(stay);
@@ -79,19 +107,30 @@ export function markWorkday(input: StopPoint[], context: WorkdayContext): { work
   }
   if (start === null) {
     const moving = context.route.find((point) => (point.speed || 0) >= 5 && point.timestamp >= dayStart);
-    start = moving?.timestamp ?? startPoint?.timestamp ?? first?.timestamp ?? null;
+    // A rota resumida pode ter perdido a manhã: movimento depois da primeira parada não é o início.
+    const trusted = moving && (!first || moving.timestamp <= first.timestamp) ? moving.timestamp : null;
+    // Sem movimento confiável: o primeiro sinal do dia. Se o "início" é de dias atrás (parado por dias),
+    // o dia só começa quando a rota passa a ter pontos.
+    const firstRoute = context.route.find((point) => point.timestamp >= dayStart)?.timestamp ?? null;
+    const anchor = startPoint && startPoint.timestamp >= dayStart ? startPoint.timestamp : firstRoute;
+    start = trusted ?? anchor ?? first?.timestamp ?? null;
   }
   if (start === null) return { workday: null, stops: input };
-  const startedAt = start;
+  const startedAt = Math.max(start, dayStart);
 
   // Fim: a chegada ao lugar onde vai dormir.
   const after = stays.filter((stay) => stay.timestamp >= startedAt);
   const evening = dayStart + EARLIEST_END_HOUR * HOUR;
   const last = after[after.length - 1];
+  // O fim do relatório traz a hora em que a última parada terminou; a chegada é quando ela começou.
+  const endAt = endPoint ? { ...endPoint, timestamp: endPoint.timestamp - Math.max(0, endPoint.durationMinutes) * MIN } : null;
   let arrival: StopPoint | null =
-    after.find((stay) => stay.timestamp >= evening && (stay.stayMinutes ?? stay.durationMinutes) >= OVERNIGHT_MIN) ?? null;
-  if (!arrival && endPoint && endPoint.timestamp >= evening && (!last || endPoint.timestamp >= leftAt(last)) && (!isToday || context.now - endPoint.timestamp >= SETTLED_TODAY)) {
-    arrival = endPoint;
+    after.find((stay) => stay.timestamp >= evening && (stay.stayMinutes ?? stay.durationMinutes) >= OVERNIGHT_MIN) ??
+    // Parada longa que atravessa o fim do dia encerra a jornada onde começou, a qualquer hora.
+    after.find((stay) => leftAt(stay) >= dayEnd && (stay.stayMinutes ?? stay.durationMinutes) >= NIGHT_REST_MIN) ??
+    null;
+  if (!arrival && endAt && endAt.timestamp >= evening && (!last || endAt.timestamp >= leftAt(last)) && (!isToday || context.now - endAt.timestamp >= SETTLED_TODAY)) {
+    arrival = endAt;
   }
   if (!arrival && last && last.timestamp >= evening && (!isToday || context.now - last.timestamp >= SETTLED_TODAY)) {
     arrival = last;
@@ -110,21 +149,27 @@ export function markWorkday(input: StopPoint[], context: WorkdayContext): { work
       }
     }
   } else if (!isToday) {
-    const lastGps = context.route[context.route.length - 1]?.timestamp ?? 0;
-    end = Math.max(startedAt, last ? leftAt(last) : 0, endPoint?.timestamp ?? 0, lastGps);
+    const lastGps = endAt ? 0 : (context.route[context.route.length - 1]?.timestamp ?? 0);
+    end = Math.max(startedAt, last ? Math.min(leftAt(last), dayEnd) : 0, endAt?.timestamp ?? 0, lastGps);
   }
+  // Ainda rodando perto da meia-noite: o turno segue no dia seguinte e este dia fecha às 24h.
+  const finalStay = arrival && arrival.kind === "stop" ? (arrival.stayMinutes ?? arrival.durationMinutes) : 0;
+  const continues = end !== null && end >= dayEnd - CONTINUES_WITHIN && finalStay < NIGHT_REST_MIN;
+  if (end !== null) end = continues ? dayEnd : Math.min(end, dayEnd);
 
   const nightEnd = dayStart + 5 * HOUR;
   const isNightSleep = (stay: StopPoint) =>
     (stay.stayMinutes ?? stay.durationMinutes) >= NIGHT_REST_MIN && stay.timestamp < nightEnd && leftAt(stay) > dayStart;
 
   let midRest = 0;
+  const restEnds: number[] = [];
   const marked = input.map((stop): StopPoint => {
     if (!isStay(stop)) return stop;
     const outside = leftAt(stop) <= startedAt || (end !== null && stop.timestamp >= end);
     if (outside) return { ...stop, rest: true };
     if (isNightSleep(stop)) {
       midRest += Math.min(leftAt(stop), end ?? context.now) - Math.max(stop.timestamp, startedAt);
+      restEnds.push(leftAt(stop));
       return { ...stop, rest: true };
     }
     return stop;
@@ -140,18 +185,30 @@ export function markWorkday(input: StopPoint[], context: WorkdayContext): { work
       const since = stop.timestamp - dayStart;
       if (since < LUNCH_FROM || since > LUNCH_UNTIL) continue;
       if (stop.durationMinutes < LUNCH_MIN || stop.durationMinutes > LUNCH_MAX) continue;
+      // Só vale depois de umas horas de trabalho no turno, contadas desde a volta do último descanso.
+      const blockStart = Math.max(startedAt, ...restEnds.filter((end) => end <= stop.timestamp));
+      if (stop.timestamp - blockStart < LUNCH_AFTER) continue;
       if (!lunch || (stop.isHotelStop && !lunch.isHotelStop) || (Boolean(stop.isHotelStop) === Boolean(lunch.isHotelStop) && stop.durationMinutes > lunch.durationMinutes)) lunch = stop;
     }
   }
   const lunchMinutes = lunch ? lunch.durationMinutes : 0;
-  const stops = lunch ? marked.map((stop) => (stop === lunch ? { ...stop, meal: true } : stop)) : marked;
+  // Ponto de apoio: parada no meio do turno no lugar onde a equipe descansa não é serviço de campo.
+  const restPlaces = marked.filter((stop) => stop.rest && (stop.stayMinutes ?? stop.durationMinutes) >= NIGHT_REST_MIN);
+  const stops = marked.map((stop): StopPoint => {
+    if (stop === lunch) return { ...stop, meal: true };
+    if (!isStay(stop) || stop.rest || stop.isFuelStop || stop.isHotelStop || stop.baseName || stop.durationMinutes < SUPPORT_MIN) return stop;
+    const atRestPlace = restPlaces.some((place) => distanceMeters(place.latitude, place.longitude, stop.latitude, stop.longitude) <= SUPPORT_M);
+    return atRestPlace ? { ...stop, support: true } : stop;
+  });
   return {
     workday: {
       start: startedAt,
       end,
       minutes: Math.max(0, Math.round((until - startedAt - midRest) / MIN) - lunchMinutes),
       ...(lunchMinutes ? { lunchMinutes } : {}),
-      ...(arrived ? { arrived } : {})
+      ...(arrived ? { arrived } : {}),
+      ...(carried ? { carried } : {}),
+      ...(continues ? { continues } : {})
     },
     stops
   };

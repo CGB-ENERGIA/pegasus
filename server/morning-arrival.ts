@@ -42,8 +42,9 @@ export function lastKnownBefore(segments: SegmentLike[], day: string): Known | n
 export function markMorningArrival(stops: StopPoint[], day: string, previous: Known | null): StopPoint[] {
   const dayStart = startOf(day);
   if (!previous || dayStart - previous.timestamp > MAX_SIGNAL_AGE_H * HOUR) return stops;
+  // O primeiro sinal do dia: o início, ou a primeira parada quando o início veio colado nela.
   const first = stops
-    .filter((stop) => stop.kind === "stop" && !stop.anchor && stop.durationMinutes > 0)
+    .filter((stop) => stop.kind === "start" || (stop.kind === "stop" && !stop.anchor && stop.durationMinutes > 0))
     .sort((a, b) => a.timestamp - b.timestamp)[0];
   if (!first || first.timestamp < dayStart + EARLIEST_ARRIVAL_HOUR * HOUR || first.timestamp > dayStart + LATEST_ARRIVAL_HOUR * HOUR) return stops;
   if (distanceMeters(previous.latitude, previous.longitude, first.latitude, first.longitude) <= SAME_PLACE_M) return stops;
