@@ -51,3 +51,35 @@ export function annotateStopsWithBases(stops: StopPoint[], homeBase: string | un
     };
   });
 }
+
+function formatMinutes(minutes: number) {
+  return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)}h${String(minutes % 60).padStart(2, "0")}`;
+}
+
+/**
+ * Um pino por base. `visible` são as bases da camada (vazio = camada desligada) e `stops`, as paradas
+ * do veículo selecionado: a base onde ele parou aparece sempre, com o total do dia na etiqueta.
+ */
+export function baseMarkers(visible: Base[], stops: StopPoint[]): Array<{ base: Base; label: string }> {
+  const byCode = new Map<string, StopPoint[]>();
+  for (const stop of stops) {
+    if (!stop.baseName) continue;
+    const base = nearestBase(stop.latitude, stop.longitude);
+    if (base) byCode.set(base.code, [...(byCode.get(base.code) ?? []), stop]);
+  }
+  return BASES.filter((base) => byCode.has(base.code) || visible.some((item) => item.code === base.code)).map((base) => {
+    const here = byCode.get(base.code);
+    if (!here) return { base, label: `Base ${base.name}` };
+    const work = here.filter((stop) => !stop.rest);
+    if (!work.length) return { base, label: `Base ${base.name}\nDescanso` };
+    const total = work.reduce((sum, stop) => sum + stop.durationMinutes, 0);
+    return { base, label: `Base ${base.name}\n${formatMinutes(total)} · ${work.length} ${work.length === 1 ? "parada" : "paradas"}` };
+  });
+}
+
+/** O que a bolinha de uma parada na base mostra ao passar o mouse: "07:24 às 08:06 · 42 min". */
+export function baseStopLabel(stop: StopPoint, timeZone?: string): string {
+  const time = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone });
+  const period = `${time.format(stop.timestamp)} às ${time.format(stop.timestamp + (stop.stayMinutes ?? stop.durationMinutes) * 60_000)}`;
+  return stop.rest ? `Descanso · ${period}` : `${period} · ${formatMinutes(stop.durationMinutes)}`;
+}

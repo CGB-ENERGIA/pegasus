@@ -4,7 +4,7 @@ import { applyBasemap, BASEMAPS, type BasemapId } from "../map/basemaps";
 import { distanceMeters } from "../map/fuel";
 import { vehicleMoved } from "../map/movement";
 import { pointAtPlayback, readableRoute, routeUntilPlayback } from "../map/playback";
-import type { Base } from "../map/bases";
+import { baseMarkers, baseStopLabel, nearestBase, type Base } from "../map/bases";
 import { planFeatures } from "../map/plan-areas";
 import type { Coordinate, FuelStation, Hotel, StopPoint, TeamPlan, Vehicle } from "../types";
 
@@ -820,8 +820,9 @@ async function installOperationalLayers(map: Map) {
       "text-field": ["get", "label"],
       "text-size": 11,
       "text-font": MAP_TEXT_FONTS,
-      "text-offset": [0, -4.6],
-      "text-anchor": "bottom",
+      "text-offset": [0, 0.35],
+      "text-anchor": "top",
+      "text-max-width": 14,
       "text-optional": true
     },
     paint: {
@@ -1013,27 +1014,15 @@ async function installOperationalLayers(map: Map) {
     }
   });
   add({
-    id: "stop-base-pins",
-    type: "symbol",
+    id: "stop-base-dots",
+    type: "circle",
     source: "stops",
     filter: ["==", ["get", "isBase"], true],
-    layout: {
-      "icon-image": "base-pin",
-      "icon-size": ["case", ["==", ["get", "active"], true], 1.15, 1],
-      "icon-anchor": "bottom",
-      "icon-allow-overlap": true,
-      "icon-ignore-placement": true,
-      "text-field": ["get", "durationLabel"],
-      "text-size": 11,
-      "text-font": MAP_TEXT_FONTS,
-      "text-offset": [0, 0.35],
-      "text-anchor": "top",
-      "text-optional": true
-    },
     paint: {
-      "text-color": "#ffffff",
-      "text-halo-color": "#121010",
-      "text-halo-width": 1.6
+      "circle-radius": ["case", ["==", ["get", "active"], true], 9, 6.5],
+      "circle-color": "#7c5cff",
+      "circle-stroke-width": 2.2,
+      "circle-stroke-color": "#ffffff"
     }
   });
   applyRoutePaint(map);
@@ -1313,6 +1302,20 @@ export function OperationsMap({
       map.on("mouseleave", "plan-areas", () => {
         planPopup.remove();
       });
+      map.on("mousemove", "stop-base-dots", (event) => {
+        const feature = event.features?.[0];
+        if (!feature || feature.geometry.type !== "Point") return;
+        map.getCanvas().style.cursor = "pointer";
+        const [longitude, latitude] = feature.geometry.coordinates as [number, number];
+        hoverPopup
+          .setLngLat([longitude, latitude])
+          .setHTML(`<div class="vehicle-hover-card"><span>${escapeHtml(String(feature.properties?.hoverLabel ?? ""))}</span></div>`)
+          .addTo(map);
+      });
+      map.on("mouseleave", "stop-base-dots", () => {
+        map.getCanvas().style.cursor = "";
+        hoverPopup.remove();
+      });
     };
 
     map.on("load", () => {
@@ -1385,6 +1388,7 @@ export function OperationsMap({
           isFuelStop: Boolean(stop.isFuelStop),
           isHotelStop: Boolean(stop.isHotelStop),
           isBase: Boolean(stop.baseName),
+          hoverLabel: stop.baseName ? baseStopLabel(stop) : "",
           durationLabel:
             idleDay && !stop.isFuelStop && !stop.isHotelStop
               ? "Não trabalhou"
@@ -1641,7 +1645,7 @@ export function OperationsMap({
         ? [
             {
               type: "Feature" as const,
-              properties: { label: focus.label },
+              properties: { label: focus.close && nearestBase(focus.latitude, focus.longitude) ? "" : focus.label },
               geometry: { type: "Point" as const, coordinates: [focus.longitude, focus.latitude] }
             }
           ]
@@ -1665,13 +1669,13 @@ export function OperationsMap({
     const source = mapRef.current?.getSource("bases") as GeoJSONSource | undefined;
     source?.setData({
       type: "FeatureCollection",
-      features: bases.map((base) => ({
+      features: baseMarkers(bases, selectedId ? playbackStops : []).map(({ base, label }) => ({
         type: "Feature" as const,
-        properties: { label: `Base ${base.name}` },
+        properties: { label },
         geometry: { type: "Point" as const, coordinates: [base.longitude, base.latitude] }
       }))
     });
-  }, [bases, layersEpoch]);
+  }, [bases, selectedId, playbackStops, layersEpoch]);
 
   // Programação do SGPO: a região (raio) de cada obra; com um veículo escolhido, só a dele.
   useEffect(() => {
@@ -1758,6 +1762,7 @@ export function OperationsMap({
             isFuelStop: Boolean(stop.isFuelStop),
             isHotelStop: Boolean(stop.isHotelStop),
             isBase: Boolean(stop.baseName),
+            hoverLabel: stop.baseName ? baseStopLabel(stop) : "",
             durationLabel:
               idleDay && !stop.isFuelStop && !stop.isHotelStop
                 ? "Não trabalhou"

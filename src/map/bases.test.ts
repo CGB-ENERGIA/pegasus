@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { StopPoint } from "../types";
-import { annotateStopsWithBases, BASES, nearestBase } from "./bases";
+import { annotateStopsWithBases, baseMarkers, BASES, baseStopLabel, nearestBase } from "./bases";
 
 const stop = (latitude: number, longitude: number, extra: Partial<StopPoint> = {}): StopPoint => ({
   index: 1, kind: "stop", latitude, longitude, timestamp: 0, durationMinutes: 40, label: "1", title: "Parada", ...extra
@@ -38,4 +38,42 @@ test("abastecimento confirmado pelo cartão continua sendo abastecimento", () =>
 test("longe das bases, início, fim e ponto do relatório não mudam", () => {
   const items = [stop(-4.9, -43.1), stop(-3.6818, -45.39644, { kind: "end" }), stop(-3.6818, -45.39644, { anchor: true })];
   expect(annotateStopsWithBases(items, "STI")).toEqual(items);
+});
+
+const at = (hhmm: string) => Date.parse(`2026-12-16T${hhmm}:00-03:00`);
+const STI = BASES.find((base) => base.code === "STI")!;
+const naBase = (from: string, minutes: number, extra: Partial<StopPoint> = {}) =>
+  stop(STI.latitude, STI.longitude, { timestamp: at(from), durationMinutes: minutes, baseName: "Base Santa Inês", ...extra });
+
+test("sem veículo selecionado: um pino por base, só com o nome", () => {
+  const markers = baseMarkers(BASES, []);
+  expect(markers).toHaveLength(6);
+  expect(markers.map((marker) => marker.label)).toContain("Base Santa Inês");
+});
+
+test("com duas paradas na mesma base: continua um pino, com o total", () => {
+  const markers = baseMarkers(BASES, [naBase("07:24", 42), naBase("16:10", 21)]);
+  expect(markers).toHaveLength(6);
+  expect(markers.find((marker) => marker.base.code === "STI")!.label).toBe("Base Santa Inês\n1h03 · 2 paradas");
+  expect(markers.find((marker) => marker.base.code === "BCB")!.label).toBe("Base Bacabal");
+});
+
+test("uma parada curta fica em minutos, no singular", () => {
+  expect(baseMarkers([STI], [naBase("07:24", 34)])[0].label).toBe("Base Santa Inês\n34 min · 1 parada");
+});
+
+test("o pernoite não entra no total; sozinho, aparece como descanso", () => {
+  expect(baseMarkers([STI], [naBase("07:24", 42), naBase("19:00", 600, { rest: true })])[0].label).toBe("Base Santa Inês\n42 min · 1 parada");
+  expect(baseMarkers([STI], [naBase("19:00", 600, { rest: true })])[0].label).toBe("Base Santa Inês\nDescanso");
+});
+
+test("com a camada desligada, só aparece a base onde o veículo parou", () => {
+  expect(baseMarkers([], [naBase("07:24", 42)]).map((marker) => marker.base.code)).toEqual(["STI"]);
+  expect(baseMarkers([], [])).toEqual([]);
+});
+
+test("texto da bolinha: chegada, saída e duração", () => {
+  expect(baseStopLabel(naBase("07:24", 42), "America/Fortaleza")).toBe("07:24 às 08:06 · 42 min");
+  expect(baseStopLabel(naBase("19:00", 135, { rest: true }), "America/Fortaleza")).toBe("Descanso · 19:00 às 21:15");
+  expect(baseStopLabel(naBase("08:00", 90, { durationMinutes: 60, stayMinutes: 90 }), "America/Fortaleza")).toBe("08:00 às 09:30 · 1h00");
 });
