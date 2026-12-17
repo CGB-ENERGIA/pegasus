@@ -4,7 +4,7 @@ import { applyBasemap, BASEMAPS, type BasemapId } from "../map/basemaps";
 import { distanceMeters } from "../map/fuel";
 import { vehicleMoved } from "../map/movement";
 import { pointAtPlayback, readableRoute, routeUntilPlayback } from "../map/playback";
-import { baseMarkers, nearestBase, type Base } from "../map/bases";
+import { baseMarkers, baseStopDots, nearestBase, type Base } from "../map/bases";
 import { circle, planFeatures } from "../map/plan-areas";
 import type { Coordinate, FuelStation, Hotel, StopPoint, TeamPlan, Vehicle } from "../types";
 
@@ -601,6 +601,7 @@ async function installOperationalLayers(map: Map) {
     "hotels",
     "bases",
     "base-areas",
+    "base-stops",
     "plan-areas",
     "plan-points",
     "focus",
@@ -1026,6 +1027,32 @@ async function installOperationalLayers(map: Map) {
       "text-halo-width": 1.4
     }
   });
+  add({
+    id: "base-stop-dots",
+    type: "circle",
+    source: "base-stops",
+    minzoom: 12,
+    paint: {
+      "circle-radius": 9,
+      "circle-color": "#0b0b0b",
+      "circle-stroke-width": 2,
+      "circle-stroke-color": "#ffffff"
+    }
+  });
+  add({
+    id: "base-stop-numbers",
+    type: "symbol",
+    source: "base-stops",
+    minzoom: 12,
+    layout: {
+      "text-field": ["get", "number"],
+      "text-size": 11,
+      "text-font": MAP_TEXT_FONTS,
+      "text-allow-overlap": true,
+      "text-ignore-placement": true
+    },
+    paint: { "text-color": "#ffffff" }
+  });
   applyRoutePaint(map);
 
   // Frota por último (acima de postos/paradas).
@@ -1303,7 +1330,36 @@ export function OperationsMap({
       map.on("mouseleave", "plan-areas", () => {
         planPopup.remove();
       });
+      const baseStopHtml = (properties: Record<string, unknown> | null | undefined) => {
+        const lines = [
+          `<strong>${escapeHtml(String(properties?.title ?? ""))}</strong>`,
+          ...String(properties?.lines ?? "").split("\n").map((line) => `<span>${escapeHtml(line)}</span>`)
+        ].join("");
+        return `<div class="vehicle-hover-card">${lines}</div>`;
+      };
+      // Clique deixa os detalhes abertos (e é o que funciona no celular); o mouse só espia.
+      const pinned = new maplibregl.Popup({ closeButton: true, closeOnClick: true, offset: 14, className: "vehicle-hover-popup base-stop-popup", maxWidth: "260px" });
+      map.on("mousemove", "base-stop-dots", (event) => {
+        const feature = event.features?.[0];
+        if (!feature || feature.geometry.type !== "Point" || pinned.isOpen()) return;
+        map.getCanvas().style.cursor = "pointer";
+        const [longitude, latitude] = feature.geometry.coordinates as [number, number];
+        hoverPopup.setLngLat([longitude, latitude]).setHTML(baseStopHtml(feature.properties)).addTo(map);
+      });
+      map.on("mouseleave", "base-stop-dots", () => {
+        map.getCanvas().style.cursor = "";
+        hoverPopup.remove();
+      });
+      map.on("click", "base-stop-dots", (event) => {
+        const feature = event.features?.[0];
+        if (!feature || feature.geometry.type !== "Point") return;
+        const [longitude, latitude] = feature.geometry.coordinates as [number, number];
+        hoverPopup.remove();
+        pinned.setLngLat([longitude, latitude]).setHTML(baseStopHtml(feature.properties)).addTo(map);
+      });
       map.on("mousemove", "base-areas", (event) => {
+        // Em cima de um ponto valem os detalhes daquela parada, não o resumo da base.
+        if (pinned.isOpen() || map.queryRenderedFeatures(event.point, { layers: ["base-stop-dots"] }).length) return;
         const properties = event.features?.[0]?.properties;
         const details = String(properties?.details ?? "");
         if (!details) return;
@@ -1314,7 +1370,7 @@ export function OperationsMap({
         hoverPopup.setLngLat(event.lngLat).setHTML(`<div class="vehicle-hover-card">${lines}</div>`).addTo(map);
       });
       map.on("mouseleave", "base-areas", () => {
-        hoverPopup.remove();
+        if (!map.getCanvas().style.cursor) hoverPopup.remove();
       });
     };
 
@@ -1673,6 +1729,14 @@ export function OperationsMap({
         type: "Feature" as const,
         properties: { label },
         geometry: { type: "Point" as const, coordinates: [base.longitude, base.latitude] }
+      }))
+    });
+    (map?.getSource("base-stops") as GeoJSONSource | undefined)?.setData({
+      type: "FeatureCollection",
+      features: baseStopDots(selectedId ? playbackStops : []).map((dot) => ({
+        type: "Feature" as const,
+        properties: { number: dot.number, title: dot.title, lines: dot.lines.join("\n") },
+        geometry: { type: "Point" as const, coordinates: [dot.longitude, dot.latitude] }
       }))
     });
     (map?.getSource("base-areas") as GeoJSONSource | undefined)?.setData({

@@ -4114,3 +4114,13 @@ button {
   background: #9b8cf0;
   box-shadow: 0 0 0 1px #9b8cf0;
 }
+
+/* Detalhes de uma parada na base, fixados com clique. */
+.base-stop-popup .vehicle-hover-card {
+  padding-right: 22px;
+}
+
+/* O balão de passar o mouse não pode roubar o clique do ponto que está embaixo dele. */
+.vehicle-hover-popup:not(.base-stop-popup) {
+  pointer-events: none;
+}

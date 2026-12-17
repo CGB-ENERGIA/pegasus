@@ -97,3 +97,59 @@ export function baseStopLabel(stop: StopPoint, timeZone?: string): string {
   const period = `${time.format(stop.timestamp)} às ${time.format(stop.timestamp + (stop.stayMinutes ?? stop.durationMinutes) * 60_000)}`;
   return stop.rest ? `Descanso · ${period}` : `${period} · ${formatMinutes(stop.durationMinutes)}`;
 }
+
+/** Distância mínima entre dois pontos desenhados, para um não cobrir o outro. */
+const DOT_GAP_M = 30;
+
+export interface BaseStopDot {
+  latitude: number;
+  longitude: number;
+  /** Ordem da parada naquela base, no dia; vazio para o pernoite. */
+  number: string;
+  title: string;
+  lines: string[];
+}
+
+/** Um ponto por parada feita em base, com o que mostrar ao passar o mouse ou clicar. */
+export function baseStopDots(stops: StopPoint[], timeZone?: string): BaseStopDot[] {
+  const time = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone });
+  const here = stops
+    .flatMap((stop) => {
+      const base = stop.baseName ? nearestBase(stop.latitude, stop.longitude) : null;
+      return base ? [{ stop, base }] : [];
+    })
+    .sort((a, b) => a.stop.timestamp - b.stop.timestamp);
+
+  const total = new Map<string, number>();
+  for (const { stop, base } of here) if (!stop.rest) total.set(base.code, (total.get(base.code) ?? 0) + 1);
+
+  const seen = new Map<string, number>();
+  const dots: BaseStopDot[] = [];
+  for (const { stop, base } of here) {
+    let { latitude, longitude } = stop;
+    // Parada quase em cima de outra: afasta em volta do ponto do GPS até achar espaço.
+    for (let attempt = 1; attempt <= 24; attempt++) {
+      if (dots.every((dot) => distanceMeters(dot.latitude, dot.longitude, latitude, longitude) > DOT_GAP_M)) break;
+      const radius = (DOT_GAP_M + 6) * Math.ceil(attempt / 6);
+      const angle = (attempt % 6) * (Math.PI / 3);
+      latitude = stop.latitude + (radius * Math.sin(angle)) / 111_320;
+      longitude = stop.longitude + (radius * Math.cos(angle)) / (111_320 * Math.cos((stop.latitude * Math.PI) / 180));
+    }
+    const left = stop.timestamp + (stop.stayMinutes ?? stop.durationMinutes) * 60_000;
+    const period = [`Chegou às ${time.format(stop.timestamp)}`, `Saiu às ${time.format(left)}`];
+    if (stop.rest) {
+      dots.push({ latitude, longitude, number: "", title: `Base ${base.name} · Descanso`, lines: [...period, "Fora da jornada"] });
+      continue;
+    }
+    const order = (seen.get(base.code) ?? 0) + 1;
+    seen.set(base.code, order);
+    dots.push({
+      latitude,
+      longitude,
+      number: String(order),
+      title: `Base ${base.name} · Parada ${order} de ${total.get(base.code)}`,
+      lines: [...period, `Ficou ${formatMinutes(stop.durationMinutes)}`]
+    });
+  }
+  return dots;
+}

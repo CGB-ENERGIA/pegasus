@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import type { StopPoint } from "../types";
-import { annotateStopsWithBases, baseMarkers, BASES, baseStopLabel, nearestBase } from "./bases";
+import { annotateStopsWithBases, baseMarkers, BASES, baseStopDots, baseStopLabel, nearestBase } from "./bases";
+import { distanceMeters } from "./fuel";
 
 const stop = (latitude: number, longitude: number, extra: Partial<StopPoint> = {}): StopPoint => ({
   index: 1, kind: "stop", latitude, longitude, timestamp: 0, durationMinutes: 40, label: "1", title: "Parada", ...extra
@@ -94,4 +95,35 @@ test("ao passar o mouse na área aparecem os horários das paradas, em ordem", (
   const stops = [naBase("16:10", 21), naBase("07:24", 42)];
   expect(baseMarkers([STI], stops, "America/Fortaleza")[0].details).toEqual(["07:24 às 08:06 · 42 min", "16:10 às 16:31 · 21 min"]);
   expect(baseMarkers([STI], [], "America/Fortaleza")[0].details).toEqual([]);
+});
+
+test("cada parada na base vira um ponto numerado, na ordem do dia, com os detalhes", () => {
+  const dots = baseStopDots([naBase("16:10", 21, { latitude: STI.latitude - 0.001 }), naBase("07:24", 42)], "America/Fortaleza");
+  expect(dots.map((dot) => dot.number)).toEqual(["1", "2"]);
+  expect(dots[0]).toMatchObject({ title: "Base Santa Inês · Parada 1 de 2", lines: ["Chegou às 07:24", "Saiu às 08:06", "Ficou 42 min"] });
+  expect(dots[1].title).toBe("Base Santa Inês · Parada 2 de 2");
+});
+
+test("paradas quase no mesmo lugar não ficam uma em cima da outra", () => {
+  const dots = baseStopDots([naBase("07:25", 282), naBase("12:31", 357, { latitude: STI.latitude + 0.0001 }), naBase("18:00", 20)]);
+  for (let i = 0; i < dots.length; i++) {
+    for (let j = i + 1; j < dots.length; j++) {
+      expect(distanceMeters(dots[i].latitude, dots[i].longitude, dots[j].latitude, dots[j].longitude)).toBeGreaterThan(25);
+    }
+  }
+});
+
+test("a primeira parada fica exatamente onde o GPS marcou", () => {
+  const [dot] = baseStopDots([naBase("07:24", 42, { latitude: -3.6815, longitude: -45.3966 })]);
+  expect([dot.latitude, dot.longitude]).toEqual([-3.6815, -45.3966]);
+});
+
+test("pernoite na base é um ponto sem número, como descanso", () => {
+  const dots = baseStopDots([naBase("07:24", 42), naBase("19:00", 135, { rest: true, latitude: STI.latitude - 0.001 })], "America/Fortaleza");
+  expect(dots[1]).toMatchObject({ number: "", title: "Base Santa Inês · Descanso", lines: ["Chegou às 19:00", "Saiu às 21:15", "Fora da jornada"] });
+  expect(dots[0].title).toBe("Base Santa Inês · Parada 1 de 1");
+});
+
+test("paradas fora de base não viram ponto", () => {
+  expect(baseStopDots([stop(-4.9, -43.1)])).toEqual([]);
 });
