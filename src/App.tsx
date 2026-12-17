@@ -3734,10 +3734,10 @@ export default function App() {
                     )}
                   </div>
                 )}
-                {!summaryMinimized && page.kind === "quilometragem" && selectedMileage ? (
+                {!summaryMinimized && page.kind === "semana" && selectedMileage ? (
                   <MileageStrip days={mileage?.days ?? []} km={selectedMileage.km} />
                 ) : null}
-                {!summaryMinimized && page.kind === "programacao" && planDay ? (
+                {!summaryMinimized && page.kind === "semana" && planDay?.configured ? (
                   <PlanList
                     team={selectedTeamPlan}
                     stale={planDay.stale}

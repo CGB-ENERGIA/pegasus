@@ -5,9 +5,13 @@ test("primeira página é sempre o resumo", () => {
   expect(summaryPages({ mileage: false, plan: false, points: 0 })).toEqual([{ kind: "resumo", title: "Resumo" }]);
 });
 
-test("quilometragem, programação e pontos vêm depois, nessa ordem, quando existem", () => {
-  expect(summaryPages({ mileage: true, plan: true, points: 3 }).map((page) => page.title)).toEqual(["Resumo", "Quilometragem", "Programação", "Pontos do dia"]);
-  expect(summaryPages({ mileage: false, plan: true, points: 0 }).map((page) => page.kind)).toEqual(["resumo", "programacao"]);
+test("quilometragem e programação dividem uma página só, antes dos pontos", () => {
+  expect(summaryPages({ mileage: true, plan: true, points: 3 }).map((page) => page.title)).toEqual(["Resumo", "Quilometragem e programação", "Pontos do dia"]);
+});
+
+test("com só uma das duas, a página leva o nome dela", () => {
+  expect(summaryPages({ mileage: true, plan: false, points: 0 }).map((page) => page.title)).toEqual(["Resumo", "Quilometragem"]);
+  expect(summaryPages({ mileage: false, plan: true, points: 0 }).map((page) => page.title)).toEqual(["Resumo", "Programação"]);
 });
 
 test("os pontos são divididos de 5 em 5, para nenhuma página precisar de rolagem", () => {
