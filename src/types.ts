@@ -148,6 +148,8 @@ export interface PlannedWork {
   latitude: number | null;
   longitude: number | null;
   points: Array<{ code: string; latitude: number; longitude: number }>;
+  /** A coordenada do SGPO está muito longe das outras obras do mesmo município: não usar no mapa nem no desvio. */
+  suspect?: boolean;
 }
 
 export interface TeamPlan {

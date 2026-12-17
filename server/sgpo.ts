@@ -1,4 +1,5 @@
 import type { DayPlan, PlannedWork, TeamPlan } from "../src/types";
+import { distanceMeters } from "../src/map/fuel";
 import { nameParts, normalizeKey } from "./keys";
 import { store as defaultStore, type Store } from "./storage";
 
@@ -284,6 +285,70 @@ export async function readDayPlan(day: string, deps: { store?: Store } = {}) {
   };
 }
 
+// ---------------------------------------------------------------------------
+// Localização suspeita
+// ---------------------------------------------------------------------------
+
+/** Além disso das outras obras do município, a coordenada é tratada como erro de cadastro. */
+const SUSPECT_DISTANCE_M = 150_000;
+/** Locais diferentes que o município precisa ter para servir de referência. */
+const MIN_REFERENCE_PLACES = 4;
+
+const median = (values: number[]) => [...values].sort((a, b) => a - b)[values.length >> 1];
+
+/**
+ * Diz se a coordenada de uma obra está longe demais das outras obras do mesmo município.
+ * Cada ponto conta uma vez: a mesma coordenada errada repetida em várias equipes não puxa a referência.
+ */
+export function suspectChecker(reference: SgpoProgramacao[]) {
+  const places = new Map<string, Map<string, SgpoPonto>>();
+  for (const item of reference) {
+    if (!item.municipio || !item.localizacao) continue;
+    const key = normalizeKey(item.municipio);
+    const { latitude, longitude } = item.localizacao;
+    const known = places.get(key) ?? new Map<string, SgpoPonto>();
+    known.set(`${latitude.toFixed(3)},${longitude.toFixed(3)}`, { latitude, longitude });
+    places.set(key, known);
+  }
+  const centers = new Map<string, SgpoPonto>();
+  for (const [key, known] of places) {
+    if (known.size < MIN_REFERENCE_PLACES) continue;
+    const points = [...known.values()];
+    centers.set(key, { latitude: median(points.map((p) => p.latitude)), longitude: median(points.map((p) => p.longitude)) });
+  }
+  return (item: SgpoProgramacao) => {
+    if (!item.municipio || !item.localizacao) return false;
+    const center = centers.get(normalizeKey(item.municipio));
+    if (!center) return false;
+    return distanceMeters(center.latitude, center.longitude, item.localizacao.latitude, item.localizacao.longitude) > SUSPECT_DISTANCE_M;
+  };
+}
+
+const REFERENCE_DAYS_BEFORE = 20;
+const REFERENCE_DAYS_AFTER = 7;
+const REFERENCE_TTL_MS = 10 * 60_000;
+const referenceCache = new Map<string, { at: number; items: Promise<SgpoProgramacao[]> }>();
+
+/** Verificador montado com as obras guardadas em volta do dia pedido (relido a cada 10 min). */
+export async function loadSuspectChecker(day: string, deps: { store?: Store } = {}) {
+  const store = deps.store ?? defaultStore;
+  let cached = referenceCache.get(day);
+  if (!cached || Date.now() - cached.at > REFERENCE_TTL_MS) {
+    const origin = Date.parse(`${day}T12:00:00Z`);
+    const days = Array.from({ length: REFERENCE_DAYS_BEFORE + REFERENCE_DAYS_AFTER + 1 }, (_, index) =>
+      new Date(origin + (index - REFERENCE_DAYS_BEFORE) * DAY_MS).toISOString().slice(0, 10)
+    );
+    cached = {
+      at: Date.now(),
+      items: Promise.all(days.map((each) => readJson<DayFile>(store, dayKey(each)))).then((files) =>
+        files.flatMap((file) => file?.items ?? [])
+      )
+    };
+    referenceCache.set(day, cached);
+  }
+  return suspectChecker(await cached.items);
+}
+
 export interface SyncOptions {
   now?: number;
   windowBefore?: number;
@@ -401,8 +466,9 @@ export function matchVehicles(prefixes: string[], vehicles: Array<{ id: string; 
 
 const STALE_AFTER_MS = 15 * 60_000;
 
-function toWork(item: SgpoProgramacao, order: number): PlannedWork {
+function toWork(item: SgpoProgramacao, order: number, suspect: boolean): PlannedWork {
   return {
+    ...(suspect ? { suspect } : {}),
     id: item.id,
     order,
     time: item.horario,
@@ -424,7 +490,8 @@ export function buildDayPlan(
   items: SgpoProgramacao[],
   vehicles: Array<{ id: string; name: string }>,
   meta: SgpoMeta,
-  now = Date.now()
+  now = Date.now(),
+  isSuspect: (item: SgpoProgramacao) => boolean = () => false
 ): DayPlan {
   // Reprogramada (aponta para uma nova) e cancelada não entram na rota.
   const active = items.filter((item) => item.data === day && isActiveStatus(item.status) && item.reprogramadaParaId === null);
@@ -450,7 +517,7 @@ export function buildDayPlan(
       prefix,
       vehicleId,
       vehicleName: vehicleId ? (nameOf.get(vehicleId) ?? null) : null,
-      works: sorted.map((item, index) => toWork(item, index + 1))
+      works: sorted.map((item, index) => toWork(item, index + 1, isSuspect(item)))
     };
   });
 

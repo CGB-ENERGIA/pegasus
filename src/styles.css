@@ -3739,6 +3739,12 @@ button {
   flex: 1;
 }
 
+.plan-main .plan-suspect {
+  margin-top: 2px;
+  color: var(--warn);
+  line-height: 1.35;
+}
+
 .plan-list .plan-distance {
   color: var(--accent-text);
   font-weight: 650;

@@ -43,7 +43,7 @@ export function planFeatures(teams: TeamPlan[], vehicleIds: ReadonlySet<string>,
     if (selectedId ? team.vehicleId !== selectedId : !vehicleIds.has(team.vehicleId)) continue;
     for (const work of team.works) {
       const { latitude, longitude } = work;
-      if (latitude === null || longitude === null || !Number.isFinite(latitude) || !Number.isFinite(longitude)) continue;
+      if (work.suspect || latitude === null || longitude === null || !Number.isFinite(latitude) || !Number.isFinite(longitude)) continue;
       if (latitude === 0 && longitude === 0) continue;
       const reach = work.points.reduce(
         (max, point) => Math.max(max, distanceMeters(latitude, longitude, point.latitude, point.longitude) + POINT_MARGIN_M),

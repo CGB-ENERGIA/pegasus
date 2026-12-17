@@ -25,7 +25,7 @@ import { fetchFuelStations } from "./fuel-stations";
 import { pendingHistoryDays, speedingAlertsForDay, SPEED_LIMIT_KMH } from "./history";
 import { fetchHotels } from "./hotels";
 import { getLiveDashboard } from "./live";
-import { buildDayPlan, isSgpoConfigured, readDayPlan, syncSgpo } from "./sgpo";
+import { buildDayPlan, isSgpoConfigured, loadSuspectChecker, readDayPlan, syncSgpo } from "./sgpo";
 import { getRouteAvailableDays, getRoutePlayback, getVehicleDayTrace, loadFullRoutes, loadRouteDashboard } from "./route-report";
 import { planDeviation } from "../src/map/plan-deviation";
 import { onVercel, store } from "./storage";
@@ -489,12 +489,13 @@ export async function handle(request: Request): Promise<Response | null> {
     }
     try {
       // Dia passado: veículos do histórico (ids do relatório); hoje e futuro: veículos ao vivo.
-      const [{ items, meta }, dashboard] = await Promise.all([
+      const [{ items, meta }, dashboard, isSuspect] = await Promise.all([
         readDayPlan(day),
-        getPreferredDashboard(day < today ? day : null)
+        getPreferredDashboard(day < today ? day : null),
+        loadSuspectChecker(day)
       ]);
       const vehicles = dashboard.vehicles.map((vehicle) => ({ id: vehicle.id, name: vehicle.name }));
-      return json(buildDayPlan(day, items, vehicles, meta));
+      return json(buildDayPlan(day, items, vehicles, meta, Date.now(), isSuspect));
     } catch (error) {
       return failure(error, "Não foi possível ler a programação.");
     }
@@ -507,11 +508,12 @@ export async function handle(request: Request): Promise<Response | null> {
     const day = asked && /^\d{4}-\d{2}-\d{2}$/.test(asked) ? asked : today;
     if (!isSgpoConfigured()) return json({ day, configured: false, source: null, rows: [] });
     try {
-      const [{ items, meta }, dashboard] = await Promise.all([
+      const [{ items, meta }, dashboard, isSuspect] = await Promise.all([
         readDayPlan(day),
-        getPreferredDashboard(day < today ? day : null)
+        getPreferredDashboard(day < today ? day : null),
+        loadSuspectChecker(day)
       ]);
-      const plan = buildDayPlan(day, items, dashboard.vehicles.map((vehicle) => ({ id: vehicle.id, name: vehicle.name })), meta);
+      const plan = buildDayPlan(day, items, dashboard.vehicles.map((vehicle) => ({ id: vehicle.id, name: vehicle.name })), meta, Date.now(), isSuspect);
       const fullRoutes = dashboard.source === "import" ? await loadFullRoutes(day) : null;
       const rows = [];
       for (const team of plan.teams) {

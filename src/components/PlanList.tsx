@@ -43,7 +43,7 @@ export function PlanList({ team, stale, selectedId = null, onSelect, selectedDis
       {team?.works.length ? (
         <ol>
           {team.works.map((work) => {
-            const mappable = work.latitude !== null && work.longitude !== null && Boolean(onSelect);
+            const mappable = !work.suspect && work.latitude !== null && work.longitude !== null && Boolean(onSelect);
             const active = selectedId === work.id;
             const content = (
               <>
@@ -56,6 +56,9 @@ export function PlanList({ team, stale, selectedId = null, onSelect, selectedDis
                     {work.time ?? "sem horário"}
                     {work.latitude === null ? " · sem localização" : ""}
                   </small>
+                  {work.suspect ? (
+                    <small className="plan-suspect">Localização suspeita: longe das outras obras do município. Conferir no SGPO.</small>
+                  ) : null}
                   {active && selectedDistanceKm !== null ? (
                     <small className="plan-distance">
                       {selectedDistanceKm.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} km do trajeto do veículo

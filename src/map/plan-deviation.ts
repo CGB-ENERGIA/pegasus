@@ -42,7 +42,7 @@ export function planDeviation(route: Coordinate[], works: PlannedWork[], thresho
   let far = 0;
   let maxMeters: number | null = null;
   for (const work of works) {
-    if (work.latitude === null || work.longitude === null) continue;
+    if (work.suspect || work.latitude === null || work.longitude === null) continue;
     const d = distanceToRouteMeters(route, work.latitude, work.longitude);
     if (d === null) continue;
     checked += 1;
