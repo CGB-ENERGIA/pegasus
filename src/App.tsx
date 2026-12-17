@@ -4021,7 +4021,7 @@ export default function App() {
                         : point.kind === "stop" && point.durationMinutes > 0
                         ? `${formatDurationMinutes(point.durationMinutes)} parado`
                         : point.kind === "start"
-                          ? sleptAtBase ? `Saiu da Base ${sleptAtBase.name}` : sleptAtHotel ? `Saiu do hotel (${sleptAtHotel.name})` : workday ? "Saiu de onde dormiu" : "Partida"
+                          ? workday?.arrived ? (sleptAtBase ? `Primeiro sinal do dia, na Base ${sleptAtBase.name}` : "Primeiro sinal do dia") : sleptAtBase ? `Saiu da Base ${sleptAtBase.name}` : sleptAtHotel ? `Saiu do hotel (${sleptAtHotel.name})` : workday ? "Saiu de onde dormiu" : "Partida"
                           : point.kind === "end"
                             ? sleptAtBase ? `Dormiu na Base ${sleptAtBase.name}` : sleptAtHotel ? `Dormiu no hotel (${sleptAtHotel.name})` : workday ? "Dormiu fora da base" : "Chegada"
                             : point.kind === "jump"

@@ -34,6 +34,7 @@ import { parseGeofence } from "./geofence";
 import { fetchGeofenceRecords, isApiOwner } from "./trackceo";
 import { fleetStatus, importFleet, withFleet } from "./fleet";
 import { withAliases } from "./name-aliases";
+import { lastKnownBefore, markMorningArrival } from "./morning-arrival";
 import { buildRows, loadOverrides, saveChanges, withOverrides, type Changes } from "./team-overrides";
 import { getDailyMileage, getLiveVehicleDay, getPlayback, isTrackceoConfigured } from "./trackceo";
 import { readTrackceoSyncStatus, runSyncSlice, startTrackceoSync } from "./trackceo-sync";
@@ -107,6 +108,24 @@ async function getRawDashboard(selectedDay: string | null = null): Promise<Dashb
   }
 
   return demoDashboard;
+}
+
+const lastNightCache = new Map<string, Promise<Array<{ imei: string; segments: Parameters<typeof lastKnownBefore>[0] }>>>();
+
+/** Última posição do aparelho na véspera, pelo histórico guardado; null se não há. */
+async function lastNightOf(imei: string, day: string) {
+  const previous = new Date(Date.parse(`${day}T12:00:00-03:00`) - 86_400_000).toISOString().slice(0, 10);
+  let file = lastNightCache.get(previous);
+  if (!file) {
+    file = store
+      .getBytes(`history/${previous}.json`)
+      .then((bytes) => (bytes ? ((JSON.parse(new TextDecoder().decode(bytes)) as { vehicles?: never[] }).vehicles ?? []) : []))
+      .catch(() => []);
+    lastNightCache.clear();
+    lastNightCache.set(previous, file);
+  }
+  const vehicle = (await file).find((item) => item.imei === imei);
+  return vehicle ? lastKnownBefore(vehicle.segments, day) : null;
 }
 
 function failure(error: unknown, label: string, status = 502) {
@@ -419,7 +438,8 @@ export async function handle(request: Request): Promise<Response | null> {
     // Veículo ao vivo (IMEI completo) sem dia escolhido: percurso de hoje direto da Open API.
     if (!day && isTrackceoConfigured() && /^\d{14,16}$/.test(imei)) {
       try {
-        return json(await getLiveVehicleDay(imei));
+        const live = await getLiveVehicleDay(imei);
+        return json({ ...live, stops: markMorningArrival(live.stops, live.day, await lastNightOf(imei, live.day)) });
       } catch {
         // Sem histórico na Open API: tenta o histórico montado.
       }

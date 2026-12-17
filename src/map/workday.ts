@@ -11,6 +11,8 @@ export interface Workday {
   end: number | null;
   /** Duração da jornada, sem o descanso no meio dela. */
   minutes: number;
+  /** A jornada começa no primeiro sinal do dia, com o veículo chegando a um lugar onde não dormiu. */
+  arrived?: boolean;
 }
 
 export interface WorkdayContext {
@@ -56,7 +58,10 @@ export function markWorkday(input: StopPoint[], context: WorkdayContext): { work
   let start: number | null = null;
   const first = stays[0];
   const origin = startPoint ?? first;
-  if (first && origin && samePlace(first, origin) && first.timestamp < dayStart + 12 * HOUR && first.timestamp - origin.timestamp < 30 * MIN) {
+  const arrived = Boolean(first?.sleptElsewhere);
+  if (first && arrived) {
+    start = first.timestamp;
+  } else if (first && origin && samePlace(first, origin) && first.timestamp < dayStart + 12 * HOUR && first.timestamp - origin.timestamp < 30 * MIN) {
     start = leftAt(first);
     for (const stay of stays.slice(1)) {
       if (samePlace(stay, first) && stay.timestamp - start < 30 * MIN && stay.timestamp < dayStart + 12 * HOUR) start = leftAt(stay);
@@ -119,7 +124,7 @@ export function markWorkday(input: StopPoint[], context: WorkdayContext): { work
 
   const until = end ?? Math.min(context.now, dayEnd);
   return {
-    workday: { start: startedAt, end, minutes: Math.max(0, Math.round((until - startedAt - midRest) / MIN)) },
+    workday: { start: startedAt, end, minutes: Math.max(0, Math.round((until - startedAt - midRest) / MIN)), ...(arrived ? { arrived } : {}) },
     stops
   };
 }

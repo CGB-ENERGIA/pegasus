@@ -41,6 +41,8 @@ export interface StopPoint {
   baseName?: string | null;
   /** Número da parada no dia, o mesmo no histórico e no mapa; ausente em descanso, início e fim. */
   pointLabel?: string;
+  /** Primeira parada do dia num lugar diferente de onde o veículo passou a noite: ele chegou ali, não dormiu ali. */
+  sleptElsewhere?: boolean;
   /** Parada em hotel no meio do dia, dentro da jornada. */
   meal?: boolean;
 }

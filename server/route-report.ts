@@ -8,6 +8,7 @@ import type {
 import { compactLunchTrips, lunchKm, lunchTrips } from "../src/map/lunch";
 import { parseDateTime } from "./import-shared";
 import { mergeSplitParks } from "./split-stops";
+import { lastKnownBefore, markMorningArrival } from "./morning-arrival";
 import { loadHistoryReport } from "./history";
 import { ensureMileageDays, makeMileageLookup } from "./trackceo";
 
@@ -442,7 +443,9 @@ export function routeReportToDashboard(
         .reduce((sum, segment) => sum + clippedSegmentMinutes(segment, day), 0)
     );
     const status = last.state === "drive" ? ("moving" as const) : ("stopped" as const);
-    const stops = buildStops(daySegments, day, 40);
+    const builtStops = buildStops(daySegments, day, 40);
+    // Onde o carro estava na noite anterior decide se a parada da manhã é descanso ou trabalho.
+    const stops = day ? markMorningArrival(builtStops, day, lastKnownBefore(item.segments, day)) : builtStops;
     const lunch = day ? lunchTrips(buildRoute(daySegments, day, true), day) : [];
 
     vehicles.push({
@@ -612,7 +615,7 @@ export async function getVehicleDayTrace(imei: string, selectedDay: string | nul
     plate: item.plate,
     name: item.name,
     route: buildRoute(daySegments, day, true),
-    stops: buildStops(daySegments, day, 40),
+    stops: day ? markMorningArrival(buildStops(daySegments, day, 40), day, lastKnownBefore(item.segments, day)) : buildStops(daySegments, day, 40),
     driveCount: daySegments.filter((segment) => segment.state === "drive").length,
     parkCount: daySegments.filter((segment) => segment.state === "park").length,
     movingMinutes,
