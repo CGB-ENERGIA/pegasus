@@ -171,6 +171,12 @@ function ChecklistModal({ id, plate, onClose }: { id: string; plate: string; onC
                     <dd>{vehicle[key]}</dd>
                   </div>
                 ))}
+                {/^\d{4}-\d{2}-\d{2}$/.test(vehicle.troca_oleo_data ?? "") && (
+                  <div>
+                    <dt>Última troca de óleo</dt>
+                    <dd>{vehicle.troca_oleo_data.split("-").reverse().join("/")}</dd>
+                  </div>
+                )}
                 {detail.nome_supervisor && (
                   <div>
                     <dt>Supervisor</dt>
