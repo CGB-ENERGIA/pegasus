@@ -1,8 +1,9 @@
 import type { Coordinate, StopPoint } from "../types";
+import type { Workday } from "./workday";
 
 export interface TimelineItem {
   point: StopPoint;
-  role: "start" | "stop" | "end" | "jump" | "other";
+  role: "start" | "stop" | "end" | "jump" | "rest" | "other";
   /** Número da parada no dia, a partir de 1; null para início, fim e marcações do relatório. */
   number: number | null;
 }
@@ -16,7 +17,8 @@ function synthetic(kind: "start" | "end", latitude: number, longitude: number, t
  * primeira parada quando o carro amanhece parado, e omite o fim quando ele coincide com a última
  * parada; aqui os dois são repostos, pelo GPS do trajeto ou pelas próprias paradas.
  */
-export function historyTimeline(points: StopPoint[], route: Coordinate[]): TimelineItem[] {
+export function historyTimeline(points: StopPoint[], route: Coordinate[], workday: Workday | null = null): TimelineItem[] {
+  if (workday) return workdayTimeline(points, route, workday);
   const events = points
     .filter((point) => point.kind === "start" || point.kind === "end" || point.kind === "jump" || point.anchor || point.durationMinutes > 0)
     .sort((a, b) => a.timestamp - b.timestamp);
@@ -48,6 +50,38 @@ export function historyTimeline(points: StopPoint[], route: Coordinate[]): Timel
     return { point, role: "other", number: null };
   });
   return [{ point: startPoint, role: "start", number: null }, ...items, { point: endPoint, role: "end", number: null }];
+}
+
+/** Com a jornada calculada, o início e o fim são os dela; o descanso aparece em volta, sem número. */
+function workdayTimeline(points: StopPoint[], route: Coordinate[], workday: Workday): TimelineItem[] {
+  const events = points
+    .filter((point) => point.kind === "jump" || (point.kind === "stop" && (point.anchor || point.durationMinutes > 0)))
+    .sort((a, b) => a.timestamp - b.timestamp);
+  const near = (timestamp: number) => {
+    const candidates = [
+      ...points.map((point) => ({ point, at: point.kind === "stop" ? point.timestamp + (point.stayMinutes ?? point.durationMinutes) * 60_000 : point.timestamp })),
+      ...points.map((point) => ({ point, at: point.timestamp }))
+    ];
+    const best = candidates.sort((a, b) => Math.abs(a.at - timestamp) - Math.abs(b.at - timestamp))[0]?.point;
+    if (best) return { latitude: best.latitude, longitude: best.longitude };
+    const gps = route[0];
+    return { latitude: gps?.latitude ?? 0, longitude: gps?.longitude ?? 0 };
+  };
+  let number = 0;
+  const items = events.map((point): TimelineItem => {
+    if (point.rest) return { point, role: "rest", number: null };
+    if (point.kind === "jump") return { point, role: "jump", number: null };
+    if (point.kind === "stop" && !point.anchor) return { point, role: "stop", number: ++number };
+    return { point, role: "other", number: null };
+  });
+  const startAt = near(workday.start);
+  items.push({ point: synthetic("start", startAt.latitude, startAt.longitude, workday.start), role: "start", number: null });
+  if (workday.end !== null) {
+    const endAt = near(workday.end);
+    items.push({ point: synthetic("end", endAt.latitude, endAt.longitude, workday.end), role: "end", number: null });
+  }
+  const order = (item: TimelineItem) => (item.role === "start" ? -0.5 : item.role === "end" ? -0.25 : 0);
+  return items.sort((a, b) => a.point.timestamp - b.point.timestamp || order(a) - order(b));
 }
 
 /**

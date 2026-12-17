@@ -4091,3 +4091,20 @@ button {
   grid-column: 1 / -1;
   justify-self: center;
 }
+
+/* Jornada da equipe no cabeçalho do cartão. */
+.summary-heading small.summary-workday {
+  color: var(--accent-text);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Descanso no histórico: presente, mas fora da jornada. */
+.history-event.rest i {
+  background: var(--asphalt-600);
+  box-shadow: 0 0 0 1px var(--asphalt-600);
+}
+
+.history-event.rest .history-event__open {
+  opacity: 0.62;
+}

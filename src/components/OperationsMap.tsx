@@ -109,6 +109,7 @@ function jumpTraceFeatures(points: TracePoint[]): LineFeature[] {
 }
 
 function stopDurationLabel(stop: StopPoint) {
+  if (stop.rest) return "Descanso";
   if (stop.isFuelStop) {
     return `Posto · ${
       stop.durationMinutes >= 60
@@ -117,7 +118,7 @@ function stopDurationLabel(stop: StopPoint) {
     }`;
   }
   if (stop.isHotelStop) {
-    return `Hotel · ${
+    return `${stop.meal ? "Almoço" : "Hotel"} · ${
       stop.durationMinutes >= 60
         ? `${(stop.durationMinutes / 60).toFixed(1)} h`
         : `${stop.durationMinutes} min`

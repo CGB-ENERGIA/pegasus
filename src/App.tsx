@@ -45,6 +45,7 @@ import { buildFuelAudit, type FuelAudit } from "./map/fuel-audit";
 import { vehicleMoved } from "./map/movement";
 import { lunchKm, lunchTrips as computeLunchTrips } from "./map/lunch";
 import { hasPosition } from "./map/position";
+import { formatWorkdayDuration, markWorkday } from "./map/workday";
 import { summaryPages } from "./map/summary-pages";
 import { historyTimeline, stopPeriod, type TimelineItem } from "./map/history-timeline";
 import { describeSelection, filterBySelection, toggleSelection } from "./map/group-selection";
@@ -165,6 +166,10 @@ function relativeTime(timestamp: number) {
     day: "2-digit",
     month: "short"
   }).format(timestamp);
+}
+
+function formatClock(timestamp: number) {
+  return new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" }).format(timestamp);
 }
 
 function formatEventTime(timestamp: number) {
@@ -962,19 +967,25 @@ export default function App() {
     return fuelRefills.filter((refill) => refill.plate === plate);
   }, [fuelRefills, selectedVehicle]);
 
-  const journeyPoints = useMemo(() => {
+  const { workday, stops: journeyPoints } = useMemo(() => {
     const base = playbackStops.length ? playbackStops : selectedVehicle?.stops ?? [];
     const withCard = annotateStopsWithRefills(base, selectedPlateRefills);
-    return annotateStopsWithHotels(annotateStopsWithFuel(withCard, fuelStations), hotels);
-  }, [fuelStations, hotels, playbackStops, selectedPlateRefills, selectedVehicle]);
+    const withPlaces = annotateStopsWithHotels(annotateStopsWithFuel(withCard, fuelStations), hotels);
+    return markWorkday(withPlaces, {
+      day: planDayKey,
+      now: Date.now(),
+      moved: !selectedIdle,
+      route: playbackRoute.length >= 2 ? playbackRoute : selectedVehicle?.route ?? []
+    });
+  }, [fuelStations, hotels, planDayKey, playbackRoute, playbackStops, selectedIdle, selectedPlateRefills, selectedVehicle]);
 
   const fuelStops = useMemo(
-    () => journeyPoints.filter((point) => point.isFuelStop),
+    () => journeyPoints.filter((point) => point.isFuelStop && !point.rest),
     [journeyPoints]
   );
 
   const hotelStops = useMemo(
-    () => journeyPoints.filter((point) => point.isHotelStop),
+    () => journeyPoints.filter((point) => point.isHotelStop && !point.rest),
     [journeyPoints]
   );
 
@@ -984,16 +995,16 @@ export default function App() {
   );
 
   const historyItems = useMemo<TimelineItem[]>(() => {
-    if (!selectedIdle) return historyTimeline(journeyPoints, playbackRoute);
+    if (!selectedIdle) return historyTimeline(journeyPoints, playbackRoute, workday);
     return journeyPoints
       .filter((point) => point.kind !== "stop" || point.anchor || point.durationMinutes > 0)
       .sort((a, b) => a.timestamp - b.timestamp)
       .map((point) => ({ point, role: "other" as const, number: null }));
-  }, [journeyPoints, playbackRoute, selectedIdle]);
+  }, [journeyPoints, playbackRoute, selectedIdle, workday]);
 
   const longestStop = useMemo(() => {
     return [...journeyPoints]
-      .filter((stop) => stop.kind === "stop" && stop.durationMinutes > 0)
+      .filter((stop) => stop.kind === "stop" && !stop.rest && stop.durationMinutes > 0)
       .sort((a, b) => b.durationMinutes - a.durationMinutes)[0] ?? null;
   }, [journeyPoints]);
 
@@ -1020,14 +1031,15 @@ export default function App() {
       ];
     }
     const parked = journeyPoints
-      .filter((point) => point.kind === "stop")
+      .filter((point) => point.kind === "stop" && !point.rest)
       .reduce((sum, point) => sum + Math.max(0, point.durationMinutes), 0);
     const fieldMinutes = Math.max(0, parked - totalFuelMinutes - totalHotelMinutes);
     return [
       {
         id: "moving",
         label: "Deslocamento",
-        minutes: movingMinutes,
+        // Com a jornada conhecida, deslocamento é o que sobra dela: a rosca fecha com as horas trabalhadas.
+        minutes: workday ? Math.max(0, workday.minutes - parked) : movingMinutes,
         color: "#61c3d0"
       },
       {
@@ -1038,7 +1050,7 @@ export default function App() {
       },
       {
         id: "hotel",
-        label: "Hotéis",
+        label: hotelStops.length > 0 && hotelStops.every((stop) => stop.meal) ? "Almoço" : "Hotéis",
         minutes: totalHotelMinutes,
         color: "#c9a46a"
       },
@@ -1050,12 +1062,14 @@ export default function App() {
       }
     ];
   }, [
+    hotelStops,
     journeyPoints,
     movingMinutes,
     selectedVehicle,
     selectedIdle,
     totalFuelMinutes,
-    totalHotelMinutes
+    totalHotelMinutes,
+    workday
   ]);
 
   const fleetPlaceQuery = useMemo(() => {
@@ -1484,10 +1498,17 @@ export default function App() {
       const withCard = annotateStopsWithRefills(baseStops, plateRefills);
       const withFuel = annotateStopsWithFuel(withCard, fuelStations);
       const withPlaces = annotateStopsWithHotels(withFuel, hotels);
+      // Pernoite e o que vem antes da saída não entram nas horas do dia.
+      const workStops = markWorkday(withPlaces, {
+        day: dayKey || planDayKey,
+        now: Date.now(),
+        moved: vehicleMoved(vehicle),
+        route: vehicle.route
+      }).stops.filter((stop) => !stop.rest);
 
-      const fuelStops = withPlaces.filter((stop) => stop.isFuelStop && stop.durationMinutes > 0);
-      const hotelStops = withPlaces.filter((stop) => stop.isHotelStop && stop.durationMinutes > 0);
-      const allStops = withPlaces.filter(
+      const fuelStops = workStops.filter((stop) => stop.isFuelStop && stop.durationMinutes > 0);
+      const hotelStops = workStops.filter((stop) => stop.isHotelStop && stop.durationMinutes > 0);
+      const allStops = workStops.filter(
         (stop) => stop.kind === "stop" && stop.durationMinutes > 0
       );
       const fieldStops = allStops.filter((stop) => !stop.isFuelStop && !stop.isHotelStop);
@@ -1734,9 +1755,15 @@ export default function App() {
         ),
         hotels
       );
-      const fuelStops = withPlaces.filter((stop) => stop.isFuelStop && stop.durationMinutes > 0);
-      const hotelStops = withPlaces.filter((stop) => stop.isHotelStop && stop.durationMinutes > 0);
-      const allStops = withPlaces.filter((stop) => stop.kind === "stop" && stop.durationMinutes > 0);
+      const workStops = markWorkday(withPlaces, {
+        day: planDayKey,
+        now: Date.now(),
+        moved: vehicleMoved(vehicle),
+        route: vehicle.route
+      }).stops.filter((stop) => !stop.rest);
+      const fuelStops = workStops.filter((stop) => stop.isFuelStop && stop.durationMinutes > 0);
+      const hotelStops = workStops.filter((stop) => stop.isHotelStop && stop.durationMinutes > 0);
+      const allStops = workStops.filter((stop) => stop.kind === "stop" && stop.durationMinutes > 0);
       const parkedMinutes = allStops.reduce((sum, stop) => sum + stop.durationMinutes, 0);
       const fuelMinutes = fuelStops.reduce((sum, stop) => sum + stop.durationMinutes, 0);
       const hotelMinutes = hotelStops.reduce((sum, stop) => sum + stop.durationMinutes, 0);
@@ -3560,6 +3587,13 @@ export default function App() {
                     ) : registryReady ? (
                       <small className="summary-team">Sem equipe</small>
                     ) : null}
+                    {workday ? (
+                      <small className="summary-workday">
+                        Jornada {formatClock(workday.start)}
+                        {workday.end === null ? " · em andamento" : ` às ${formatClock(workday.end)}`}
+                        {` · ${formatWorkdayDuration(workday.minutes)}`}
+                      </small>
+                    ) : null}
                   </div>
                   <div className="summary-heading-actions">
                     <button
@@ -3591,7 +3625,7 @@ export default function App() {
                       key={selectedVehicle.id}
                       compact
                       slices={selectedTimeSlices}
-                      centerLabel={selectedIdle ? "Não trabalhou" : "Dia"}
+                      centerLabel={selectedIdle ? "Não trabalhou" : workday ? "Jornada" : "Dia"}
                     />
                     <div className="summary-stats">
                       <span>
@@ -3876,7 +3910,9 @@ export default function App() {
             <div className="history-timeline">
               {historyItems.length ? (
                 historyItems.map(({ point, role, number }) => {
-                  const kindClass = point.isFuelStop
+                  const kindClass = role === "rest"
+                    ? "rest"
+                    : point.isFuelStop
                     ? "fuel"
                     : point.isHotelStop
                       ? "hotel"
@@ -3889,14 +3925,16 @@ export default function App() {
                             : "stop";
                   const title = selectedIdle
                     ? "Não trabalhou"
+                    : role === "rest"
+                    ? point.isHotelStop ? `Descanso · ${point.hotelName ?? "Hotel"}` : "Descanso"
                     : point.isFuelStop
                     ? `Posto · ${point.fuelStationName ?? "Abastecimento"}`
                     : point.isHotelStop
-                      ? `Hotel · ${point.hotelName ?? "Hospedagem"}`
+                      ? `${point.meal ? "Almoço" : "Hotel"} · ${point.hotelName ?? "Hospedagem"}`
                       : point.kind === "start"
-                        ? "Início do percurso"
+                        ? workday ? "Início da jornada" : "Início do percurso"
                         : point.kind === "end"
-                          ? "Fim do percurso"
+                          ? workday ? "Fim da jornada" : "Fim do percurso"
                           : point.kind === "jump" || point.anchor
                             ? point.title
                             : point.title || "Parada";
@@ -3906,7 +3944,9 @@ export default function App() {
                           maximumFractionDigits: 1
                         })} L`
                       : "";
-                  const detail = point.isFuelStop
+                  const detail = role === "rest"
+                    ? "Fora da jornada"
+                    : point.isFuelStop
                     ? `${formatDurationMinutes(point.durationMinutes)} parado no posto${litersLabel}`
                     : point.isHotelStop
                       ? `${formatDurationMinutes(point.durationMinutes)} parado no hotel`
@@ -3915,9 +3955,9 @@ export default function App() {
                         : point.kind === "stop" && point.durationMinutes > 0
                         ? `${formatDurationMinutes(point.durationMinutes)} parado`
                         : point.kind === "start"
-                          ? "Partida"
+                          ? workday ? "Saiu de onde dormiu" : "Partida"
                           : point.kind === "end"
-                            ? "Chegada"
+                            ? workday ? "Chegou para dormir" : "Chegada"
                             : point.kind === "jump"
                               ? "Relatório sem caminho entre os pontos"
                               : point.anchor

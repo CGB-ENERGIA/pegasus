@@ -60,3 +60,22 @@ test("início, fim, ponto do relatório e parada sem duração não têm períod
   expect(stopPeriod(stop("stop", at("2026-12-16T09:00"), 12, { anchor: true }), tz)).toBeNull();
   expect(stopPeriod(stop("stop", at("2026-12-16T09:00"), 0), tz)).toBeNull();
 });
+
+test("com jornada: início e fim são os dela, e o descanso entra sem número", () => {
+  const points = [
+    stop("stop", 100, 31, { rest: true, latitude: -3.1 }),
+    stop("stop", 3_000_000, 40),
+    stop("stop", 9_000_000, 600, { rest: true, latitude: -3.9 }),
+    stop("end", 8_900_000, 0, { latitude: -3.8 })
+  ];
+  const items = historyTimeline(points, [], { start: 100 + 31 * 60_000, end: 8_900_000, minutes: 0 });
+  expect(summary(items)).toEqual(["rest:-:100", "start:-:1860100", "stop:1:3000000", "end:-:8900000", "rest:-:9000000"]);
+  expect(items[1].point.latitude).toBe(-3.1);
+  expect(items[3].point.latitude).toBe(-3.8);
+});
+
+test("jornada em andamento não tem item de fim", () => {
+  const points = [stop("stop", 100, 31, { rest: true }), stop("stop", 3_000_000, 40)];
+  const items = historyTimeline(points, [], { start: 100 + 31 * 60_000, end: null, minutes: 0 });
+  expect(items.map((item) => item.role)).toEqual(["rest", "start", "stop"]);
+});

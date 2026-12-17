@@ -1,3 +1,4 @@
+import { markWorkday } from "../src/map/workday";
 import fuelSeedData from "../data/pois/fuel-seed.json";
 import hotelSeedData from "../data/pois/hotels-seed.json";
 import { annotateStopsWithRefills, refillInsightsByPlate } from "../src/map/fuel-refills";
@@ -407,9 +408,13 @@ export async function buildRangeAnalytics(
       const withFuel = annotateStopsWithFuel(withCard, fuelStations);
       const withPlaces = annotateStopsWithHotels(withFuel, hotels);
 
-      const fuelStops = withPlaces.filter((stop) => stop.isFuelStop && stop.durationMinutes > 0);
-      const hotelStops = withPlaces.filter((stop) => stop.isHotelStop && stop.durationMinutes > 0);
-      const allStops = withPlaces.filter(
+      // Pernoite e o que vem antes da saída não entram nas horas do dia.
+      const workStops = markWorkday(withPlaces, { day, now: Date.now(), moved: true, route: vehicle.route }).stops.filter(
+        (stop) => !stop.rest
+      );
+      const fuelStops = workStops.filter((stop) => stop.isFuelStop && stop.durationMinutes > 0);
+      const hotelStops = workStops.filter((stop) => stop.isHotelStop && stop.durationMinutes > 0);
+      const allStops = workStops.filter(
         (stop) => stop.kind === "stop" && stop.durationMinutes > 0
       );
       const fieldStops = allStops.filter((stop) => !stop.isFuelStop && !stop.isHotelStop);

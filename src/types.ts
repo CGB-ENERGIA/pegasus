@@ -35,6 +35,10 @@ export interface StopPoint {
   fuelRefillId?: string | null;
   isHotelStop?: boolean;
   hotelName?: string | null;
+  /** Fora da jornada (antes de sair de onde dormiu ou depois de chegar para dormir): não é parada de trabalho. */
+  rest?: boolean;
+  /** Parada em hotel no meio do dia, dentro da jornada. */
+  meal?: boolean;
 }
 
 export interface FuelRefill {
