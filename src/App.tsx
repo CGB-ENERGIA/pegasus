@@ -50,6 +50,7 @@ import { nearestHotel } from "./map/hotels";
 import { hasPosition } from "./map/position";
 import { formatWorkdayDuration, markWorkday } from "./map/workday";
 import { annotateStopsWithPlan } from "./map/plan-stops";
+import { syncErrorDetail } from "./map/sync-detail";
 import { summaryPages } from "./map/summary-pages";
 import { historyTimeline, numberStops, stopPeriod, type TimelineItem } from "./map/history-timeline";
 import { describeSelection, filterBySelection, toggleSelection } from "./map/group-selection";
@@ -2490,7 +2491,17 @@ export default function App() {
                     {syncStatus.message}
                   </span>
                 ) : fuelSync?.state === "error" ? (
-                  <span className="topbar-chip is-quiet">{fuelSync.message}</span>
+                  <button
+                    type="button"
+                    className="topbar-chip is-quiet is-action"
+                    title="Ver detalhes em Configurações"
+                    onClick={() => {
+                      setSettingsOpen(true);
+                      setActiveSection("configuracoes");
+                    }}
+                  >
+                    Sou Log indisponível
+                  </button>
                 ) : syncStatus?.state === "error" ? (
                   <span className="topbar-chip is-quiet">{syncStatus.message}</span>
                 ) : syncStatus?.state === "ok" ? (
@@ -4311,7 +4322,9 @@ export default function App() {
                       ? fuelSync.message
                       : fuelSync?.state === "ok"
                         ? fuelSync.finishedLabel ?? "Atualizados"
-                        : fuelSync?.message ?? "Aguardando"}
+                        : fuelSync?.state === "error"
+                          ? syncErrorDetail(fuelSync.message)
+                          : fuelSync?.message ?? "Aguardando"}
               </strong>
             </li>
           </ul>
