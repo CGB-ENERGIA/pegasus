@@ -61,7 +61,7 @@ import {
 import { FilterBar } from "./components/operation/FilterBar";
 import { CounterPills } from "./components/operation/CounterPills";
 import { SideMenu, type RankingSection } from "./components/operation/SideMenu";
-import { progressAtTimestamp, readableRoute } from "./map/playback";
+import { readableRoute } from "./map/playback";
 import { annotateStopsWithHotels } from "./map/hotels";
 import type { BasemapId } from "./map/basemaps";
 import {
@@ -1244,16 +1244,6 @@ export default function App() {
     analysisTo,
     availableMonths
   ]);
-
-  const seekToWaypoint = useCallback(
-    (timestamp: number) => {
-      if (playbackRoute.length < 2) return;
-      const route = readableRoute(playbackRoute);
-      setPlaying(false);
-      commitPlaybackProgress(progressAtTimestamp(route.length >= 2 ? route : playbackRoute, timestamp));
-    },
-    [playbackRoute]
-  );
 
   const metrics = useMemo(() => {
     const moving = data.vehicles.filter((vehicle) => vehicle.status === "moving").length;
@@ -3532,8 +3522,7 @@ export default function App() {
             {selectedVehicle && (() => {
               const pages = summaryPages({
                 mileage: Boolean(selectedMileage),
-                plan: Boolean(planDay?.configured),
-                points: journeyPoints.length
+                plan: Boolean(planDay?.configured)
               });
               // O número de páginas muda quando os dados chegam; a página atual nunca fica de fora.
               const pageIndex = Math.min(summaryPage, pages.length - 1);
@@ -3654,85 +3643,6 @@ export default function App() {
                     <Route size={16} />
                     Abrir histórico completo
                   </button>
-                )}
-                {!summaryMinimized && page.kind === "pontos" && (
-                  <div className="waypoint-section">
-                    <p className="waypoint-heading">
-                      <span>
-                        {selectedIdle
-                          ? "Não trabalhou · sem movimentação no dia"
-                          : `${journeyPoints.length} ponto${journeyPoints.length === 1 ? "" : "s"} do dia${
-                              longestStop
-                                ? ` · maior ${formatDurationMinutes(longestStop.durationMinutes)}`
-                                : ""
-                            }`}
-                      </span>
-                    </p>
-                      <ol className="waypoint-list" aria-label="Pontos do percurso">
-                        {journeyPoints.slice(page.from, page.to).map((point) => (
-                          <li key={`${point.index}-${point.timestamp}`}>
-                            <button
-                              type="button"
-                              className={
-                                point.isFuelStop
-                                  ? "waypoint-item fuel"
-                                  : point.isHotelStop
-                                    ? "waypoint-item hotel"
-                                    : point.kind === "start"
-                                      ? "waypoint-item start"
-                                      : point.kind === "end"
-                                        ? "waypoint-item end"
-                                        : point.kind === "jump"
-                                          ? "waypoint-item jump"
-                                          : point.anchor
-                                            ? "waypoint-item anchor"
-                                            : "waypoint-item"
-                              }
-                              onClick={() => seekToWaypoint(point.timestamp)}
-                            >
-                              <span className="waypoint-index">{point.index}</span>
-                              <span className="waypoint-copy">
-                                <strong>{selectedIdle ? "Não trabalhou" : point.title}</strong>
-                                <small>
-                                  {point.isFuelStop
-                                    ? `${point.fuelStationName ?? "Posto"} · ${
-                                        point.durationMinutes >= 60
-                                          ? `${(point.durationMinutes / 60).toFixed(1)} h`
-                                          : `${point.durationMinutes} min`
-                                      }`
-                                    : point.isHotelStop
-                                      ? `${point.hotelName ?? "Hotel"} · ${
-                                          point.durationMinutes >= 60
-                                            ? `${(point.durationMinutes / 60).toFixed(1)} h`
-                                            : `${point.durationMinutes} min`
-                                        }`
-                                      : selectedIdle
-                                        ? "Sem movimentação no dia"
-                                        : point.kind === "stop" && point.durationMinutes > 0
-                                        ? point.durationMinutes >= 60
-                                          ? `${(point.durationMinutes / 60).toFixed(1)} h parado`
-                                          : `${point.durationMinutes} min parado`
-                                        : point.kind === "start"
-                                          ? "Partida"
-                                          : point.kind === "jump"
-                                            ? "Relatório sem caminho entre os pontos"
-                                            : point.anchor
-                                              ? "Ponto do relatório"
-                                              : "Chegada"}
-                                </small>
-                              </span>
-                            </button>
-                          </li>
-                        ))}
-                      </ol>
-                    {page.from === 0 && journeyPoints.some((point) => point.kind === "jump") && (
-                      <p className="route-gap-note">
-                        {journeyPoints.filter((point) => point.kind === "jump").length === 1
-                          ? "1 salto de GPS. A linha tracejada marca o trecho sem pontos no relatório."
-                          : `${journeyPoints.filter((point) => point.kind === "jump").length} saltos de GPS. A linha tracejada marca o trecho sem pontos no relatório.`}
-                      </p>
-                    )}
-                  </div>
                 )}
                 {!summaryMinimized && page.kind === "semana" && selectedMileage ? (
                   <MileageStrip days={mileage?.days ?? []} km={selectedMileage.km} />
