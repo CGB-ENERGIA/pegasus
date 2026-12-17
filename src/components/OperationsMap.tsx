@@ -401,6 +401,60 @@ function createHotelImage() {
   return context.getImageData(0, 0, size, size);
 }
 
+/** Pino de galpão: marca as bases da empresa e as paradas feitas nelas. */
+function createBasePinImage() {
+  const width = 96;
+  const height = 120;
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext("2d");
+  if (!context) return null;
+
+  const cx = 48;
+  const cy = 44;
+  const radius = 38;
+  const tip = 115;
+  // Ângulo em que as laterais do pino saem do círculo em direção à ponta.
+  const spread = Math.acos(radius / (tip - cy));
+  context.beginPath();
+  context.arc(cx, cy, radius, Math.PI / 2 + spread, Math.PI / 2 - spread);
+  context.lineTo(cx, tip);
+  context.closePath();
+  context.fillStyle = "#7c5cff";
+  context.fill();
+  context.lineWidth = 5;
+  context.lineJoin = "round";
+  context.strokeStyle = "#ffffff";
+  context.stroke();
+
+  context.strokeStyle = "#ffffff";
+  context.lineWidth = 5.5;
+  context.lineCap = "round";
+  context.beginPath();
+  context.moveTo(cx - 21, cy + 19);
+  context.lineTo(cx - 21, cy - 8);
+  context.lineTo(cx, cy - 22);
+  context.lineTo(cx + 21, cy - 8);
+  context.lineTo(cx + 21, cy + 19);
+  context.moveTo(cx - 10, cy + 19);
+  context.lineTo(cx - 10, cy - 1);
+  context.lineTo(cx + 10, cy - 1);
+  context.lineTo(cx + 10, cy + 19);
+  context.moveTo(cx - 10, cy + 9);
+  context.lineTo(cx + 10, cy + 9);
+  context.stroke();
+
+  return context.getImageData(0, 0, width, height);
+}
+
+async function ensureBasePinIcon(map: Map) {
+  if (map.hasImage("base-pin")) return;
+  const image = createBasePinImage();
+  if (!image) return;
+  map.addImage("base-pin", image, { pixelRatio: 2 });
+}
+
 async function ensureFuelIcon(map: Map) {
   if (map.hasImage("fuel-pump")) return;
   const image = createFuelPumpImage();
@@ -519,6 +573,12 @@ async function installOperationalLayers(map: Map) {
     await ensureHotelIcon(map);
   } catch {
     // Ícone de hotel é opcional.
+  }
+
+  try {
+    await ensureBasePinIcon(map);
+  } catch {
+    // Pino de base é opcional.
   }
 
   try {
@@ -749,31 +809,18 @@ async function installOperationalLayers(map: Map) {
     }
   });
   add({
-    id: "base-halos",
-    type: "circle",
-    source: "bases",
-    paint: { "circle-radius": 17, "circle-color": "rgba(155, 140, 240, 0.24)" }
-  });
-  add({
-    id: "base-points",
-    type: "circle",
-    source: "bases",
-    paint: {
-      "circle-radius": 9,
-      "circle-color": "#9b8cf0",
-      "circle-stroke-width": 2,
-      "circle-stroke-color": "#f5f4f4"
-    }
-  });
-  add({
-    id: "base-labels",
+    id: "base-pins",
     type: "symbol",
     source: "bases",
     layout: {
+      "icon-image": "base-pin",
+      "icon-size": 0.8,
+      "icon-anchor": "bottom",
+      "icon-allow-overlap": true,
       "text-field": ["get", "label"],
       "text-size": 11,
       "text-font": MAP_TEXT_FONTS,
-      "text-offset": [0, -1.7],
+      "text-offset": [0, -4.6],
       "text-anchor": "bottom",
       "text-optional": true
     },
@@ -856,6 +903,7 @@ async function installOperationalLayers(map: Map) {
     id: "stop-halos",
     type: "circle",
     source: "stops",
+    filter: ["!=", ["get", "isBase"], true],
     paint: {
       "circle-radius": [
         "case",
@@ -904,6 +952,7 @@ async function installOperationalLayers(map: Map) {
     id: "stop-points",
     type: "circle",
     source: "stops",
+    filter: ["!=", ["get", "isBase"], true],
     paint: {
       "circle-radius": ["case", ["==", ["get", "active"], true], 11, 9],
       "circle-color": [
@@ -932,6 +981,7 @@ async function installOperationalLayers(map: Map) {
     id: "stop-numbers",
     type: "symbol",
     source: "stops",
+    filter: ["!=", ["get", "isBase"], true],
     layout: {
       "text-field": ["to-string", ["get", "index"]],
       "text-size": 11,
@@ -945,6 +995,7 @@ async function installOperationalLayers(map: Map) {
     id: "stop-labels",
     type: "symbol",
     source: "stops",
+    filter: ["!=", ["get", "isBase"], true],
     layout: {
       "text-field": ["get", "durationLabel"],
       "text-size": 10,
@@ -959,6 +1010,30 @@ async function installOperationalLayers(map: Map) {
       "text-color": "#f5f4f4",
       "text-halo-color": "#121010",
       "text-halo-width": 1.4
+    }
+  });
+  add({
+    id: "stop-base-pins",
+    type: "symbol",
+    source: "stops",
+    filter: ["==", ["get", "isBase"], true],
+    layout: {
+      "icon-image": "base-pin",
+      "icon-size": ["case", ["==", ["get", "active"], true], 1.15, 1],
+      "icon-anchor": "bottom",
+      "icon-allow-overlap": true,
+      "icon-ignore-placement": true,
+      "text-field": ["get", "durationLabel"],
+      "text-size": 11,
+      "text-font": MAP_TEXT_FONTS,
+      "text-offset": [0, 0.35],
+      "text-anchor": "top",
+      "text-optional": true
+    },
+    paint: {
+      "text-color": "#ffffff",
+      "text-halo-color": "#121010",
+      "text-halo-width": 1.6
     }
   });
   applyRoutePaint(map);
@@ -1309,6 +1384,7 @@ export function OperationsMap({
           kind: stop.kind,
           isFuelStop: Boolean(stop.isFuelStop),
           isHotelStop: Boolean(stop.isHotelStop),
+          isBase: Boolean(stop.baseName),
           durationLabel:
             idleDay && !stop.isFuelStop && !stop.isHotelStop
               ? "Não trabalhou"
@@ -1681,6 +1757,7 @@ export function OperationsMap({
             kind: stop.kind,
             isFuelStop: Boolean(stop.isFuelStop),
             isHotelStop: Boolean(stop.isHotelStop),
+            isBase: Boolean(stop.baseName),
             durationLabel:
               idleDay && !stop.isFuelStop && !stop.isHotelStop
                 ? "Não trabalhou"

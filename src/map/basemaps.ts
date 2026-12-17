@@ -19,24 +19,14 @@ const SATELLITE_LABELS_SOURCE = "pegasus-satellite-labels";
 const SATELLITE_LAYER = "pegasus-satellite";
 const SATELLITE_LABELS_LAYER = "pegasus-satellite-labels";
 
-const OPERATIONAL_LAYER_IDS = new Set([
-  "route-shadow",
-  "routes",
-  "route-played-glow",
-  "route-played",
-  "fuel-halos",
-  "fuel-points",
-  "hotel-halos",
-  "hotel-points",
-  "stop-halos",
-  "stop-points",
-  "stop-numbers",
-  "stop-labels",
-  "vehicle-halo",
-  "vehicle-points",
-  "playback-halo",
-  "playback-point"
-]);
+/**
+ * Tudo que o Pegasus desenha (veículos, rotas, paradas, bases, programação…) vem de fontes GeoJSON;
+ * o mapa de fundo é vetorial. Decidir pela fonte evita uma lista de camadas que fica desatualizada.
+ */
+function isOperational(map: Map, layer: { id: string; source?: unknown }) {
+  if (typeof layer.source !== "string") return false;
+  return map.getStyle().sources?.[layer.source]?.type === "geojson";
+}
 
 function ensureSatelliteLayers(map: Map) {
   if (!map.getSource(SATELLITE_SOURCE)) {
@@ -66,7 +56,7 @@ function ensureSatelliteLayers(map: Map) {
 
   // Inserir abaixo da primeira camada operacional (ou no topo do basemap).
   const beforeId =
-    map.getStyle().layers?.find((layer) => OPERATIONAL_LAYER_IDS.has(layer.id))?.id ?? undefined;
+    map.getStyle().layers?.find((layer) => isOperational(map, layer as { id: string; source?: unknown }))?.id ?? undefined;
 
   if (!map.getLayer(SATELLITE_LAYER)) {
     map.addLayer(
@@ -101,7 +91,7 @@ export function applyBasemap(map: Map, basemap: BasemapId) {
 
   for (const layer of map.getStyle().layers ?? []) {
     if (layer.id === SATELLITE_LAYER || layer.id === SATELLITE_LABELS_LAYER) continue;
-    if (OPERATIONAL_LAYER_IDS.has(layer.id)) continue;
+    if (isOperational(map, layer as { id: string; source?: unknown })) continue;
     try {
       map.setLayoutProperty(layer.id, "visibility", showSatellite ? "none" : "visible");
     } catch {
