@@ -26,6 +26,7 @@ import {
   Satellite,
   Search,
   Settings,
+  UserCog,
   Users,
   X,
   Car,
@@ -71,6 +72,7 @@ import {
 } from "./components/TimeAllocationDonut";
 import { MileageStrip } from "./components/MileageStrip";
 import { PlanList } from "./components/PlanList";
+import { TeamControlPage } from "./components/TeamControlPage";
 import { FuelUpload } from "./components/FuelUpload";
 import { TeamsUpload } from "./components/TeamsUpload";
 import { FleetUpload } from "./components/FleetUpload";
@@ -490,7 +492,7 @@ export default function App() {
   const [analyticsOpen, setAnalyticsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [activeSection, setActiveSection] = useState<
-    "operacao" | "equipes" | "historico" | "analises" | "alertas" | "configuracoes"
+    "operacao" | "equipes" | "controle" | "historico" | "analises" | "alertas" | "configuracoes"
   >("operacao");
   const [alertSeverityFilter, setAlertSeverityFilter] = useState<AlertSeverity | "all">("all");
   const [alertSearch, setAlertSearch] = useState("");
@@ -1304,11 +1306,11 @@ export default function App() {
   };
 
   const goToSection = (
-    section: "operacao" | "equipes" | "historico" | "analises" | "alertas" | "configuracoes"
+    section: "operacao" | "equipes" | "controle" | "historico" | "analises" | "alertas" | "configuracoes"
   ) => {
     setActiveSection(section);
     closeSecondaryPanels();
-    if (section === "operacao" || section === "alertas") {
+    if (section === "operacao" || section === "alertas" || section === "controle") {
       setMapMaximized(false);
     } else if (section === "equipes") {
       setTeamPanelOpen(true);
@@ -2292,6 +2294,14 @@ export default function App() {
           </button>
           <button
             type="button"
+            className={`nav-item ${activeSection === "controle" ? "active" : ""}`}
+            onClick={() => goToSection("controle")}
+          >
+            <UserCog size={19} />
+            <span>Controle de equipes</span>
+          </button>
+          <button
+            type="button"
             className={`nav-item ${activeSection === "historico" ? "active" : ""}`}
             onClick={() => goToSection("historico")}
           >
@@ -2430,7 +2440,9 @@ export default function App() {
           </div>
         </header>
 
-        {activeSection === "alertas" ? (
+        {activeSection === "controle" ? (
+          <TeamControlPage onSaved={() => void loadDashboard(true)} />
+        ) : activeSection === "alertas" ? (
           <section className="alerts-page" aria-label="Alertas da operação">
             <div className="alerts-page-header">
               <div className="alerts-page-heading">

@@ -33,6 +33,7 @@ import { buildTeamsStatus, importTeams, loadTeams, withTeams } from "./teams";
 import { parseGeofence } from "./geofence";
 import { fetchGeofenceRecords, isApiOwner } from "./trackceo";
 import { fleetStatus, importFleet, withFleet } from "./fleet";
+import { buildRows, loadOverrides, saveChanges, withOverrides, type Changes } from "./team-overrides";
 import { getDailyMileage, getLiveVehicleDay, getPlayback, isTrackceoConfigured } from "./trackceo";
 import { readTrackceoSyncStatus, runSyncSlice, startTrackceoSync } from "./trackceo-sync";
 import {
@@ -68,6 +69,11 @@ async function withSpeedingAlerts(route: DashboardData | null): Promise<Dashboar
 
 /** Painel com a equipe (gerência, supervisor, processo) anexada a cada veículo. */
 async function getPreferredDashboard(selectedDay: string | null = null): Promise<DashboardData> {
+  return withOverrides(await getSheetDashboard(selectedDay));
+}
+
+/** Painel só com o que vem das planilhas (cadastro de equipes e frota), sem as edições manuais. */
+async function getSheetDashboard(selectedDay: string | null = null): Promise<DashboardData> {
   const withEquipes = await withTeams(await getRawDashboard(selectedDay));
   const { teams } = await loadTeams();
   return withFleet(withEquipes, teams);
@@ -248,6 +254,31 @@ export async function handle(request: Request): Promise<Response | null> {
       return json(await getPreferredDashboard(url.searchParams.get("day")));
     } catch (error) {
       return failure(error, "Não foi possível montar o painel.");
+    }
+  }
+
+  if (pathname === "/api/equipes/controle") {
+    if (request.method === "POST") {
+      let body: { plate?: unknown; changes?: unknown };
+      try {
+        body = (await request.json()) as { plate?: unknown; changes?: unknown };
+      } catch {
+        return json({ error: "Envie a placa e os campos alterados." }, 400);
+      }
+      if (typeof body.plate !== "string" || !body.changes || typeof body.changes !== "object" || Array.isArray(body.changes)) {
+        return json({ error: "Envie a placa e os campos alterados." }, 400);
+      }
+      try {
+        await saveChanges(body.plate, body.changes as Changes);
+      } catch (error) {
+        return json({ error: error instanceof Error ? error.message : "Não foi possível salvar." }, 400);
+      }
+    }
+    try {
+      const [dashboard, overrides] = await Promise.all([getSheetDashboard(null), loadOverrides({ fresh: true })]);
+      return json({ rows: buildRows(dashboard, overrides) });
+    } catch (error) {
+      return failure(error, "Não foi possível ler o cadastro das equipes.");
     }
   }
 
