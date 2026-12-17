@@ -45,9 +45,29 @@ export interface FilterOptions {
 const sorted = (values: Iterable<string>) =>
   [...new Set([...values].filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
 
+/**
+ * Nomes que são coordenador ou gerente. A mesma pessoa costuma constar como supervisora do próprio
+ * carro, então vale o papel predominante: quem aparece como coordenador ou gerente pelo menos tantas
+ * vezes quanto como supervisor não entra na lista de supervisores.
+ */
+function leaders(teams: VehicleTeam[]): Set<string> {
+  const above = new Map<string, number>();
+  const below = new Map<string, number>();
+  const add = (map: Map<string, number>, name: string) => {
+    if (name) map.set(name, (map.get(name) ?? 0) + 1);
+  };
+  for (const team of teams) {
+    add(above, team.coordenador);
+    add(above, team.gerencia);
+    add(below, team.supervisor);
+  }
+  return new Set([...above].filter(([name, count]) => count >= (below.get(name) ?? 0)).map(([name]) => name));
+}
+
 /** Opções de cada filtro, em cascata: cada nível só lista o que existe sob a seleção dos de cima. */
 export function filterOptions(vehicles: WithTeam[], filters: TeamFilters): FilterOptions {
   const teams = vehicles.map((vehicle) => vehicle.team).filter((team): team is VehicleTeam => Boolean(team));
+  const leading = leaders(teams);
   const under = (pick: (keys: TeamFilters) => Partial<TeamFilters>) =>
     teams.filter((team) => {
       const wanted = pick(filters);
@@ -61,7 +81,11 @@ export function filterOptions(vehicles: WithTeam[], filters: TeamFilters): Filte
   return {
     gerencias: sorted(teams.map((team) => team.gerencia)),
     coordenadores: sorted(under((f) => ({ gerencia: f.gerencia })).map((team) => team.coordenador)),
-    supervisores: sorted(under((f) => ({ gerencia: f.gerencia, coordenador: f.coordenador })).map((team) => team.supervisor)),
+    supervisores: sorted(
+      under((f) => ({ gerencia: f.gerencia, coordenador: f.coordenador }))
+        .map((team) => team.supervisor)
+        .filter((name) => !leading.has(name))
+    ),
     processos: sorted(
       under((f) => ({ gerencia: f.gerencia, coordenador: f.coordenador, supervisor: f.supervisor }))
         .map((team) => team.processo)

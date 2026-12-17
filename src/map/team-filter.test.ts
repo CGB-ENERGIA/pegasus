@@ -92,3 +92,28 @@ test("resumo dos filtros de equipe em português, na ordem da tela", () => {
   expect(describeFilters({ ...NO_FILTERS, gerencia: "JAMERSON", processo: "GOMAN" })).toBe("Gerência: JAMERSON · Tipo: GOMAN");
   expect(describeFilters({ ...NO_FILTERS, supervisor: "CLIMACO" })).toBe("Supervisor: CLIMACO");
 });
+
+const frotaDe = (rows: Array<[string, string, string]>) => rows.map(([gerencia, coordenador, supervisor]) => ({ team: t(gerencia, coordenador, supervisor, "GSTC") }));
+
+test("quem é coordenador não aparece na lista de supervisores, mesmo sendo supervisor do próprio carro", () => {
+  const equipes = frotaDe([["G1", "AFONSO", "JORDEN"], ["G1", "AFONSO", "JORDEN"], ["G1", "AFONSO", "AFONSO"]]);
+  expect(filterOptions(equipes, NO_FILTERS).supervisores).toEqual(["JORDEN"]);
+});
+
+test("gerente não aparece na lista de supervisores", () => {
+  const equipes = frotaDe([["CESAR AUGUSTO", "PAULO", "HERMERSON"], ["CESAR AUGUSTO", "PAULO", "CESAR AUGUSTO"]]);
+  expect(filterOptions(equipes, NO_FILTERS).supervisores).toEqual(["HERMERSON"]);
+});
+
+test("supervisor de muitos carros que aparece como coordenador em poucos continua supervisor", () => {
+  const equipes = frotaDe([
+    ["G1", "ANTONIO", "LUIS FILIPE"], ["G1", "ANTONIO", "LUIS FILIPE"], ["G1", "ANTONIO", "LUIS FILIPE"],
+    ["G1", "ANTONIO", "LUIS FILIPE"], ["G2", "LUIS FILIPE", "OUTRO"]
+  ]);
+  expect(filterOptions(equipes, NO_FILTERS).supervisores).toEqual(["LUIS FILIPE", "OUTRO"]);
+});
+
+test("o papel é decidido pela frota toda, não só pelo recorte do filtro aberto", () => {
+  const equipes = frotaDe([["G1", "X", "AFONSO"], ["G2", "AFONSO", "JORDEN"], ["G2", "AFONSO", "JORDEN"], ["G1", "X", "ANA"]]);
+  expect(filterOptions(equipes, { ...NO_FILTERS, gerencia: "G1" }).supervisores).toEqual(["ANA"]);
+});
