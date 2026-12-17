@@ -49,3 +49,20 @@ export function historyTimeline(points: StopPoint[], route: Coordinate[]): Timel
   });
   return [{ point: startPoint, role: "start", number: null }, ...items, { point: endPoint, role: "end", number: null }];
 }
+
+/**
+ * Chegada e saída de uma parada: "16/12 · 07:22 às 07:53". A data da saída só aparece quando a parada
+ * vira o dia. null para o que não é parada com permanência.
+ */
+export function stopPeriod(point: StopPoint, timeZone?: string): string | null {
+  const minutes = point.stayMinutes ?? point.durationMinutes;
+  if (point.kind !== "stop" || point.anchor || !(minutes > 0)) return null;
+  if (!Number.isFinite(point.timestamp) || point.timestamp <= 0) return null;
+  const date = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", timeZone });
+  const time = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone });
+  const left = point.timestamp + minutes * 60_000;
+  const arrivedDay = date.format(point.timestamp);
+  const leftDay = date.format(left);
+  const departure = leftDay === arrivedDay ? time.format(left) : `${leftDay} · ${time.format(left)}`;
+  return `${arrivedDay} · ${time.format(point.timestamp)} às ${departure}`;
+}

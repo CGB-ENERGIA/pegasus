@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Coordinate, StopPoint } from "../types";
-import { historyTimeline } from "./history-timeline";
+import { historyTimeline, stopPeriod } from "./history-timeline";
 
 const stop = (kind: StopPoint["kind"], timestamp: number, durationMinutes: number, extra: Partial<StopPoint> = {}) =>
   ({ index: 0, kind, latitude: -3 - timestamp / 1000, longitude: -45, timestamp, durationMinutes, label: "", title: kind, ...extra }) as StopPoint;
@@ -41,4 +41,22 @@ test("salto de GPS e ponto do relatório entram na ordem, sem número", () => {
 test("parada sem duração não entra; sem nenhum evento, lista vazia", () => {
   expect(historyTimeline([stop("stop", 300, 0)], [])).toEqual([]);
   expect(historyTimeline([], [gps(100, -3)])).toEqual([]);
+});
+
+const at = (iso: string) => Date.parse(`${iso}:00-03:00`);
+const tz = "America/Fortaleza";
+
+test("parada mostra a chegada e a saída", () => {
+  expect(stopPeriod(stop("stop", at("2026-12-16T07:22"), 31), tz)).toBe("16/12 · 07:22 às 07:53");
+});
+
+test("parada que vira o dia mostra a data da saída e usa a permanência inteira", () => {
+  expect(stopPeriod(stop("stop", at("2026-12-16T22:10"), 110, { stayMinutes: 475 }), tz)).toBe("16/12 · 22:10 às 17/12 · 06:05");
+});
+
+test("início, fim, ponto do relatório e parada sem duração não têm período", () => {
+  expect(stopPeriod(stop("start", at("2026-12-16T07:00"), 0), tz)).toBeNull();
+  expect(stopPeriod(stop("end", at("2026-12-16T18:30"), 20), tz)).toBeNull();
+  expect(stopPeriod(stop("stop", at("2026-12-16T09:00"), 12, { anchor: true }), tz)).toBeNull();
+  expect(stopPeriod(stop("stop", at("2026-12-16T09:00"), 0), tz)).toBeNull();
 });

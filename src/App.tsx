@@ -43,7 +43,7 @@ import { buildFuelAudit, type FuelAudit } from "./map/fuel-audit";
 import { vehicleMoved } from "./map/movement";
 import { lunchKm, lunchTrips as computeLunchTrips } from "./map/lunch";
 import { hasPosition } from "./map/position";
-import { historyTimeline, type TimelineItem } from "./map/history-timeline";
+import { historyTimeline, stopPeriod, type TimelineItem } from "./map/history-timeline";
 import { describeSelection, filterBySelection, toggleSelection } from "./map/group-selection";
 import { liveAvailableFrom, nextSelection, vehicleTitle } from "./map/live-state";
 import {
@@ -3981,7 +3981,7 @@ export default function App() {
                       >
                         <strong>{label}</strong>
                         <small>
-                          {formatEventTime(point.timestamp)}
+                          {(!selectedIdle && stopPeriod(point)) || formatEventTime(point.timestamp)}
                           {" · "}
                           {detail}
                         </small>
