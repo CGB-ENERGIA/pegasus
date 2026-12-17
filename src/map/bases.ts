@@ -52,6 +52,10 @@ export function annotateStopsWithBases(stops: StopPoint[], homeBase: string | un
   });
 }
 
+/** Raio da área desenhada em volta da base, e a folga além da parada mais afastada. */
+const AREA_MIN_RADIUS_M = 150;
+const AREA_MARGIN_M = 40;
+
 function formatMinutes(minutes: number) {
   return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)}h${String(minutes % 60).padStart(2, "0")}`;
 }
@@ -60,7 +64,11 @@ function formatMinutes(minutes: number) {
  * Um pino por base. `visible` são as bases da camada (vazio = camada desligada) e `stops`, as paradas
  * do veículo selecionado: a base onde ele parou aparece sempre, com o total do dia na etiqueta.
  */
-export function baseMarkers(visible: Base[], stops: StopPoint[]): Array<{ base: Base; label: string }> {
+export function baseMarkers(
+  visible: Base[],
+  stops: StopPoint[],
+  timeZone?: string
+): Array<{ base: Base; label: string; radiusM: number; details: string[] }> {
   const byCode = new Map<string, StopPoint[]>();
   for (const stop of stops) {
     if (!stop.baseName) continue;
@@ -69,15 +77,21 @@ export function baseMarkers(visible: Base[], stops: StopPoint[]): Array<{ base: 
   }
   return BASES.filter((base) => byCode.has(base.code) || visible.some((item) => item.code === base.code)).map((base) => {
     const here = byCode.get(base.code);
-    if (!here) return { base, label: `Base ${base.name}` };
+    if (!here) return { base, label: `Base ${base.name}`, radiusM: AREA_MIN_RADIUS_M, details: [] };
+    const area = {
+      radiusM: Math.round(
+        here.reduce((max, stop) => Math.max(max, distanceMeters(base.latitude, base.longitude, stop.latitude, stop.longitude) + AREA_MARGIN_M), AREA_MIN_RADIUS_M)
+      ),
+      details: [...here].sort((a, b) => a.timestamp - b.timestamp).map((stop) => baseStopLabel(stop, timeZone))
+    };
     const work = here.filter((stop) => !stop.rest);
-    if (!work.length) return { base, label: `Base ${base.name}\nDescanso` };
+    if (!work.length) return { base, label: `Base ${base.name}\nDescanso`, ...area };
     const total = work.reduce((sum, stop) => sum + stop.durationMinutes, 0);
-    return { base, label: `Base ${base.name}\n${formatMinutes(total)} · ${work.length} ${work.length === 1 ? "parada" : "paradas"}` };
+    return { base, label: `Base ${base.name}\n${formatMinutes(total)} · ${work.length} ${work.length === 1 ? "parada" : "paradas"}`, ...area };
   });
 }
 
-/** O que a bolinha de uma parada na base mostra ao passar o mouse: "07:24 às 08:06 · 42 min". */
+/** Uma parada na base, como aparece ao passar o mouse na área: "07:24 às 08:06 · 42 min". */
 export function baseStopLabel(stop: StopPoint, timeZone?: string): string {
   const time = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone });
   const period = `${time.format(stop.timestamp)} às ${time.format(stop.timestamp + (stop.stayMinutes ?? stop.durationMinutes) * 60_000)}`;

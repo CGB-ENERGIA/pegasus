@@ -20,7 +20,7 @@ export interface PlanPointFeature {
   geometry: { type: "Point"; coordinates: [number, number] };
 }
 
-function circle(latitude: number, longitude: number, radiusM: number): Array<[number, number]> {
+export function circle(latitude: number, longitude: number, radiusM: number): Array<[number, number]> {
   const dLat = (radiusM / EARTH_RADIUS_M) * (180 / Math.PI);
   const dLon = dLat / Math.cos((latitude * Math.PI) / 180);
   const ring = Array.from({ length: STEPS }, (_, step): [number, number] => {

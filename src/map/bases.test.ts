@@ -77,3 +77,21 @@ test("texto da bolinha: chegada, saída e duração", () => {
   expect(baseStopLabel(naBase("19:00", 135, { rest: true }), "America/Fortaleza")).toBe("Descanso · 19:00 às 21:15");
   expect(baseStopLabel(naBase("08:00", 90, { durationMinutes: 60, stayMinutes: 90 }), "America/Fortaleza")).toBe("08:00 às 09:30 · 1h00");
 });
+
+test("a área da base tem 150 m por padrão", () => {
+  expect(baseMarkers([STI], [])[0].radiusM).toBe(150);
+  expect(baseMarkers([STI], [naBase("07:24", 42)])[0].radiusM).toBe(150);
+});
+
+test("a área cresce para cobrir a parada mais afastada do veículo, com folga", () => {
+  const longe = naBase("07:24", 42, { latitude: STI.latitude + 0.0018 });
+  const { radiusM } = baseMarkers([STI], [longe])[0];
+  expect(radiusM).toBeGreaterThan(225);
+  expect(radiusM).toBeLessThan(255);
+});
+
+test("ao passar o mouse na área aparecem os horários das paradas, em ordem", () => {
+  const stops = [naBase("16:10", 21), naBase("07:24", 42)];
+  expect(baseMarkers([STI], stops, "America/Fortaleza")[0].details).toEqual(["07:24 às 08:06 · 42 min", "16:10 às 16:31 · 21 min"]);
+  expect(baseMarkers([STI], [], "America/Fortaleza")[0].details).toEqual([]);
+});
