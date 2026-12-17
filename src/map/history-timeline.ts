@@ -1,0 +1,51 @@
+import type { Coordinate, StopPoint } from "../types";
+
+export interface TimelineItem {
+  point: StopPoint;
+  role: "start" | "stop" | "end" | "jump" | "other";
+  /** Número da parada no dia, a partir de 1; null para início, fim e marcações do relatório. */
+  number: number | null;
+}
+
+function synthetic(kind: "start" | "end", latitude: number, longitude: number, timestamp: number): StopPoint {
+  return { index: 0, kind, latitude, longitude, timestamp, durationMinutes: 0, label: "", title: kind === "start" ? "Início" : "Fim" };
+}
+
+/**
+ * Eventos do percurso na ordem do dia: Início, Ponto 1…N, Fim. O servidor funde o início com a
+ * primeira parada quando o carro amanhece parado, e omite o fim quando ele coincide com a última
+ * parada; aqui os dois são repostos, pelo GPS do trajeto ou pelas próprias paradas.
+ */
+export function historyTimeline(points: StopPoint[], route: Coordinate[]): TimelineItem[] {
+  const events = points
+    .filter((point) => point.kind === "start" || point.kind === "end" || point.kind === "jump" || point.anchor || point.durationMinutes > 0)
+    .sort((a, b) => a.timestamp - b.timestamp);
+  if (!events.length) return [];
+
+  const start = events.find((point) => point.kind === "start");
+  const end = [...events].reverse().find((point) => point.kind === "end");
+  const middle = events.filter((point) => point !== start && point !== end);
+
+  const first = events[0];
+  const last = events[events.length - 1];
+  const gpsFirst = route[0];
+  const gpsLast = route[route.length - 1];
+  const startPoint =
+    start ??
+    (gpsFirst && gpsFirst.timestamp <= first.timestamp
+      ? synthetic("start", gpsFirst.latitude, gpsFirst.longitude, gpsFirst.timestamp)
+      : synthetic("start", first.latitude, first.longitude, first.timestamp));
+  const endPoint =
+    end ??
+    (gpsLast && gpsLast.timestamp >= last.timestamp
+      ? synthetic("end", gpsLast.latitude, gpsLast.longitude, gpsLast.timestamp)
+      : synthetic("end", last.latitude, last.longitude, last.timestamp + last.durationMinutes * 60_000));
+
+  let number = 0;
+  const items = middle.map((point): TimelineItem => {
+    if (point.kind === "jump") return { point, role: "jump", number: null };
+    if (point.kind === "stop" && !point.anchor) return { point, role: "stop", number: ++number };
+    return { point, role: "other", number: null };
+  });
+  return [{ point: startPoint, role: "start", number: null }, ...items, { point: endPoint, role: "end", number: null }];
+}

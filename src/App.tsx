@@ -43,6 +43,7 @@ import { buildFuelAudit, type FuelAudit } from "./map/fuel-audit";
 import { vehicleMoved } from "./map/movement";
 import { lunchKm, lunchTrips as computeLunchTrips } from "./map/lunch";
 import { hasPosition } from "./map/position";
+import { historyTimeline, type TimelineItem } from "./map/history-timeline";
 import { describeSelection, filterBySelection, toggleSelection } from "./map/group-selection";
 import { liveAvailableFrom, nextSelection, vehicleTitle } from "./map/live-state";
 import {
@@ -975,18 +976,13 @@ export default function App() {
     [hotelStops]
   );
 
-  const historyEvents = useMemo(() => {
-    return [...journeyPoints]
-      .filter(
-        (point) =>
-          point.kind === "start" ||
-          point.kind === "end" ||
-          point.kind === "jump" ||
-          point.anchor ||
-          point.durationMinutes > 0
-      )
-      .sort((a, b) => b.timestamp - a.timestamp);
-  }, [journeyPoints]);
+  const historyItems = useMemo<TimelineItem[]>(() => {
+    if (!selectedIdle) return historyTimeline(journeyPoints, playbackRoute);
+    return journeyPoints
+      .filter((point) => point.kind !== "stop" || point.anchor || point.durationMinutes > 0)
+      .sort((a, b) => a.timestamp - b.timestamp)
+      .map((point) => ({ point, role: "other" as const, number: null }));
+  }, [journeyPoints, playbackRoute, selectedIdle]);
 
   const longestStop = useMemo(() => {
     return [...journeyPoints]
@@ -2058,9 +2054,19 @@ export default function App() {
 
   // Obra da programação escolhida na lista: marca o local no mapa e mede a distância até o trajeto.
   const [focusWorkId, setFocusWorkId] = useState<number | null>(null);
+  // Ponto do histórico escolhido para ver no mapa. `key` muda a cada clique, para reenquadrar o mesmo ponto.
+  const [focusPoint, setFocusPoint] = useState<{ latitude: number; longitude: number; label: string; key: number } | null>(null);
   useEffect(() => {
     setFocusWorkId(null);
+    setFocusPoint(null);
   }, [selectedId]);
+  const showHistoryPoint = (latitude: number, longitude: number, label: string) => {
+    setFocusWorkId(null);
+    setFocusPoint({ latitude, longitude, label, key: Date.now() });
+    setHistoryOpen(false);
+    setSummaryMinimized(true);
+    goToSection("operacao");
+  };
   const focusWork = useMemo(
     () =>
       selectedTeamPlan?.works.find(
@@ -2070,10 +2076,12 @@ export default function App() {
   );
   const focusTarget = useMemo(
     () =>
-      focusWork
-        ? { latitude: focusWork.latitude!, longitude: focusWork.longitude!, label: focusWork.city ?? "Obra" }
-        : null,
-    [focusWork]
+      focusPoint
+        ? { ...focusPoint, close: true }
+        : focusWork
+          ? { latitude: focusWork.latitude!, longitude: focusWork.longitude!, label: focusWork.city ?? "Obra" }
+          : null,
+    [focusPoint, focusWork]
   );
   const focusDistanceKm = useMemo(() => {
     if (!focusWork || !selectedVehicle) return null;
@@ -3506,6 +3514,17 @@ export default function App() {
                   </button>
                 </div>
               )}
+            {selectedVehicle && focusPoint && (
+              <div className="point-focus" role="status">
+                <span>{focusPoint.label}</span>
+                <button type="button" className="point-focus__back" onClick={() => goToSection("historico")}>
+                  Voltar ao histórico
+                </button>
+                <button type="button" aria-label="Fechar ponto" onClick={() => setFocusPoint(null)}>
+                  <X size={15} aria-hidden="true" />
+                </button>
+              </div>
+            )}
             {selectedVehicle && (
               <article
                 className={`vehicle-summary ${summaryMinimized ? "is-minimized" : ""}`}
@@ -3709,7 +3728,10 @@ export default function App() {
                     team={selectedTeamPlan}
                     stale={planDay.stale}
                     selectedId={focusWorkId}
-                    onSelect={(work) => setFocusWorkId(work?.id ?? null)}
+                    onSelect={(work) => {
+                      setFocusPoint(null);
+                      setFocusWorkId(work?.id ?? null);
+                    }}
                     selectedDistanceKm={focusDistanceKm}
                   />
                 ) : null}
@@ -3897,8 +3919,8 @@ export default function App() {
               </span>
             </div>
             <div className="history-timeline">
-              {historyEvents.length ? (
-                historyEvents.map((point) => {
+              {historyItems.length ? (
+                historyItems.map(({ point, role, number }) => {
                   const kindClass = point.isFuelStop
                     ? "fuel"
                     : point.isHotelStop
@@ -3947,11 +3969,17 @@ export default function App() {
                                 ? "Ponto do relatório"
                                 : "Evento do percurso";
 
+                  const label = number === null ? title : `Ponto ${number} · ${title}`;
                   return (
-                    <div className={`history-event ${kindClass}`} key={`${point.index}-${point.timestamp}`}>
+                    <div className={`history-event ${kindClass}`} key={`${role}-${point.index}-${point.timestamp}`}>
                       <i />
-                      <span>
-                        <strong>{title}</strong>
+                      <button
+                        type="button"
+                        className="history-event__open"
+                        title="Ver este local no mapa"
+                        onClick={() => showHistoryPoint(point.latitude, point.longitude, label)}
+                      >
+                        <strong>{label}</strong>
                         <small>
                           {formatEventTime(point.timestamp)}
                           {" · "}
@@ -3960,7 +3988,7 @@ export default function App() {
                         <small className="history-coords">
                           {point.latitude.toFixed(5)}, {point.longitude.toFixed(5)}
                         </small>
-                      </span>
+                      </button>
                     </div>
                   );
                 })

@@ -28,7 +28,7 @@ interface OperationsMapProps {
   /** Quando muda, o mapa se ajusta aos veículos com coordenadas válidas. */
   fitKey?: string;
   /** Local programado escolhido na lista: destaque no mapa e enquadramento junto com o veículo. */
-  focus?: { latitude: number; longitude: number; label: string } | null;
+  focus?: { latitude: number; longitude: number; label: string; close?: boolean; key?: number } | null;
 }
 
 function validCoordinate(latitude: number, longitude: number) {
@@ -1526,7 +1526,7 @@ export function OperationsMap({
     if (!focus) return;
     const selected = vehicles.find((vehicle) => vehicle.id === selectedId);
     const coords: [number, number][] = [[focus.longitude, focus.latitude]];
-    if (selected && validCoordinate(selected.latitude, selected.longitude)) {
+    if (!focus.close && selected && validCoordinate(selected.latitude, selected.longitude)) {
       coords.push([selected.longitude, selected.latitude]);
     }
     const bounds = coords.reduce(
@@ -1534,8 +1534,8 @@ export function OperationsMap({
       new LngLatBounds(coords[0], coords[0])
     );
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    map.fitBounds(bounds, { padding: 90, maxZoom: 12.5, duration: reducedMotion ? 0 : 600 });
-  }, [focus?.latitude, focus?.longitude, focus?.label, selectedId, layersEpoch]);
+    map.fitBounds(bounds, { padding: 90, maxZoom: focus.close ? 14.5 : 12.5, duration: reducedMotion ? 0 : 600 });
+  }, [focus?.latitude, focus?.longitude, focus?.label, focus?.close, focus?.key, selectedId, layersEpoch]);
 
   // Programação do SGPO: a região (raio) de cada obra; com um veículo escolhido, só a dele.
   useEffect(() => {

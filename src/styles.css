@@ -3822,3 +3822,87 @@ button {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
+
+/* Evento do histórico clicável: mostra o local no mapa. */
+.history-event__open {
+  display: block;
+  width: 100%;
+  margin: -4px -6px 4px;
+  padding: 4px 6px;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.history-event__open:hover {
+  background: var(--asphalt-800);
+}
+
+.history-event__open:focus-visible,
+.point-focus button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Ponto do histórico aberto no mapa. */
+.point-focus {
+  position: absolute;
+  z-index: 6;
+  left: 50%;
+  bottom: 20px;
+  display: flex;
+  max-width: calc(100% - 32px);
+  align-items: center;
+  gap: 10px;
+  padding: 6px 6px 6px 14px;
+  color: var(--chalk);
+  background: var(--asphalt-850);
+  border: 1px solid var(--asphalt-700);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+  font-size: 12px;
+  font-weight: 650;
+  pointer-events: auto;
+  transform: translateX(-50%);
+}
+
+.point-focus span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.point-focus button {
+  display: grid;
+  flex: none;
+  min-width: 32px;
+  min-height: 32px;
+  place-items: center;
+  color: var(--chalk-muted);
+  background: transparent;
+  border: 0;
+  border-radius: 7px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.point-focus button:hover {
+  color: var(--chalk);
+  background: var(--asphalt-800);
+}
+
+.point-focus .point-focus__back {
+  padding: 0 10px;
+  color: var(--on-accent);
+  background: var(--accent);
+}
+
+.point-focus .point-focus__back:hover {
+  color: var(--on-accent);
+  background: var(--accent-strong);
+}
