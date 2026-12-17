@@ -39,6 +39,8 @@ export interface StopPoint {
   rest?: boolean;
   /** Parada feita numa base da empresa (ex.: "Base Santa Inês"). */
   baseName?: string | null;
+  /** Número da parada no dia, o mesmo no histórico e no mapa; ausente em descanso, início e fim. */
+  pointLabel?: string;
   /** Parada em hotel no meio do dia, dentro da jornada. */
   meal?: boolean;
 }

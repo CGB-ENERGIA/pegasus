@@ -104,7 +104,7 @@ const DOT_GAP_M = 30;
 export interface BaseStopDot {
   latitude: number;
   longitude: number;
-  /** Ordem da parada naquela base, no dia; vazio para o pernoite. */
+  /** Número da parada no dia, o mesmo do histórico; vazio para o pernoite. */
   number: string;
   title: string;
   lines: string[];
@@ -120,10 +120,6 @@ export function baseStopDots(stops: StopPoint[], timeZone?: string): BaseStopDot
     })
     .sort((a, b) => a.stop.timestamp - b.stop.timestamp);
 
-  const total = new Map<string, number>();
-  for (const { stop, base } of here) if (!stop.rest) total.set(base.code, (total.get(base.code) ?? 0) + 1);
-
-  const seen = new Map<string, number>();
   const dots: BaseStopDot[] = [];
   for (const { stop, base } of here) {
     let { latitude, longitude } = stop;
@@ -141,13 +137,12 @@ export function baseStopDots(stops: StopPoint[], timeZone?: string): BaseStopDot
       dots.push({ latitude, longitude, number: "", title: `Base ${base.name} · Descanso`, lines: [...period, "Fora da jornada"] });
       continue;
     }
-    const order = (seen.get(base.code) ?? 0) + 1;
-    seen.set(base.code, order);
+    const number = stop.pointLabel ?? "";
     dots.push({
       latitude,
       longitude,
-      number: String(order),
-      title: `Base ${base.name} · Parada ${order} de ${total.get(base.code)}`,
+      number,
+      title: number ? `Ponto ${number} · Base ${base.name}` : `Base ${base.name}`,
       lines: [...period, `Ficou ${formatMinutes(stop.durationMinutes)}`]
     });
   }

@@ -202,6 +202,8 @@ function meaningfulStops(stops: StopPoint[], mapBudget = 6) {
         item.kind !== "end" &&
         item.kind !== "jump" &&
         !item.anchor &&
+        // O pernoite não se junta com uma parada de trabalho no mesmo lugar (ex.: almoço no hotel).
+        Boolean(item.rest) === Boolean(stop.rest) &&
         distanceMeters(item.latitude, item.longitude, stop.latitude, stop.longitude) < 80
     );
     if (!near) {
@@ -209,13 +211,17 @@ function meaningfulStops(stops: StopPoint[], mapBudget = 6) {
       continue;
     }
 
+    // Duas paradas no mesmo lugar viram um marcador só, com os dois números.
+    const pointLabel = [near.pointLabel, stop.pointLabel].filter(Boolean).join("·") || undefined;
     if (
       (stop.isFuelStop || stop.isHotelStop) &&
       !(near.isFuelStop || near.isHotelStop)
     ) {
-      unique[unique.indexOf(near)] = stop;
+      unique[unique.indexOf(near)] = { ...stop, pointLabel };
     } else if (stop.durationMinutes > near.durationMinutes) {
-      unique[unique.indexOf(near)] = { ...stop, index: near.index };
+      unique[unique.indexOf(near)] = { ...stop, index: near.index, pointLabel };
+    } else {
+      unique[unique.indexOf(near)] = { ...near, pointLabel };
     }
   }
 
@@ -940,6 +946,8 @@ async function installOperationalLayers(map: Map) {
       ],
       "circle-color": [
         "case",
+        ["==", ["get", "rest"], true],
+        "rgba(176, 171, 172, 0.2)",
         ["==", ["get", "isFuelStop"], true],
         "rgba(121, 184, 137, 0.22)",
         ["==", ["get", "isHotelStop"], true],
@@ -972,6 +980,8 @@ async function installOperationalLayers(map: Map) {
       "circle-radius": ["case", ["==", ["get", "active"], true], 11, 9],
       "circle-color": [
         "case",
+        ["==", ["get", "rest"], true],
+        "#877a7d",
         ["==", ["get", "isFuelStop"], true],
         "#79b889",
         ["==", ["get", "isHotelStop"], true],
@@ -998,7 +1008,7 @@ async function installOperationalLayers(map: Map) {
     source: "stops",
     filter: ["!=", ["get", "isBase"], true],
     layout: {
-      "text-field": ["to-string", ["get", "index"]],
+      "text-field": ["get", "number"],
       "text-size": 11,
       "text-font": MAP_TEXT_FONTS,
       "text-allow-overlap": true,
@@ -1439,7 +1449,8 @@ export function OperationsMap({
       const stopFeatures = visibleStops.map((stop, order) => ({
         type: "Feature" as const,
         properties: {
-          index: order + 1,
+          number: stop.pointLabel ?? "",
+          rest: Boolean(stop.rest),
           kind: stop.kind,
           isFuelStop: Boolean(stop.isFuelStop),
           isHotelStop: Boolean(stop.isHotelStop),
@@ -1829,7 +1840,8 @@ export function OperationsMap({
         features: visibleStops.map((stop, order) => ({
           type: "Feature" as const,
           properties: {
-            index: order + 1,
+            number: stop.pointLabel ?? "",
+            rest: Boolean(stop.rest),
             kind: stop.kind,
             isFuelStop: Boolean(stop.isFuelStop),
             isHotelStop: Boolean(stop.isHotelStop),

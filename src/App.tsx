@@ -50,7 +50,7 @@ import { nearestHotel } from "./map/hotels";
 import { hasPosition } from "./map/position";
 import { formatWorkdayDuration, markWorkday } from "./map/workday";
 import { summaryPages } from "./map/summary-pages";
-import { historyTimeline, stopPeriod, type TimelineItem } from "./map/history-timeline";
+import { historyTimeline, numberStops, stopPeriod, type TimelineItem } from "./map/history-timeline";
 import { describeSelection, filterBySelection, toggleSelection } from "./map/group-selection";
 import { liveAvailableFrom, nextSelection, vehicleTitle } from "./map/live-state";
 import {
@@ -977,18 +977,19 @@ export default function App() {
   }, [fuelRefills, selectedVehicle]);
 
   const { workday, stops: journeyPoints } = useMemo(() => {
+    const numbered = (result: ReturnType<typeof markWorkday>) => ({ ...result, stops: numberStops(result.stops) });
     const base = playbackStops.length ? playbackStops : selectedVehicle?.stops ?? [];
     const withCard = annotateStopsWithRefills(base, selectedPlateRefills);
     const withPlaces = annotateStopsWithBases(
       annotateStopsWithHotels(annotateStopsWithFuel(withCard, fuelStations), hotels),
       selectedVehicle?.team?.base
     );
-    return markWorkday(withPlaces, {
+    return numbered(markWorkday(withPlaces, {
       day: planDayKey,
       now: Date.now(),
       moved: !selectedIdle,
       route: playbackRoute.length >= 2 ? playbackRoute : selectedVehicle?.route ?? []
-    });
+    }));
   }, [fuelStations, hotels, planDayKey, playbackRoute, playbackStops, selectedIdle, selectedPlateRefills, selectedVehicle]);
 
   const fuelStops = useMemo(

@@ -97,11 +97,11 @@ test("ao passar o mouse na área aparecem os horários das paradas, em ordem", (
   expect(baseMarkers([STI], [], "America/Fortaleza")[0].details).toEqual([]);
 });
 
-test("cada parada na base vira um ponto numerado, na ordem do dia, com os detalhes", () => {
-  const dots = baseStopDots([naBase("16:10", 21, { latitude: STI.latitude - 0.001 }), naBase("07:24", 42)], "America/Fortaleza");
-  expect(dots.map((dot) => dot.number)).toEqual(["1", "2"]);
-  expect(dots[0]).toMatchObject({ title: "Base Santa Inês · Parada 1 de 2", lines: ["Chegou às 07:24", "Saiu às 08:06", "Ficou 42 min"] });
-  expect(dots[1].title).toBe("Base Santa Inês · Parada 2 de 2");
+test("o ponto da base leva o mesmo número do histórico", () => {
+  const dots = baseStopDots([naBase("12:10", 21, { latitude: STI.latitude - 0.001, pointLabel: "5" }), naBase("07:14", 64, { pointLabel: "1" })], "America/Fortaleza");
+  expect(dots.map((dot) => dot.number)).toEqual(["1", "5"]);
+  expect(dots[0]).toMatchObject({ title: "Ponto 1 · Base Santa Inês", lines: ["Chegou às 07:14", "Saiu às 08:18", "Ficou 1h04"] });
+  expect(dots[1].title).toBe("Ponto 5 · Base Santa Inês");
 });
 
 test("paradas quase no mesmo lugar não ficam uma em cima da outra", () => {
@@ -121,7 +121,7 @@ test("a primeira parada fica exatamente onde o GPS marcou", () => {
 test("pernoite na base é um ponto sem número, como descanso", () => {
   const dots = baseStopDots([naBase("07:24", 42), naBase("19:00", 135, { rest: true, latitude: STI.latitude - 0.001 })], "America/Fortaleza");
   expect(dots[1]).toMatchObject({ number: "", title: "Base Santa Inês · Descanso", lines: ["Chegou às 19:00", "Saiu às 21:15", "Fora da jornada"] });
-  expect(dots[0].title).toBe("Base Santa Inês · Parada 1 de 1");
+  expect(dots[0].title).toBe("Base Santa Inês");
 });
 
 test("paradas fora de base não viram ponto", () => {

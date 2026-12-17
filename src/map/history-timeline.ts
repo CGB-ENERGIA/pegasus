@@ -52,6 +52,21 @@ export function historyTimeline(points: StopPoint[], route: Coordinate[], workda
   return [{ point: startPoint, role: "start", number: null }, ...items, { point: endPoint, role: "end", number: null }];
 }
 
+/**
+ * Dá a cada parada de trabalho o número com que ela aparece no histórico ("Ponto 3"), para o mapa
+ * usar o mesmo. Descanso, início, fim e saltos de GPS ficam sem número.
+ */
+export function numberStops(points: StopPoint[]): StopPoint[] {
+  const order = points
+    .filter((point) => point.kind === "stop" && !point.anchor && !point.rest && point.durationMinutes > 0)
+    .sort((a, b) => a.timestamp - b.timestamp);
+  const numbers = new Map(order.map((point, index) => [point, String(index + 1)]));
+  return points.map((point) => {
+    const label = numbers.get(point);
+    return label ? { ...point, pointLabel: label } : point;
+  });
+}
+
 /** Com a jornada calculada, o início e o fim são os dela; o descanso aparece em volta, sem número. */
 function workdayTimeline(points: StopPoint[], route: Coordinate[], workday: Workday): TimelineItem[] {
   const events = points

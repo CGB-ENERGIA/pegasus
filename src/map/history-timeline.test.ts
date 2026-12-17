@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Coordinate, StopPoint } from "../types";
-import { historyTimeline, stopPeriod } from "./history-timeline";
+import { historyTimeline, numberStops, stopPeriod } from "./history-timeline";
 
 const stop = (kind: StopPoint["kind"], timestamp: number, durationMinutes: number, extra: Partial<StopPoint> = {}) =>
   ({ index: 0, kind, latitude: -3 - timestamp / 1000, longitude: -45, timestamp, durationMinutes, label: "", title: kind, ...extra }) as StopPoint;
@@ -78,4 +78,25 @@ test("jornada em andamento não tem item de fim", () => {
   const points = [stop("stop", 100, 31, { rest: true }), stop("stop", 3_000_000, 40)];
   const items = historyTimeline(points, [], { start: 100 + 31 * 60_000, end: null, minutes: 0 });
   expect(items.map((item) => item.role)).toEqual(["rest", "start", "stop"]);
+});
+
+test("numeração única: só as paradas da jornada ganham número, na ordem do dia", () => {
+  const points = [
+    stop("end", 900, 0),
+    stop("stop", 500, 47),
+    stop("stop", 100, 727, { rest: true }),
+    stop("start", 120, 0),
+    stop("jump", 400, 0),
+    stop("stop", 300, 31),
+    stop("stop", 450, 12, { anchor: true }),
+    stop("stop", 600, 0)
+  ];
+  expect(numberStops(points).map((point) => point.pointLabel ?? "-")).toEqual(["-", "2", "-", "-", "-", "1", "-", "-"]);
+});
+
+test("os números são os mesmos que o histórico mostra", () => {
+  const points = [stop("stop", 100, 31, { rest: true }), stop("stop", 3_000_000, 40), stop("stop", 6_000_000, 20)];
+  const numbered = numberStops(points);
+  const items = historyTimeline(numbered, [], { start: 100 + 31 * 60_000, end: null, minutes: 0 }).filter((item) => item.role === "stop");
+  expect(items.map((item) => String(item.number))).toEqual(items.map((item) => item.point.pointLabel!));
 });
