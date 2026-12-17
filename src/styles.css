@@ -919,9 +919,9 @@ button {
 
 .summary-analytics {
   display: grid;
-  grid-template-columns: 104px minmax(0, 1fr);
+  grid-template-columns: 136px minmax(0, 1fr);
   grid-template-rows: auto auto;
-  gap: 8px 10px;
+  gap: 8px 12px;
   align-items: center;
   margin-top: 10px;
   padding-top: 10px;
@@ -933,8 +933,8 @@ button {
 }
 
 .summary-analytics .time-donut.is-compact .time-donut-svg {
-  width: 104px;
-  height: 104px;
+  width: 136px;
+  height: 136px;
   grid-column: 1;
   grid-row: 1;
 }
@@ -954,25 +954,27 @@ button {
 
 .summary-analytics .time-donut.is-compact .time-donut-legend-item {
   min-height: 0;
-  padding: 2px 4px;
-  gap: 5px;
+  padding: 4px 6px;
+  gap: 7px;
 }
 
 .summary-analytics .time-donut.is-compact .time-donut-legend-item strong {
-  font-size: 9px;
+  font-size: 12px;
 }
 
 .summary-analytics .time-donut.is-compact .time-donut-legend-item small {
-  font-size: 8px;
+  margin-top: 1px;
+  font-size: 11px;
 }
 
+/* Tamanhos em unidades do viewBox (240): 38 vira ~22px na rosca de 136px. */
 .summary-analytics .time-donut.is-compact .time-donut-center-value {
-  font-size: 18px;
+  font-size: 38px;
 }
 
 .summary-analytics .time-donut.is-compact .time-donut-center-label,
 .summary-analytics .time-donut.is-compact .time-donut-center-sub {
-  font-size: 8px;
+  font-size: 20px;
 }
 
 .summary-stats {
@@ -989,11 +991,11 @@ button {
 .summary-stats small {
   margin-bottom: 3px;
   color: var(--chalk-muted);
-  font-size: 9px;
+  font-size: 11px;
 }
 
 .summary-stats b {
-  font-size: 11px;
+  font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
 
