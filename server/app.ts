@@ -33,6 +33,7 @@ import { buildTeamsStatus, importTeams, loadTeams, withTeams } from "./teams";
 import { parseGeofence } from "./geofence";
 import { fetchGeofenceRecords, isApiOwner } from "./trackceo";
 import { fleetStatus, importFleet, withFleet } from "./fleet";
+import { withAliases } from "./name-aliases";
 import { buildRows, loadOverrides, saveChanges, withOverrides, type Changes } from "./team-overrides";
 import { getDailyMileage, getLiveVehicleDay, getPlayback, isTrackceoConfigured } from "./trackceo";
 import { readTrackceoSyncStatus, runSyncSlice, startTrackceoSync } from "./trackceo-sync";
@@ -76,7 +77,7 @@ async function getPreferredDashboard(selectedDay: string | null = null): Promise
 async function getSheetDashboard(selectedDay: string | null = null): Promise<DashboardData> {
   const withEquipes = await withTeams(await getRawDashboard(selectedDay));
   const { teams } = await loadTeams();
-  return withFleet(withEquipes, teams);
+  return withAliases(await withFleet(withEquipes, teams));
 }
 
 async function getRawDashboard(selectedDay: string | null = null): Promise<DashboardData> {
