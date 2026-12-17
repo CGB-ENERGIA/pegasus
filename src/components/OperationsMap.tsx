@@ -121,6 +121,13 @@ function stopDurationLabel(stop: StopPoint) {
         : `${stop.durationMinutes} min`
     }`;
   }
+  if (stop.plan) {
+    return `${stop.plan.inside ? "Na programação" : "Fora da programação"} · ${
+      stop.durationMinutes >= 60
+        ? `${(stop.durationMinutes / 60).toFixed(1)} h`
+        : `${stop.durationMinutes} min`
+    }`;
+  }
   if (stop.baseName) {
     return `Base · ${
       stop.durationMinutes >= 60

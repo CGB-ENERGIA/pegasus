@@ -402,3 +402,24 @@ test("o plano do dia só traz as obras daquele dia", () => {
   const plano = buildDayPlan("2026-12-16", [prog(1, "2026-12-16"), prog(2, "2026-12-17")], frota, metaPadrao(), agora);
   expect(plano.teams[0].works.map((o) => o.id)).toEqual([1]);
 });
+
+test("casa pelo prefixo do cadastro quando o nome do rastreador não traz a equipe", () => {
+  const v = [{ id: "1", name: "RZR6B37 · CRXNANO", prefix: "MA-BCB-O003M" }];
+  expect(matchVehicles(["MA-BCB-O003M"], v).get("MA-BCB-O003M")).toBe("1");
+});
+
+test("dois veículos com o mesmo prefixo no cadastro: não adivinha", () => {
+  const v = [
+    { id: "1", name: "RZR6B37 · CRXNANO", prefix: "MA-BCB-O003M" },
+    { id: "2", name: "UVF5G44 · GR411", prefix: "MA-BCB-O003M" }
+  ];
+  expect(matchVehicles(["MA-BCB-O003M"], v).size).toBe(0);
+});
+
+test("o casamento pelo nome vale mais que o do cadastro", () => {
+  const v = [
+    { id: "1", name: "UHW1C33 · MA-BCB-O001M", prefix: "MA-BCB-O001M" },
+    { id: "2", name: "RZR6B37 · CRXNANO", prefix: "MA-BCB-O001M" }
+  ];
+  expect(matchVehicles(["MA-BCB-O001M"], v).get("MA-BCB-O001M")).toBe("1");
+});

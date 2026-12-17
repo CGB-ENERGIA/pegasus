@@ -1,5 +1,5 @@
 import * as XLSX from "xlsx";
-import type { DashboardData } from "../src/types";
+import type { Vehicle, DashboardData } from "../src/types";
 import { buildRangeAnalytics, listAvailableMonths } from "./analytics";
 import {
   authConfigured,
@@ -35,6 +35,7 @@ import { fetchGeofenceRecords, isApiOwner } from "./trackceo";
 import { fleetStatus, importFleet, withFleet } from "./fleet";
 import { withAliases } from "./name-aliases";
 import { lastKnownBefore, markMorningArrival } from "./morning-arrival";
+import { alertsWithPlan } from "./stop-alerts";
 import { buildRows, loadOverrides, saveChanges, withOverrides, type Changes } from "./team-overrides";
 import { getDailyMileage, getLiveVehicleDay, getPlayback, isTrackceoConfigured } from "./trackceo";
 import { readTrackceoSyncStatus, runSyncSlice, startTrackceoSync } from "./trackceo-sync";
@@ -69,9 +70,27 @@ async function withSpeedingAlerts(route: DashboardData | null): Promise<Dashboar
   return { ...route, alerts, generatedAt: Date.now() };
 }
 
+const planVehicle = (vehicle: Vehicle) => ({ id: vehicle.id, name: vehicle.name, prefix: vehicle.team?.prefix ?? null });
+
 /** Painel com a equipe (gerência, supervisor, processo) anexada a cada veículo. */
 async function getPreferredDashboard(selectedDay: string | null = null): Promise<DashboardData> {
-  return withOverrides(await getSheetDashboard(selectedDay));
+  return withPlanAlerts(await withOverrides(await getSheetDashboard(selectedDay)));
+}
+
+/** Com a programação do SGPO, parada na obra deixa de alertar. Se o SGPO falhar, os alertas ficam como estão. */
+async function withPlanAlerts(dashboard: DashboardData): Promise<DashboardData> {
+  if (!isSgpoConfigured() || dashboard.source === "demo") return dashboard;
+  const now = Date.now();
+  const day = dashboard.selectedDay ?? new Date(now - 3 * 3600_000).toISOString().slice(0, 10);
+  try {
+    const [{ items, meta }, isSuspect] = await Promise.all([readDayPlan(day), loadSuspectChecker(day)]);
+    const plan = buildDayPlan(day, items, dashboard.vehicles.map(planVehicle), meta, now, isSuspect);
+    const works = new Map(plan.teams.flatMap((team) => (team.vehicleId ? [[team.vehicleId, team.works] as const] : [])));
+    if (!works.size) return dashboard;
+    return { ...dashboard, alerts: alertsWithPlan(dashboard, day, now, (id) => works.get(id) ?? null) };
+  } catch {
+    return dashboard;
+  }
 }
 
 /** Painel só com o que vem das planilhas (cadastro de equipes e frota), sem as edições manuais. */
@@ -546,7 +565,7 @@ export async function handle(request: Request): Promise<Response | null> {
         getPreferredDashboard(day < today ? day : null),
         loadSuspectChecker(day)
       ]);
-      const vehicles = dashboard.vehicles.map((vehicle) => ({ id: vehicle.id, name: vehicle.name }));
+      const vehicles = dashboard.vehicles.map(planVehicle);
       return json(buildDayPlan(day, items, vehicles, meta, Date.now(), isSuspect));
     } catch (error) {
       return failure(error, "Não foi possível ler a programação.");
@@ -565,7 +584,7 @@ export async function handle(request: Request): Promise<Response | null> {
         getPreferredDashboard(day < today ? day : null),
         loadSuspectChecker(day)
       ]);
-      const plan = buildDayPlan(day, items, dashboard.vehicles.map((vehicle) => ({ id: vehicle.id, name: vehicle.name })), meta, Date.now(), isSuspect);
+      const plan = buildDayPlan(day, items, dashboard.vehicles.map(planVehicle), meta, Date.now(), isSuspect);
       const fullRoutes = dashboard.source === "import" ? await loadFullRoutes(day) : null;
       const rows = [];
       for (const team of plan.teams) {

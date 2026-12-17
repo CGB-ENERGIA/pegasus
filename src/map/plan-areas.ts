@@ -1,4 +1,4 @@
-import type { TeamPlan } from "../types";
+import type { PlannedWork, TeamPlan } from "../types";
 import { distanceMeters } from "./fuel";
 
 /** Raio mínimo da região de uma obra programada. */
@@ -7,6 +7,14 @@ const MIN_RADIUS_M = 3000;
 const POINT_MARGIN_M = 500;
 const EARTH_RADIUS_M = 6_371_000;
 const STEPS = 64;
+
+/** Raio da região de uma obra: o mínimo, ou o bastante para cobrir os pontos dela. */
+export function workReachMeters(work: Pick<PlannedWork, "points">, latitude: number, longitude: number): number {
+  return work.points.reduce(
+    (max, point) => Math.max(max, distanceMeters(latitude, longitude, point.latitude, point.longitude) + POINT_MARGIN_M),
+    MIN_RADIUS_M
+  );
+}
 
 type Properties = Record<string, string | number>;
 export interface PlanAreaFeature {
@@ -45,10 +53,7 @@ export function planFeatures(teams: TeamPlan[], vehicleIds: ReadonlySet<string>,
       const { latitude, longitude } = work;
       if (work.suspect || latitude === null || longitude === null || !Number.isFinite(latitude) || !Number.isFinite(longitude)) continue;
       if (latitude === 0 && longitude === 0) continue;
-      const reach = work.points.reduce(
-        (max, point) => Math.max(max, distanceMeters(latitude, longitude, point.latitude, point.longitude) + POINT_MARGIN_M),
-        MIN_RADIUS_M
-      );
+      const reach = workReachMeters(work, latitude, longitude);
       const properties: Properties = {
         order: work.order,
         time: work.time ?? "",

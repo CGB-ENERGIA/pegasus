@@ -2572,6 +2572,16 @@ button {
   box-shadow: 0 0 0 1px #c9a46a;
 }
 
+.history-event.plan-in i {
+  background: #8fd14f;
+  box-shadow: 0 0 0 1px #8fd14f;
+}
+
+.history-event.plan-out i {
+  background: #ef7a45;
+  box-shadow: 0 0 0 1px #ef7a45;
+}
+
 .history-event.stop i {
   background: var(--warn);
   box-shadow: 0 0 0 1px var(--warn);

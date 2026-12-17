@@ -45,6 +45,8 @@ export interface StopPoint {
   sleptElsewhere?: boolean;
   /** A parada de almoço do dia: no meio da jornada e descontada dela. */
   meal?: boolean;
+  /** Parada de trabalho comparada com a programação do SGPO; ausente quando não dá para afirmar. */
+  plan?: { inside: boolean; distanceM: number };
 }
 
 export interface FuelRefill {

@@ -49,6 +49,7 @@ import { annotateStopsWithBases, BASES, nearestBase } from "./map/bases";
 import { nearestHotel } from "./map/hotels";
 import { hasPosition } from "./map/position";
 import { formatWorkdayDuration, markWorkday } from "./map/workday";
+import { annotateStopsWithPlan } from "./map/plan-stops";
 import { summaryPages } from "./map/summary-pages";
 import { historyTimeline, numberStops, stopPeriod, type TimelineItem } from "./map/history-timeline";
 import { describeSelection, filterBySelection, toggleSelection } from "./map/group-selection";
@@ -977,7 +978,8 @@ export default function App() {
   }, [fuelRefills, selectedVehicle]);
 
   const { workday, stops: journeyPoints } = useMemo(() => {
-    const numbered = (result: ReturnType<typeof markWorkday>) => ({ ...result, stops: numberStops(result.stops) });
+    const works = planDay?.day === planDayKey ? (planDay.teams.find((team) => team.vehicleId !== null && team.vehicleId === selectedId)?.works ?? null) : null;
+    const numbered = (result: ReturnType<typeof markWorkday>) => ({ ...result, stops: numberStops(annotateStopsWithPlan(result.stops, works)) });
     const base = playbackStops.length ? playbackStops : selectedVehicle?.stops ?? [];
     const withCard = annotateStopsWithRefills(base, selectedPlateRefills);
     const withPlaces = annotateStopsWithBases(
@@ -990,7 +992,7 @@ export default function App() {
       moved: !selectedIdle,
       route: playbackRoute.length >= 2 ? playbackRoute : selectedVehicle?.route ?? []
     }));
-  }, [fuelStations, hotels, planDayKey, playbackRoute, playbackStops, selectedIdle, selectedPlateRefills, selectedVehicle]);
+  }, [fuelStations, hotels, planDay, planDayKey, playbackRoute, playbackStops, selectedId, selectedIdle, selectedPlateRefills, selectedVehicle]);
 
   const fuelStops = useMemo(
     () => journeyPoints.filter((point) => point.isFuelStop && !point.rest && !point.meal),
@@ -1052,7 +1054,12 @@ export default function App() {
     const parked = journeyPoints
       .filter((point) => point.kind === "stop" && !point.rest && !point.meal)
       .reduce((sum, point) => sum + Math.max(0, point.durationMinutes), 0);
-    const fieldMinutes = Math.max(0, parked - totalFuelMinutes - totalHotelMinutes - totalBaseMinutes);
+    const planMinutes = (inside: boolean) =>
+      journeyPoints.filter((point) => point.plan?.inside === inside).reduce((sum, point) => sum + point.durationMinutes, 0);
+    const onPlanMinutes = planMinutes(true);
+    const offPlanMinutes = planMinutes(false);
+    // "Campo" fica só com o que não deu para comparar com a programação.
+    const fieldMinutes = Math.max(0, parked - totalFuelMinutes - totalHotelMinutes - totalBaseMinutes - onPlanMinutes - offPlanMinutes);
     return [
       {
         id: "moving",
@@ -1078,6 +1085,18 @@ export default function App() {
         label: "Base",
         minutes: totalBaseMinutes,
         color: "#9b8cf0"
+      },
+      {
+        id: "onPlan",
+        label: "Na programação",
+        minutes: onPlanMinutes,
+        color: "#8fd14f"
+      },
+      {
+        id: "offPlan",
+        label: "Fora da programação",
+        minutes: offPlanMinutes,
+        color: "#ef7a45"
       },
       {
         id: "field",
@@ -3975,6 +3994,8 @@ export default function App() {
                     ? "rest"
                     : point.meal
                     ? "hotel"
+                    : point.plan
+                    ? point.plan.inside ? "plan-in" : "plan-out"
                     : point.baseName
                     ? "base"
                     : point.isFuelStop
@@ -3994,6 +4015,8 @@ export default function App() {
                     ? point.baseName ? `Descanso · ${point.baseName}` : point.isHotelStop ? `Descanso · ${point.hotelName ?? "Hotel"}` : "Descanso"
                     : point.meal
                     ? point.baseName || point.hotelName ? `Almoço · ${point.baseName || point.hotelName}` : "Almoço"
+                    : point.plan
+                    ? `${point.plan.inside ? "Na programação" : "Fora da programação"} · ${formatDurationMinutes(point.durationMinutes)}`
                     : point.baseName
                     ? `${point.baseName} · ${formatDurationMinutes(point.durationMinutes)}`
                     : point.isFuelStop
@@ -4017,6 +4040,8 @@ export default function App() {
                     ? "Fora da jornada"
                     : point.meal
                     ? `${formatDurationMinutes(point.durationMinutes)} · descontado da jornada`
+                    : point.plan
+                    ? `${formatDurationMinutes(point.durationMinutes)} parado · a ${point.plan.distanceM < 1000 ? `${point.plan.distanceM} m` : `${formatNumber(point.plan.distanceM / 1000, 1)} km`} da obra${point.plan.inside ? "" : " mais próxima"}`
                     : point.baseName
                     ? `${formatDurationMinutes(point.durationMinutes)} parado na base`
                     : point.isFuelStop

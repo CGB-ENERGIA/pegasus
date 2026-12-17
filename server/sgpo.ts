@@ -422,7 +422,7 @@ export async function syncSgpo(
  * quando um único veículo contém o prefixo. Dois candidatos (ou dois prefixos disputando o mesmo
  * veículo) deixam o prefixo sem veículo, em vez de ligar errado.
  */
-export function matchVehicles(prefixes: string[], vehicles: Array<{ id: string; name: string }>) {
+export function matchVehicles(prefixes: string[], vehicles: Array<{ id: string; name: string; prefix?: string | null }>) {
   const prepared = vehicles.map((vehicle) => ({
     id: vehicle.id,
     whole: normalizeKey(vehicle.name),
@@ -461,6 +461,17 @@ export function matchVehicles(prefixes: string[], vehicles: Array<{ id: string; 
   for (const [, claimants] of fallbackClaims) {
     if (claimants.length > 1) for (const prefix of claimants) result.delete(prefix);
   }
+
+  // Por último, o prefixo do cadastro da equipe: há rastreador cujo nome não traz a equipe.
+  const used = new Set(result.values());
+  for (const prefix of prefixes) {
+    const key = normalizeKey(prefix);
+    if (!key || result.has(prefix)) continue;
+    const registered = vehicles.filter((vehicle) => !used.has(vehicle.id) && vehicle.prefix && normalizeKey(vehicle.prefix) === key);
+    if (registered.length !== 1) continue;
+    result.set(prefix, registered[0].id);
+    used.add(registered[0].id);
+  }
   return result;
 }
 
@@ -488,7 +499,7 @@ function toWork(item: SgpoProgramacao, order: number, suspect: boolean): Planned
 export function buildDayPlan(
   day: string,
   items: SgpoProgramacao[],
-  vehicles: Array<{ id: string; name: string }>,
+  vehicles: Array<{ id: string; name: string; prefix?: string | null }>,
   meta: SgpoMeta,
   now = Date.now(),
   isSuspect: (item: SgpoProgramacao) => boolean = () => false

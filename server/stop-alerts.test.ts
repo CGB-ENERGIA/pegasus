@@ -60,3 +60,25 @@ test("ao vivo: parada de almoço não alerta, mas alerta se passar de 2h30", () 
 test("ao vivo: menos de 30 min não alerta", () => {
   expect(liveStopAlertable(at("10:00"), 20)).toBe(false);
 });
+
+const work = (latitude: number, longitude: number) => ({
+  id: 1, order: 1, time: null, status: "programada", kind: null, category: null, pep: null, note: null,
+  city: null, latitude, longitude, points: []
+});
+
+test("parada na obra programada não alerta; a de fora alerta com o nome certo", () => {
+  const stops = [
+    stop(CASA, "00:00", "07:00"),
+    stop(OBRA, "08:00", "10:00"),
+    stop([-3.95, -45.05], "15:00", "15:45"),
+    stop(CASA, "18:30", "23:59")
+  ];
+  const alerts = historyStopAlerts([vehicle(stops)], "2026-12-16", now, () => [work(OBRA[0], OBRA[1])]);
+  expect(alerts.map((alert) => [alert.title, alert.detail])).toEqual([["Parada fora da programação", "45 min parado · ABC1D23"]]);
+});
+
+test("equipe sem programação continua com o alerta comum", () => {
+  const stops = [stop(CASA, "00:00", "07:00"), stop(OBRA, "08:00", "10:00"), stop(CASA, "18:30", "23:59")];
+  const alerts = historyStopAlerts([vehicle(stops)], "2026-12-16", now, () => null);
+  expect(alerts.map((alert) => alert.title)).toEqual(["Parada prolongada"]);
+});
