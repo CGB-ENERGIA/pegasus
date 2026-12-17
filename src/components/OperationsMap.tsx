@@ -114,6 +114,13 @@ function jumpTraceFeatures(points: TracePoint[]): LineFeature[] {
 
 function stopDurationLabel(stop: StopPoint) {
   if (stop.rest) return "Descanso";
+  if (stop.meal) {
+    return `Almoço · ${
+      stop.durationMinutes >= 60
+        ? `${(stop.durationMinutes / 60).toFixed(1)} h`
+        : `${stop.durationMinutes} min`
+    }`;
+  }
   if (stop.baseName) {
     return `Base · ${
       stop.durationMinutes >= 60
@@ -129,7 +136,7 @@ function stopDurationLabel(stop: StopPoint) {
     }`;
   }
   if (stop.isHotelStop) {
-    return `${stop.meal ? "Almoço" : "Hotel"} · ${
+    return `Hotel · ${
       stop.durationMinutes >= 60
         ? `${(stop.durationMinutes / 60).toFixed(1)} h`
         : `${stop.durationMinutes} min`
@@ -214,15 +221,17 @@ function meaningfulStops(stops: StopPoint[], mapBudget = 6) {
 
     // Duas paradas no mesmo lugar viram um marcador só, com os dois números.
     const pointLabel = [near.pointLabel, stop.pointLabel].filter(Boolean).join("·") || undefined;
+    // Almoço junto com serviço no mesmo lugar não pode rotular o marcador inteiro de almoço.
+    const meal = Boolean(near.meal && stop.meal);
     if (
       (stop.isFuelStop || stop.isHotelStop) &&
       !(near.isFuelStop || near.isHotelStop)
     ) {
-      unique[unique.indexOf(near)] = { ...stop, pointLabel };
+      unique[unique.indexOf(near)] = { ...stop, pointLabel, meal };
     } else if (stop.durationMinutes > near.durationMinutes) {
-      unique[unique.indexOf(near)] = { ...stop, index: near.index, pointLabel };
+      unique[unique.indexOf(near)] = { ...stop, index: near.index, pointLabel, meal };
     } else {
-      unique[unique.indexOf(near)] = { ...near, pointLabel };
+      unique[unique.indexOf(near)] = { ...near, pointLabel, meal };
     }
   }
 

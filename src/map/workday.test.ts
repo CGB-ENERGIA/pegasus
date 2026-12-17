@@ -30,7 +30,7 @@ test("dormiu no hotel: a jornada começa na saída dele e o pernoite é descanso
   expect(out.stops[1].rest).toBeFalsy();
 });
 
-test("o dia do SNQ1J62: 07:53 às 18:30, com o almoço no hotel dentro da jornada", () => {
+test("o dia do SNQ1J62: 07:53 às 18:30, com o almoço no hotel descontado", () => {
   const out = run([
     stop(CASA, at("07:22"), at("07:53")),
     stop([-3.675, -45.3704], at("08:02"), at("10:55")),
@@ -41,7 +41,7 @@ test("o dia do SNQ1J62: 07:53 às 18:30, com o almoço no hotel dentro da jornad
     stop(OBRA, at("15:24"), at("17:50")),
     point("end", HOTEL, at("18:30"))
   ]);
-  expect([hm(out.workday!.start), hm(out.workday!.end), out.workday!.minutes]).toEqual(["07:53", "18:30", 637]);
+  expect([hm(out.workday!.start), hm(out.workday!.end), out.workday!.minutes]).toEqual(["07:53", "18:30", 637 - 86]);
   expect(rests(out.stops)).toEqual(["07:22"]);
   expect(out.stops[4].meal).toBe(true);
   expect(out.stops[1].meal).toBeFalsy();
@@ -110,4 +110,62 @@ test("não saiu o dia inteiro: não há jornada e toda parada é descanso", () =
 
 test("sem paradas e sem GPS: não inventa jornada", () => {
   expect(run([]).workday).toBeNull();
+});
+
+test("o almoço sai da jornada: parada mais longa de 30 min a 2h30 começando entre 10:30 e 14:00", () => {
+  const out = run([
+    stop(CASA, at("06:50"), at("07:30")),
+    stop(OBRA, at("08:00"), at("11:00")),
+    stop(OBRA, at("11:20"), at("11:55")),
+    stop([-3.70, -45.30], at("12:10"), at("13:25")),
+    stop(OBRA, at("14:30"), at("16:30")),
+    point("end", CASA, at("17:30"))
+  ]);
+  expect(out.stops.filter((s) => s.meal).map((s) => hm(s.timestamp))).toEqual(["12:10"]);
+  expect(out.workday!.lunchMinutes).toBe(75);
+  expect(out.workday!.minutes).toBe(600 - 75);
+});
+
+test("almoço no hotel tem preferência sobre uma parada mais longa", () => {
+  const out = run([
+    stop(CASA, at("06:50"), at("07:30")),
+    stop(OBRA, at("10:40"), at("12:50")),
+    stop(HOTEL, at("13:00"), at("13:50"), { isHotelStop: true }),
+    point("end", CASA, at("17:30"))
+  ]);
+  expect(out.stops.filter((s) => s.meal).map((s) => hm(s.timestamp))).toEqual(["13:00"]);
+  expect(out.workday!.lunchMinutes).toBe(50);
+});
+
+test("posto não é almoço, parada curta não é almoço, serviço de mais de 2h30 não é almoço", () => {
+  const out = run([
+    stop(CASA, at("06:50"), at("07:30")),
+    stop([-3.70, -45.30], at("10:30"), at("10:55")),
+    stop(OBRA, at("11:05"), at("13:45")),
+    stop([-3.68, -45.39], at("13:55"), at("14:40"), { isFuelStop: true }),
+    point("end", CASA, at("17:30"))
+  ]);
+  expect(out.stops.some((s) => s.meal)).toBe(false);
+  expect(out.workday!.lunchMinutes).toBeUndefined();
+  expect(out.workday!.minutes).toBe(600);
+});
+
+test("parada longa fora do horário de almoço não é almoço", () => {
+  const out = run([
+    stop(CASA, at("06:50"), at("07:30")),
+    stop(OBRA, at("08:30"), at("10:00")),
+    stop(OBRA, at("14:30"), at("16:00")),
+    point("end", CASA, at("17:30"))
+  ]);
+  expect(out.stops.some((s) => s.meal)).toBe(false);
+});
+
+test("jornada curta, de menos de 6h, não tem almoço descontado", () => {
+  const out = run([
+    stop(CASA, at("06:50"), at("10:00")),
+    stop(OBRA, at("11:30"), at("12:30")),
+    point("end", CASA, at("15:10"))
+  ]);
+  expect(out.stops.some((s) => s.meal)).toBe(false);
+  expect(out.workday!.minutes).toBe(310);
 });

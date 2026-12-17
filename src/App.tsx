@@ -993,12 +993,12 @@ export default function App() {
   }, [fuelStations, hotels, planDayKey, playbackRoute, playbackStops, selectedIdle, selectedPlateRefills, selectedVehicle]);
 
   const fuelStops = useMemo(
-    () => journeyPoints.filter((point) => point.isFuelStop && !point.rest),
+    () => journeyPoints.filter((point) => point.isFuelStop && !point.rest && !point.meal),
     [journeyPoints]
   );
 
   const hotelStops = useMemo(
-    () => journeyPoints.filter((point) => point.isHotelStop && !point.rest),
+    () => journeyPoints.filter((point) => point.isHotelStop && !point.rest && !point.meal),
     [journeyPoints]
   );
 
@@ -1008,7 +1008,7 @@ export default function App() {
   );
 
   const totalBaseMinutes = useMemo(
-    () => journeyPoints.filter((point) => point.baseName && !point.rest).reduce((sum, stop) => sum + stop.durationMinutes, 0),
+    () => journeyPoints.filter((point) => point.baseName && !point.rest && !point.meal).reduce((sum, stop) => sum + stop.durationMinutes, 0),
     [journeyPoints]
   );
 
@@ -1022,7 +1022,7 @@ export default function App() {
 
   const longestStop = useMemo(() => {
     return [...journeyPoints]
-      .filter((stop) => stop.kind === "stop" && !stop.rest && stop.durationMinutes > 0)
+      .filter((stop) => stop.kind === "stop" && !stop.rest && !stop.meal && stop.durationMinutes > 0)
       .sort((a, b) => b.durationMinutes - a.durationMinutes)[0] ?? null;
   }, [journeyPoints]);
 
@@ -1050,7 +1050,7 @@ export default function App() {
       ];
     }
     const parked = journeyPoints
-      .filter((point) => point.kind === "stop" && !point.rest)
+      .filter((point) => point.kind === "stop" && !point.rest && !point.meal)
       .reduce((sum, point) => sum + Math.max(0, point.durationMinutes), 0);
     const fieldMinutes = Math.max(0, parked - totalFuelMinutes - totalHotelMinutes - totalBaseMinutes);
     return [
@@ -1069,7 +1069,7 @@ export default function App() {
       },
       {
         id: "hotel",
-        label: hotelStops.length > 0 && hotelStops.every((stop) => stop.meal) ? "Almoço" : "Hotéis",
+        label: "Hotéis",
         minutes: totalHotelMinutes,
         color: "#c9a46a"
       },
@@ -1530,7 +1530,7 @@ export default function App() {
         now: Date.now(),
         moved: vehicleMoved(vehicle),
         route: vehicle.route
-      }).stops.filter((stop) => !stop.rest && !stop.baseName);
+      }).stops.filter((stop) => !stop.rest && !stop.meal && !stop.baseName);
 
       const fuelStops = workStops.filter((stop) => stop.isFuelStop && stop.durationMinutes > 0);
       const hotelStops = workStops.filter((stop) => stop.isHotelStop && stop.durationMinutes > 0);
@@ -1786,7 +1786,7 @@ export default function App() {
         now: Date.now(),
         moved: vehicleMoved(vehicle),
         route: vehicle.route
-      }).stops.filter((stop) => !stop.rest);
+      }).stops.filter((stop) => !stop.rest && !stop.meal);
       const baseStops = workStops.filter((stop) => stop.baseName);
       const baseMinutes = baseStops.reduce((sum, stop) => sum + stop.durationMinutes, 0);
       const longestBase = [...baseStops].sort((a, b) => b.durationMinutes - a.durationMinutes)[0];
@@ -3650,6 +3650,7 @@ export default function App() {
                         Jornada {formatClock(workday.start)}
                         {workday.end === null ? " · em andamento" : ` às ${formatClock(workday.end)}`}
                         {` · ${formatWorkdayDuration(workday.minutes)}`}
+                        {workday.lunchMinutes ? ` · almoço ${formatWorkdayDuration(workday.lunchMinutes)}` : ""}
                       </small>
                     ) : null}
                   </div>
@@ -3972,6 +3973,8 @@ export default function App() {
                   const sleptAtHotel = (role === "start" || role === "end") && !sleptAtBase ? nearestHotel(point.latitude, point.longitude, hotels, 700)?.hotel : null;
                   const kindClass = role === "rest"
                     ? "rest"
+                    : point.meal
+                    ? "hotel"
                     : point.baseName
                     ? "base"
                     : point.isFuelStop
@@ -3989,12 +3992,14 @@ export default function App() {
                     ? "Não trabalhou"
                     : role === "rest"
                     ? point.baseName ? `Descanso · ${point.baseName}` : point.isHotelStop ? `Descanso · ${point.hotelName ?? "Hotel"}` : "Descanso"
+                    : point.meal
+                    ? point.baseName || point.hotelName ? `Almoço · ${point.baseName || point.hotelName}` : "Almoço"
                     : point.baseName
                     ? `${point.baseName} · ${formatDurationMinutes(point.durationMinutes)}`
                     : point.isFuelStop
                     ? `Posto · ${point.fuelStationName ?? "Abastecimento"}`
                     : point.isHotelStop
-                      ? `${point.meal ? "Almoço" : "Hotel"} · ${point.hotelName ?? "Hospedagem"}`
+                      ? `Hotel · ${point.hotelName ?? "Hospedagem"}`
                       : point.kind === "start"
                         ? workday ? "Início da jornada" : "Início do percurso"
                         : point.kind === "end"
@@ -4010,6 +4015,8 @@ export default function App() {
                       : "";
                   const detail = role === "rest"
                     ? "Fora da jornada"
+                    : point.meal
+                    ? `${formatDurationMinutes(point.durationMinutes)} · descontado da jornada`
                     : point.baseName
                     ? `${formatDurationMinutes(point.durationMinutes)} parado na base`
                     : point.isFuelStop

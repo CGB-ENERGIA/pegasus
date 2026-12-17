@@ -1,3 +1,4 @@
+import { liveStopAlertable } from "./stop-alerts";
 import { MANEUVER_MAX_M, SAME_SPOT_M } from "./split-stops";
 import { getJson, onVercel, putJson } from "./storage";
 import type { Coordinate, DashboardData, StopPoint, Vehicle } from "../src/types";
@@ -796,7 +797,7 @@ export async function getTrackceoDashboard(): Promise<DashboardData> {
   );
 
   const alerts = vehicles
-    .filter((vehicle) => vehicle.status === "offline" || vehicle.stoppedMinutes >= 30)
+    .filter((vehicle) => vehicle.status === "offline" || liveStopAlertable(Date.now(), vehicle.stoppedMinutes))
     .map((vehicle) => ({
       id: `${vehicle.id}-${vehicle.status}`,
       vehicleId: vehicle.id,

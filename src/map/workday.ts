@@ -9,8 +9,10 @@ export interface Workday {
   start: number;
   /** null = ainda em andamento (dia de hoje, sem chegada para dormir). */
   end: number | null;
-  /** Duração da jornada, sem o descanso no meio dela. */
+  /** Duração da jornada, sem o descanso no meio dela e sem o almoço. */
   minutes: number;
+  /** Almoço descontado da jornada, em minutos; ausente quando nenhuma parada foi reconhecida. */
+  lunchMinutes?: number;
   /** A jornada começa no primeiro sinal do dia, com o veículo chegando a um lugar onde não dormiu. */
   arrived?: boolean;
 }
@@ -37,6 +39,13 @@ const EARLIEST_END_HOUR = 15;
 const EVENING_OUTING_MAX = 2 * HOUR;
 /** Hoje, ficar parado esse tempo à noite já fecha a jornada. */
 const SETTLED_TODAY = 90 * MIN;
+/** Almoço: uma parada que começa nessa janela e tem essa duração. Mais longa que isso é serviço. */
+const LUNCH_FROM = 10.5 * HOUR;
+const LUNCH_UNTIL = 14 * HOUR;
+const LUNCH_MIN = 30;
+const LUNCH_MAX = 150;
+/** Jornada até isso não tem intervalo de almoço obrigatório (CLT, art. 71). */
+const LUNCH_ABOVE_MIN = 6 * 60;
 
 const samePlace = (a: StopPoint, b: StopPoint) => distanceMeters(a.latitude, a.longitude, b.latitude, b.longitude) <= SAME_PLACE_M;
 const leftAt = (stop: StopPoint) => stop.timestamp + (stop.stayMinutes ?? stop.durationMinutes) * MIN;
@@ -110,7 +119,7 @@ export function markWorkday(input: StopPoint[], context: WorkdayContext): { work
     (stay.stayMinutes ?? stay.durationMinutes) >= NIGHT_REST_MIN && stay.timestamp < nightEnd && leftAt(stay) > dayStart;
 
   let midRest = 0;
-  const stops = input.map((stop): StopPoint => {
+  const marked = input.map((stop): StopPoint => {
     if (!isStay(stop)) return stop;
     const outside = leftAt(stop) <= startedAt || (end !== null && stop.timestamp >= end);
     if (outside) return { ...stop, rest: true };
@@ -118,13 +127,32 @@ export function markWorkday(input: StopPoint[], context: WorkdayContext): { work
       midRest += Math.min(leftAt(stop), end ?? context.now) - Math.max(stop.timestamp, startedAt);
       return { ...stop, rest: true };
     }
-    const hour = (stop.timestamp - dayStart) / HOUR;
-    return stop.isHotelStop && hour >= 10.5 && hour <= 14.5 ? { ...stop, meal: true } : stop;
+    return stop;
   });
 
   const until = end ?? Math.min(context.now, dayEnd);
+
+  // Um almoço por dia: a parada no hotel, se houver; senão, a mais longa da janela.
+  let lunch: StopPoint | null = null;
+  if ((until - startedAt - midRest) / MIN > LUNCH_ABOVE_MIN) {
+    for (const stop of marked) {
+      if (!isStay(stop) || stop.rest || stop.isFuelStop) continue;
+      const since = stop.timestamp - dayStart;
+      if (since < LUNCH_FROM || since > LUNCH_UNTIL) continue;
+      if (stop.durationMinutes < LUNCH_MIN || stop.durationMinutes > LUNCH_MAX) continue;
+      if (!lunch || (stop.isHotelStop && !lunch.isHotelStop) || (Boolean(stop.isHotelStop) === Boolean(lunch.isHotelStop) && stop.durationMinutes > lunch.durationMinutes)) lunch = stop;
+    }
+  }
+  const lunchMinutes = lunch ? lunch.durationMinutes : 0;
+  const stops = lunch ? marked.map((stop) => (stop === lunch ? { ...stop, meal: true } : stop)) : marked;
   return {
-    workday: { start: startedAt, end, minutes: Math.max(0, Math.round((until - startedAt - midRest) / MIN)), ...(arrived ? { arrived } : {}) },
+    workday: {
+      start: startedAt,
+      end,
+      minutes: Math.max(0, Math.round((until - startedAt - midRest) / MIN) - lunchMinutes),
+      ...(lunchMinutes ? { lunchMinutes } : {}),
+      ...(arrived ? { arrived } : {})
+    },
     stops
   };
 }

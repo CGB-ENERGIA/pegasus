@@ -1,13 +1,13 @@
 import type {
   Coordinate,
   DashboardData,
-  OperationAlert,
   StopPoint,
   Vehicle
 } from "../src/types";
 import { compactLunchTrips, lunchKm, lunchTrips } from "../src/map/lunch";
 import { parseDateTime } from "./import-shared";
 import { mergeSplitParks } from "./split-stops";
+import { historyStopAlerts } from "./stop-alerts";
 import { lastKnownBefore, markMorningArrival } from "./morning-arrival";
 import { loadHistoryReport } from "./history";
 import { ensureMileageDays, makeMileageLookup } from "./trackceo";
@@ -470,40 +470,7 @@ export function routeReportToDashboard(
     });
   }
 
-  const stopAlerts: OperationAlert[] = parsed.vehicles
-    .flatMap((item) => {
-      const daySegments = day
-        ? item.segments.filter((segment) => segmentTouchesDay(segment, day))
-        : item.segments;
-      const moved = daySegments.some(
-        (segment) =>
-          segment.state === "drive" && (segment.distanceKm > 0 || segment.durationMinutes > 0)
-      );
-      if (!moved) return [];
-      return daySegments
-        .filter(
-          (segment) =>
-            segment.state === "park" &&
-            segment.durationMinutes >= 30 &&
-            segment.durationMinutes < 24 * 60
-        )
-        .map((segment) => {
-          const occurredAt = parseDateTime(segment.endTime || segment.startTime);
-          const hours = segment.durationMinutes / 60;
-          return {
-            id: `stop-${item.id}-${segment.startTime}`,
-            vehicleId: item.id,
-            severity:
-              segment.durationMinutes >= 180 ? ("critical" as const) : ("warning" as const),
-            title: "Parada prolongada",
-            detail: `${hours >= 1 ? `${hours.toFixed(1)} h` : `${Math.round(segment.durationMinutes)} min`} parado · ${item.plate}`,
-            occurredAt: Number.isFinite(occurredAt) ? occurredAt : Date.now(),
-            action: "Ver no mapa"
-          };
-        });
-    })
-    .sort((a, b) => b.occurredAt - a.occurredAt)
-    .slice(0, MAX_STOP_ALERTS);
+  const stopAlerts = day ? historyStopAlerts(vehicles, day, Date.now()).slice(0, MAX_STOP_ALERTS) : [];
 
   return {
     source: "import",

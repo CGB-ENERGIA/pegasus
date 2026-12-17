@@ -43,7 +43,7 @@ export interface StopPoint {
   pointLabel?: string;
   /** Primeira parada do dia num lugar diferente de onde o veículo passou a noite: ele chegou ali, não dormiu ali. */
   sleptElsewhere?: boolean;
-  /** Parada em hotel no meio do dia, dentro da jornada. */
+  /** A parada de almoço do dia: no meio da jornada e descontada dela. */
   meal?: boolean;
 }
 
