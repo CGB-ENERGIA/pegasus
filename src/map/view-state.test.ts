@@ -19,6 +19,7 @@ test("valores válidos são mantidos", () => {
     lunchLayer: true,
     showFuelStations: false,
     showHotels: true,
+    showBases: false,
     planLayer: true,
     basemap: "satellite",
     statusFilters: ["moving", "offline"],

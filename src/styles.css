@@ -4108,3 +4108,9 @@ button {
 .history-event.rest .history-event__open {
   opacity: 0.62;
 }
+
+/* Parada em base da empresa, no histórico. */
+.history-event.base i {
+  background: #9b8cf0;
+  box-shadow: 0 0 0 1px #9b8cf0;
+}

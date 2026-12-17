@@ -28,6 +28,7 @@ import {
   Settings,
   UserCog,
   Users,
+  Warehouse,
   X,
   Car,
 } from "lucide-react";
@@ -44,6 +45,8 @@ import {
 import { buildFuelAudit, type FuelAudit } from "./map/fuel-audit";
 import { vehicleMoved } from "./map/movement";
 import { lunchKm, lunchTrips as computeLunchTrips } from "./map/lunch";
+import { annotateStopsWithBases, BASES, nearestBase } from "./map/bases";
+import { nearestHotel } from "./map/hotels";
 import { hasPosition } from "./map/position";
 import { formatWorkdayDuration, markWorkday } from "./map/workday";
 import { summaryPages } from "./map/summary-pages";
@@ -168,6 +171,8 @@ function relativeTime(timestamp: number) {
   }).format(timestamp);
 }
 
+const NO_BASES: typeof BASES = [];
+
 function formatClock(timestamp: number) {
   return new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" }).format(timestamp);
 }
@@ -250,8 +255,10 @@ type DayRankRow = {
   plate: string;
   fuelPlace: string;
   hotelPlace: string;
+  basePlace: string;
   fuelMinutes: number;
   hotelMinutes: number;
+  baseMinutes: number;
   fieldMinutes: number;
   movingMinutes: number;
   observedMinutes: number;
@@ -547,6 +554,7 @@ export default function App() {
   const [stationsReady, setStationsReady] = useState(false);
   const [hotelsReady, setHotelsReady] = useState(false);
   const [showHotels, setShowHotels] = useState(initialView.showHotels);
+  const [showBases, setShowBases] = useState(initialView.showBases);
   const [showPlan, setShowPlan] = useState(initialView.planLayer);
   const [planDay, setPlanDay] = useState<DayPlan | null>(null);
   const [deviationRows, setDeviationRows] = useState<
@@ -574,6 +582,7 @@ export default function App() {
       lunchLayer,
       showFuelStations,
       showHotels,
+      showBases,
       planLayer: showPlan,
       basemap,
       statusFilters,
@@ -581,7 +590,7 @@ export default function App() {
       includeGroups,
       groupSelection
     });
-  }, [selectedId, selectedDay, counterFocus, sideMenuOpen, lunchLayer, showFuelStations, showHotels, showPlan, basemap, statusFilters, includeMotos, includeGroups, groupSelection]);
+  }, [selectedId, selectedDay, counterFocus, sideMenuOpen, lunchLayer, showFuelStations, showHotels, showBases, showPlan, basemap, statusFilters, includeMotos, includeGroups, groupSelection]);
 
   const loadDashboard = useCallback(
     async (background = false, day = selectedDay) => {
@@ -970,7 +979,10 @@ export default function App() {
   const { workday, stops: journeyPoints } = useMemo(() => {
     const base = playbackStops.length ? playbackStops : selectedVehicle?.stops ?? [];
     const withCard = annotateStopsWithRefills(base, selectedPlateRefills);
-    const withPlaces = annotateStopsWithHotels(annotateStopsWithFuel(withCard, fuelStations), hotels);
+    const withPlaces = annotateStopsWithBases(
+      annotateStopsWithHotels(annotateStopsWithFuel(withCard, fuelStations), hotels),
+      selectedVehicle?.team?.base
+    );
     return markWorkday(withPlaces, {
       day: planDayKey,
       now: Date.now(),
@@ -992,6 +1004,11 @@ export default function App() {
   const totalHotelMinutes = useMemo(
     () => hotelStops.reduce((sum, stop) => sum + stop.durationMinutes, 0),
     [hotelStops]
+  );
+
+  const totalBaseMinutes = useMemo(
+    () => journeyPoints.filter((point) => point.baseName && !point.rest).reduce((sum, stop) => sum + stop.durationMinutes, 0),
+    [journeyPoints]
   );
 
   const historyItems = useMemo<TimelineItem[]>(() => {
@@ -1027,13 +1044,14 @@ export default function App() {
         { id: "moving", label: "Deslocamento", minutes: 0, color: "#61c3d0" },
         { id: "fuel", label: "Postos", minutes: 0, color: "#79b889" },
         { id: "hotel", label: "Hotéis", minutes: 0, color: "#c9a46a" },
+        { id: "base", label: "Base", minutes: 0, color: "#9b8cf0" },
         { id: "field", label: "Campo", minutes: 0, color: "#f2c94c" }
       ];
     }
     const parked = journeyPoints
       .filter((point) => point.kind === "stop" && !point.rest)
       .reduce((sum, point) => sum + Math.max(0, point.durationMinutes), 0);
-    const fieldMinutes = Math.max(0, parked - totalFuelMinutes - totalHotelMinutes);
+    const fieldMinutes = Math.max(0, parked - totalFuelMinutes - totalHotelMinutes - totalBaseMinutes);
     return [
       {
         id: "moving",
@@ -1055,6 +1073,12 @@ export default function App() {
         color: "#c9a46a"
       },
       {
+        id: "base",
+        label: "Base",
+        minutes: totalBaseMinutes,
+        color: "#9b8cf0"
+      },
+      {
         id: "field",
         label: "Campo",
         minutes: fieldMinutes,
@@ -1062,6 +1086,7 @@ export default function App() {
       }
     ];
   }, [
+    totalBaseMinutes,
     hotelStops,
     journeyPoints,
     movingMinutes,
@@ -1498,13 +1523,13 @@ export default function App() {
       const withCard = annotateStopsWithRefills(baseStops, plateRefills);
       const withFuel = annotateStopsWithFuel(withCard, fuelStations);
       const withPlaces = annotateStopsWithHotels(withFuel, hotels);
-      // Pernoite e o que vem antes da saída não entram nas horas do dia.
-      const workStops = markWorkday(withPlaces, {
+      // Pernoite e o que vem antes da saída não entram nas horas do dia; tempo na base não é campo.
+      const workStops = markWorkday(annotateStopsWithBases(withPlaces, vehicle.team?.base), {
         day: dayKey || planDayKey,
         now: Date.now(),
         moved: vehicleMoved(vehicle),
         route: vehicle.route
-      }).stops.filter((stop) => !stop.rest);
+      }).stops.filter((stop) => !stop.rest && !stop.baseName);
 
       const fuelStops = workStops.filter((stop) => stop.isFuelStop && stop.durationMinutes > 0);
       const hotelStops = workStops.filter((stop) => stop.isHotelStop && stop.durationMinutes > 0);
@@ -1755,19 +1780,22 @@ export default function App() {
         ),
         hotels
       );
-      const workStops = markWorkday(withPlaces, {
+      const workStops = markWorkday(annotateStopsWithBases(withPlaces, vehicle.team?.base), {
         day: planDayKey,
         now: Date.now(),
         moved: vehicleMoved(vehicle),
         route: vehicle.route
       }).stops.filter((stop) => !stop.rest);
+      const baseStops = workStops.filter((stop) => stop.baseName);
+      const baseMinutes = baseStops.reduce((sum, stop) => sum + stop.durationMinutes, 0);
+      const longestBase = [...baseStops].sort((a, b) => b.durationMinutes - a.durationMinutes)[0];
       const fuelStops = workStops.filter((stop) => stop.isFuelStop && stop.durationMinutes > 0);
       const hotelStops = workStops.filter((stop) => stop.isHotelStop && stop.durationMinutes > 0);
       const allStops = workStops.filter((stop) => stop.kind === "stop" && stop.durationMinutes > 0);
       const parkedMinutes = allStops.reduce((sum, stop) => sum + stop.durationMinutes, 0);
       const fuelMinutes = fuelStops.reduce((sum, stop) => sum + stop.durationMinutes, 0);
       const hotelMinutes = hotelStops.reduce((sum, stop) => sum + stop.durationMinutes, 0);
-      const fieldMinutes = Math.max(0, parkedMinutes - fuelMinutes - hotelMinutes);
+      const fieldMinutes = Math.max(0, parkedMinutes - fuelMinutes - hotelMinutes - baseMinutes);
       const movingMinutes = estimateMovingMinutes(vehicle.route, withPlaces, vehicle.movingMinutes);
       const worked = vehicleMoved(vehicle);
       const longestFuel = [...fuelStops].sort((a, b) => b.durationMinutes - a.durationMinutes)[0];
@@ -1778,8 +1806,10 @@ export default function App() {
         plate: vehicle.plate,
         fuelPlace: longestFuel?.fuelStationName || "Posto",
         hotelPlace: longestHotel?.hotelName || "Hotel",
+        basePlace: longestBase?.baseName || "Base",
         fuelMinutes: worked ? fuelMinutes : 0,
         hotelMinutes: worked ? hotelMinutes : 0,
+        baseMinutes: worked ? baseMinutes : 0,
         fieldMinutes: worked ? fieldMinutes : 0,
         movingMinutes: worked ? movingMinutes : 0,
         observedMinutes: worked ? movingMinutes + parkedMinutes : 0,
@@ -1799,6 +1829,9 @@ export default function App() {
       hoteis: rows
         .filter((row) => row.hotelMinutes > 0)
         .sort((a, b) => b.hotelMinutes - a.hotelMinutes || b.hotelStops - a.hotelStops),
+      bases: rows
+        .filter((row) => row.baseMinutes > 0)
+        .sort((a, b) => b.baseMinutes - a.baseMinutes),
       campo: rows
         .filter((row) => row.observedMinutes > 0)
         .sort((a, b) => a.fieldMinutes - b.fieldMinutes || fieldShare(a) - fieldShare(b)),
@@ -1861,6 +1894,19 @@ export default function App() {
               value: formatDurationMinutes(row.hotelMinutes)
             })),
         emptyText: isLiveView ? liveText : !hotelsReady ? "Classificando paradas…" : "Nenhuma parada em hotel nesta seleção."
+      },
+      {
+        id: "base",
+        title: "Maior tempo na base",
+        items: isLiveView
+          ? []
+          : top(dayRankings.bases).map((row) => ({
+              vehicleId: row.vehicleId,
+              title: row.name,
+              subtitle: who(row, row.basePlace),
+              value: formatDurationMinutes(row.baseMinutes)
+            })),
+        emptyText: isLiveView ? liveText : "Nenhuma parada em base durante a jornada nesta seleção."
       },
       {
         id: "desvio",
@@ -3441,6 +3487,16 @@ export default function App() {
                   <span className="map-chrome-label">Postos</span>
                 </button>
                 <button
+                  type="button"
+                  className={`compact-button ${showBases ? "is-active" : ""}`}
+                  onClick={() => setShowBases((value) => !value)}
+                  aria-label={showBases ? "Ocultar bases" : "Mostrar bases"}
+                  aria-pressed={showBases}
+                >
+                  <Warehouse size={15} />
+                  <span className="map-chrome-label">Bases</span>
+                </button>
+                <button
                   className={`compact-button ${showHotels ? "is-active" : ""}`}
                   onClick={() => setShowHotels((value) => !value)}
                   aria-label={showHotels ? "Ocultar hotéis" : "Mostrar hotéis"}
@@ -3484,6 +3540,7 @@ export default function App() {
                   basemap={basemap}
                   fuelStations={showFuelStations ? fuelStations : []}
                   hotels={showHotels ? hotels : []}
+                  bases={showBases ? BASES : NO_BASES}
                   plan={showPlan ? (planDay?.teams ?? []) : []}
                   highlightIds={highlightIds}
                   lunchTrips={lunchLayerTrips}
@@ -3910,8 +3967,12 @@ export default function App() {
             <div className="history-timeline">
               {historyItems.length ? (
                 historyItems.map(({ point, role, number }) => {
+                  const sleptAtBase = role === "start" || role === "end" ? nearestBase(point.latitude, point.longitude) : null;
+                  const sleptAtHotel = (role === "start" || role === "end") && !sleptAtBase ? nearestHotel(point.latitude, point.longitude, hotels, 700)?.hotel : null;
                   const kindClass = role === "rest"
                     ? "rest"
+                    : point.baseName
+                    ? "base"
                     : point.isFuelStop
                     ? "fuel"
                     : point.isHotelStop
@@ -3926,7 +3987,9 @@ export default function App() {
                   const title = selectedIdle
                     ? "Não trabalhou"
                     : role === "rest"
-                    ? point.isHotelStop ? `Descanso · ${point.hotelName ?? "Hotel"}` : "Descanso"
+                    ? point.baseName ? `Descanso · ${point.baseName}` : point.isHotelStop ? `Descanso · ${point.hotelName ?? "Hotel"}` : "Descanso"
+                    : point.baseName
+                    ? `${point.baseName} · ${formatDurationMinutes(point.durationMinutes)}`
                     : point.isFuelStop
                     ? `Posto · ${point.fuelStationName ?? "Abastecimento"}`
                     : point.isHotelStop
@@ -3946,6 +4009,8 @@ export default function App() {
                       : "";
                   const detail = role === "rest"
                     ? "Fora da jornada"
+                    : point.baseName
+                    ? `${formatDurationMinutes(point.durationMinutes)} parado na base`
                     : point.isFuelStop
                     ? `${formatDurationMinutes(point.durationMinutes)} parado no posto${litersLabel}`
                     : point.isHotelStop
@@ -3955,9 +4020,9 @@ export default function App() {
                         : point.kind === "stop" && point.durationMinutes > 0
                         ? `${formatDurationMinutes(point.durationMinutes)} parado`
                         : point.kind === "start"
-                          ? workday ? "Saiu de onde dormiu" : "Partida"
+                          ? sleptAtBase ? `Saiu da Base ${sleptAtBase.name}` : sleptAtHotel ? `Saiu do hotel (${sleptAtHotel.name})` : workday ? "Saiu de onde dormiu" : "Partida"
                           : point.kind === "end"
-                            ? workday ? "Chegou para dormir" : "Chegada"
+                            ? sleptAtBase ? `Dormiu na Base ${sleptAtBase.name}` : sleptAtHotel ? `Dormiu no hotel (${sleptAtHotel.name})` : workday ? "Dormiu fora da base" : "Chegada"
                             : point.kind === "jump"
                               ? "Relatório sem caminho entre os pontos"
                               : point.anchor

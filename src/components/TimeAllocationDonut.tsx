@@ -1,6 +1,6 @@
 import { useId, useMemo, useState } from "react";
 
-export type TimeSliceId = "moving" | "fuel" | "hotel" | "field";
+export type TimeSliceId = "moving" | "fuel" | "hotel" | "base" | "field";
 
 export interface TimeSlice {
   id: TimeSliceId;

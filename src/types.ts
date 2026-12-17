@@ -37,6 +37,8 @@ export interface StopPoint {
   hotelName?: string | null;
   /** Fora da jornada (antes de sair de onde dormiu ou depois de chegar para dormir): não é parada de trabalho. */
   rest?: boolean;
+  /** Parada feita numa base da empresa (ex.: "Base Santa Inês"). */
+  baseName?: string | null;
   /** Parada em hotel no meio do dia, dentro da jornada. */
   meal?: boolean;
 }

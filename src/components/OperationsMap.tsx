@@ -4,6 +4,7 @@ import { applyBasemap, BASEMAPS, type BasemapId } from "../map/basemaps";
 import { distanceMeters } from "../map/fuel";
 import { vehicleMoved } from "../map/movement";
 import { pointAtPlayback, readableRoute, routeUntilPlayback } from "../map/playback";
+import type { Base } from "../map/bases";
 import { planFeatures } from "../map/plan-areas";
 import type { Coordinate, FuelStation, Hotel, StopPoint, TeamPlan, Vehicle } from "../types";
 
@@ -19,6 +20,8 @@ interface OperationsMapProps {
   basemap?: BasemapId;
   fuelStations?: FuelStation[];
   hotels?: Hotel[];
+  /** Bases da empresa a desenhar; vazio = camada desligada. */
+  bases?: Base[];
   /** Programação do SGPO por equipe: pinos numerados e linha tracejada na ordem do dia. */
   plan?: TeamPlan[];
   /** Quando definido, veículos fora do conjunto ficam esmaecidos e sem rótulo. */
@@ -110,6 +113,13 @@ function jumpTraceFeatures(points: TracePoint[]): LineFeature[] {
 
 function stopDurationLabel(stop: StopPoint) {
   if (stop.rest) return "Descanso";
+  if (stop.baseName) {
+    return `Base · ${
+      stop.durationMinutes >= 60
+        ? `${(stop.durationMinutes / 60).toFixed(1)} h`
+        : `${stop.durationMinutes} min`
+    }`;
+  }
   if (stop.isFuelStop) {
     return `Posto · ${
       stop.durationMinutes >= 60
@@ -529,6 +539,7 @@ async function installOperationalLayers(map: Map) {
     "stops",
     "fuel",
     "hotels",
+    "bases",
     "plan-areas",
     "plan-points",
     "focus",
@@ -735,6 +746,41 @@ async function installOperationalLayers(map: Map) {
       "text-color": "#f3ead8",
       "text-halo-color": "#121010",
       "text-halo-width": 1.3
+    }
+  });
+  add({
+    id: "base-halos",
+    type: "circle",
+    source: "bases",
+    paint: { "circle-radius": 17, "circle-color": "rgba(155, 140, 240, 0.24)" }
+  });
+  add({
+    id: "base-points",
+    type: "circle",
+    source: "bases",
+    paint: {
+      "circle-radius": 9,
+      "circle-color": "#9b8cf0",
+      "circle-stroke-width": 2,
+      "circle-stroke-color": "#f5f4f4"
+    }
+  });
+  add({
+    id: "base-labels",
+    type: "symbol",
+    source: "bases",
+    layout: {
+      "text-field": ["get", "label"],
+      "text-size": 11,
+      "text-font": MAP_TEXT_FONTS,
+      "text-offset": [0, -1.7],
+      "text-anchor": "bottom",
+      "text-optional": true
+    },
+    paint: {
+      "text-color": "#d9d1ff",
+      "text-halo-color": "#121010",
+      "text-halo-width": 1.5
     }
   });
   add({
@@ -1006,6 +1052,7 @@ export function OperationsMap({
   basemap = "dark",
   fuelStations = [],
   hotels = [],
+  bases = [],
   plan = [],
   highlightIds = null,
   lunchTrips = [],
@@ -1537,6 +1584,18 @@ export function OperationsMap({
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     map.fitBounds(bounds, { padding: 90, maxZoom: focus.close ? 14.5 : 12.5, duration: reducedMotion ? 0 : 600 });
   }, [focus?.latitude, focus?.longitude, focus?.label, focus?.close, focus?.key, selectedId, layersEpoch]);
+
+  useEffect(() => {
+    const source = mapRef.current?.getSource("bases") as GeoJSONSource | undefined;
+    source?.setData({
+      type: "FeatureCollection",
+      features: bases.map((base) => ({
+        type: "Feature" as const,
+        properties: { label: `Base ${base.name}` },
+        geometry: { type: "Point" as const, coordinates: [base.longitude, base.latitude] }
+      }))
+    });
+  }, [bases, layersEpoch]);
 
   // Programação do SGPO: a região (raio) de cada obra; com um veículo escolhido, só a dele.
   useEffect(() => {

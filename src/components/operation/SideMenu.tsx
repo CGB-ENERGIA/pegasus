@@ -9,7 +9,7 @@ export interface RankingItem {
   value: string;
 }
 export interface RankingSection {
-  id: "deslocamento" | "posto" | "hotel" | "desvio";
+  id: "deslocamento" | "posto" | "hotel" | "base" | "desvio";
   title: string;
   items: RankingItem[];
   emptyText: string;

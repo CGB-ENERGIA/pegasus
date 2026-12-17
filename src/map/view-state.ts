@@ -13,6 +13,8 @@ export interface ViewState {
   lunchLayer: boolean;
   showFuelStations: boolean;
   showHotels: boolean;
+  /** Camada com as bases da empresa. */
+  showBases: boolean;
   /** Camada Programação. Nome novo de propósito: o antigo `showPlan` ficou salvo desligado de quando esse era o padrão. */
   planLayer: boolean;
   basemap: "dark" | "satellite";
@@ -34,6 +36,7 @@ export const DEFAULT_VIEW: ViewState = {
   lunchLayer: false,
   showFuelStations: true,
   showHotels: true,
+  showBases: true,
   planLayer: true,
   basemap: "dark",
   statusFilters: [...ALL_STATUS_IDS],
@@ -77,6 +80,7 @@ export function parseViewState(raw: string | null): ViewState {
     lunchLayer: bool(d.lunchLayer, DEFAULT_VIEW.lunchLayer),
     showFuelStations: bool(d.showFuelStations, DEFAULT_VIEW.showFuelStations),
     showHotels: bool(d.showHotels, DEFAULT_VIEW.showHotels),
+    showBases: bool(d.showBases, DEFAULT_VIEW.showBases),
     planLayer: bool(d.planLayer, DEFAULT_VIEW.planLayer),
     basemap: pick(d.basemap, ["dark", "satellite"] as const, DEFAULT_VIEW.basemap),
     statusFilters: parseStatusIds(d.statusFilters),

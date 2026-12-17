@@ -1,3 +1,4 @@
+import { annotateStopsWithBases } from "../src/map/bases";
 import { markWorkday } from "../src/map/workday";
 import fuelSeedData from "../data/pois/fuel-seed.json";
 import hotelSeedData from "../data/pois/hotels-seed.json";
@@ -409,8 +410,10 @@ export async function buildRangeAnalytics(
       const withPlaces = annotateStopsWithHotels(withFuel, hotels);
 
       // Pernoite e o que vem antes da saída não entram nas horas do dia.
-      const workStops = markWorkday(withPlaces, { day, now: Date.now(), moved: true, route: vehicle.route }).stops.filter(
-        (stop) => !stop.rest
+      const withBases = annotateStopsWithBases(withPlaces, vehicle.team?.base);
+      // Tempo na base não é campo.
+      const workStops = markWorkday(withBases, { day, now: Date.now(), moved: true, route: vehicle.route }).stops.filter(
+        (stop) => !stop.rest && !stop.baseName
       );
       const fuelStops = workStops.filter((stop) => stop.isFuelStop && stop.durationMinutes > 0);
       const hotelStops = workStops.filter((stop) => stop.isHotelStop && stop.durationMinutes > 0);
