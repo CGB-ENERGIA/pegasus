@@ -1,0 +1,184 @@
+/* Régua do mapa: alfinetes com letra e painel com a distância. */
+.ruler-pin {
+  width: 30px;
+  height: 37px;
+  cursor: grab;
+  z-index: 4;
+}
+
+.ruler-pin:active {
+  cursor: grabbing;
+}
+
+/* Gota: o canto reto, girado para baixo, é a ponta do alfinete. */
+.ruler-pin__head {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  background: #b82054;
+  border: 2px solid #ffffff;
+  border-radius: 50% 50% 50% 0;
+  box-shadow: 0 3px 10px rgb(0 0 0 / 0.45);
+  transform: rotate(-45deg);
+}
+
+.ruler-pin__head span {
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  transform: rotate(45deg);
+}
+
+.map-ruler {
+  position: absolute;
+  z-index: 7;
+  left: 12px;
+  bottom: 44px;
+  display: grid;
+  gap: 8px;
+  width: 248px;
+  padding: 10px 12px;
+  color: var(--chalk);
+  background: rgb(25 22 23 / 0.96);
+  border: 1px solid var(--asphalt-700);
+  border-radius: 10px;
+  box-shadow: 0 10px 28px rgb(0 0 0 / 0.4);
+}
+
+.map-ruler header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.map-ruler header strong {
+  flex: 1;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.map-ruler header svg {
+  color: var(--accent-text);
+}
+
+.map-ruler button {
+  font: inherit;
+  cursor: pointer;
+}
+
+.map-ruler button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.map-ruler__units {
+  display: flex;
+  padding: 2px;
+  background: var(--asphalt-800);
+  border: 1px solid var(--asphalt-700);
+  border-radius: 8px;
+}
+
+.map-ruler__units button {
+  min-width: 34px;
+  height: 26px;
+  color: var(--chalk-muted);
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.map-ruler__units button[aria-pressed="true"] {
+  color: var(--on-accent);
+  background: var(--accent);
+}
+
+.map-ruler__close {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  color: var(--chalk-muted);
+  background: transparent;
+  border: 0;
+  border-radius: 7px;
+}
+
+.map-ruler__close:hover {
+  color: var(--chalk);
+  background: var(--asphalt-800);
+}
+
+.map-ruler__total {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.map-ruler small,
+.map-ruler__hint {
+  display: block;
+  margin: 2px 0 0;
+  color: var(--chalk-muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.map-ruler__hint {
+  font-size: 12px;
+}
+
+.map-ruler ul {
+  display: grid;
+  gap: 3px;
+  max-height: 120px;
+  margin: 8px 0 4px;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  scrollbar-width: thin;
+}
+
+.map-ruler li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 8px;
+  background: rgb(255 255 255 / 0.04);
+  border-radius: 6px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.map-ruler li span {
+  color: var(--chalk-muted);
+}
+
+.map-ruler footer {
+  display: flex;
+  gap: 6px;
+}
+
+.map-ruler footer button {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  color: var(--chalk);
+  background: var(--asphalt-800);
+  border: 1px solid var(--asphalt-700);
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.map-ruler footer button:hover {
+  background: var(--asphalt-700);
+}

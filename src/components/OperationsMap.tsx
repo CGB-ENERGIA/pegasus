@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import maplibregl, { LngLatBounds, type GeoJSONSource, type Map } from "maplibre-gl";
+import { MapRuler } from "./MapRuler";
 import { applyBasemap, BASEMAPS, type BasemapId } from "../map/basemaps";
 import { distanceMeters } from "../map/fuel";
 import { vehicleMoved } from "../map/movement";
@@ -1971,5 +1972,10 @@ export function OperationsMap({
     vehicles
   ]);
 
-  return <div ref={containerRef} className="operations-map" aria-label="Mapa de veículos e rotas" />;
+  return (
+    <>
+      <div ref={containerRef} className="operations-map" aria-label="Mapa de veículos e rotas" />
+      {layersEpoch > 0 && mapRef.current ? <MapRuler map={mapRef.current} layersEpoch={layersEpoch} /> : null}
+    </>
+  );
 }
