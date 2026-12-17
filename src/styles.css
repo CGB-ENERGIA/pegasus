@@ -3906,3 +3906,78 @@ button {
   color: var(--on-accent);
   background: var(--accent-strong);
 }
+
+/* Cartão do veículo em páginas: setas no lugar da barra de rolagem. */
+.map-panel .op-stage > .vehicle-summary {
+  scrollbar-width: none;
+}
+
+.map-panel .op-stage > .vehicle-summary::-webkit-scrollbar {
+  display: none;
+}
+
+.vehicle-summary .waypoint-list {
+  max-height: none;
+  overflow: visible;
+}
+
+.waypoint-heading {
+  margin: 0;
+  color: var(--chalk-muted);
+  font-size: 11px;
+}
+
+.summary-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--asphalt-700);
+}
+
+.summary-pager span {
+  display: grid;
+  min-width: 0;
+  text-align: center;
+}
+
+.summary-pager b {
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.summary-pager small {
+  color: var(--chalk-muted);
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+}
+
+.summary-pager button {
+  display: grid;
+  width: 36px;
+  height: 32px;
+  place-items: center;
+  color: var(--chalk);
+  background: var(--asphalt-800);
+  border: 1px solid var(--asphalt-700);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.summary-pager button:hover:not(:disabled) {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.summary-pager button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.summary-pager button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}

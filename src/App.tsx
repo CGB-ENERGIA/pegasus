@@ -7,6 +7,7 @@ import {
   BusFront,
   CarFront,
   ChevronDown,
+  ChevronRight,
   ChevronLeft,
   ChevronUp,
   Clock3,
@@ -43,6 +44,7 @@ import { buildFuelAudit, type FuelAudit } from "./map/fuel-audit";
 import { vehicleMoved } from "./map/movement";
 import { lunchKm, lunchTrips as computeLunchTrips } from "./map/lunch";
 import { hasPosition } from "./map/position";
+import { summaryPages } from "./map/summary-pages";
 import { historyTimeline, stopPeriod, type TimelineItem } from "./map/history-timeline";
 import { describeSelection, filterBySelection, toggleSelection } from "./map/group-selection";
 import { liveAvailableFrom, nextSelection, vehicleTitle } from "./map/live-state";
@@ -527,7 +529,10 @@ export default function App() {
   const [traceLoading, setTraceLoading] = useState(false);
   const [mapMaximized, setMapMaximized] = useState(false);
   const [summaryMinimized, setSummaryMinimized] = useState(false);
-  const [waypointsOpen, setWaypointsOpen] = useState(false);
+  const [summaryPage, setSummaryPage] = useState(0);
+  useEffect(() => {
+    setSummaryPage(0);
+  }, [selectedId]);
   const [basemap, setBasemap] = useState<BasemapId>(initialView.basemap);
   const [fuelStations, setFuelStations] = useState<FuelStation[]>([]);
   const [showFuelStations, setShowFuelStations] = useState(initialView.showFuelStations);
@@ -1297,7 +1302,6 @@ export default function App() {
   const selectVehicle = (id: string) => {
     setSelectedId(id);
     setSummaryMinimized(false);
-    setWaypointsOpen(false);
     setTeamPanelOpen(false);
     setActiveSection("operacao");
   };
@@ -3525,7 +3529,17 @@ export default function App() {
                 </button>
               </div>
             )}
-            {selectedVehicle && (
+            {selectedVehicle && (() => {
+              const pages = summaryPages({
+                mileage: Boolean(selectedMileage),
+                plan: Boolean(planDay?.configured),
+                points: journeyPoints.length
+              });
+              // O número de páginas muda quando os dados chegam; a página atual nunca fica de fora.
+              const pageIndex = Math.min(summaryPage, pages.length - 1);
+              const page = pages[pageIndex];
+              const onSummary = summaryMinimized || page.kind === "resumo";
+              return (
               <article
                 className={`vehicle-summary ${summaryMinimized ? "is-minimized" : ""}`}
               >
@@ -3562,7 +3576,6 @@ export default function App() {
                       onClick={() => {
                         setPlaying(false);
                         setSummaryMinimized(false);
-                        setWaypointsOpen(false);
                         setSelectedId(null);
                       }}
                       aria-label="Fechar detalhe do veículo"
@@ -3571,7 +3584,7 @@ export default function App() {
                     </button>
                   </div>
                 </div>
-                {!summaryMinimized && (
+                {!summaryMinimized && page.kind === "resumo" && (
                   <div className="summary-analytics">
                     <TimeAllocationDonut
                       compact
@@ -3608,6 +3621,7 @@ export default function App() {
                     </div>
                   </div>
                 )}
+                {onSummary && (
                 <div className="playback-controls">
                   <button
                     className="playback-toggle"
@@ -3633,14 +3647,16 @@ export default function App() {
                     />
                   </label>
                 </div>
-                {!summaryMinimized && journeyPoints.length > 0 && (
+                )}
+                {!summaryMinimized && page.kind === "resumo" && (
+                  <button className="route-action" onClick={() => goToSection("historico")}>
+                    <Route size={16} />
+                    Abrir histórico completo
+                  </button>
+                )}
+                {!summaryMinimized && page.kind === "pontos" && (
                   <div className="waypoint-section">
-                    <button
-                      type="button"
-                      className="waypoint-toggle"
-                      onClick={() => setWaypointsOpen((value) => !value)}
-                      aria-expanded={waypointsOpen}
-                    >
+                    <p className="waypoint-heading">
                       <span>
                         {selectedIdle
                           ? "Não trabalhou · sem movimentação no dia"
@@ -3650,11 +3666,9 @@ export default function App() {
                                 : ""
                             }`}
                       </span>
-                      {waypointsOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-                    </button>
-                    {waypointsOpen && (
+                    </p>
                       <ol className="waypoint-list" aria-label="Pontos do percurso">
-                        {journeyPoints.map((point) => (
+                        {journeyPoints.slice(page.from, page.to).map((point) => (
                           <li key={`${point.index}-${point.timestamp}`}>
                             <button
                               type="button"
@@ -3710,8 +3724,7 @@ export default function App() {
                           </li>
                         ))}
                       </ol>
-                    )}
-                    {journeyPoints.some((point) => point.kind === "jump") && (
+                    {page.from === 0 && journeyPoints.some((point) => point.kind === "jump") && (
                       <p className="route-gap-note">
                         {journeyPoints.filter((point) => point.kind === "jump").length === 1
                           ? "1 salto de GPS. A linha tracejada marca o trecho sem pontos no relatório."
@@ -3720,10 +3733,10 @@ export default function App() {
                     )}
                   </div>
                 )}
-                {!summaryMinimized && selectedMileage ? (
+                {!summaryMinimized && page.kind === "quilometragem" && selectedMileage ? (
                   <MileageStrip days={mileage?.days ?? []} km={selectedMileage.km} />
                 ) : null}
-                {!summaryMinimized && planDay?.configured ? (
+                {!summaryMinimized && page.kind === "programacao" && planDay ? (
                   <PlanList
                     team={selectedTeamPlan}
                     stale={planDay.stale}
@@ -3735,14 +3748,33 @@ export default function App() {
                     selectedDistanceKm={focusDistanceKm}
                   />
                 ) : null}
-                {!summaryMinimized && (
-                  <button className="route-action" onClick={() => goToSection("historico")}>
-                    <Route size={16} />
-                    Abrir histórico completo
-                  </button>
+                {!summaryMinimized && pages.length > 1 && (
+                  <nav className="summary-pager" aria-label="Páginas do veículo">
+                    <button
+                      type="button"
+                      aria-label="Página anterior"
+                      disabled={pageIndex === 0}
+                      onClick={() => setSummaryPage(pageIndex - 1)}
+                    >
+                      <ChevronLeft size={18} aria-hidden="true" />
+                    </button>
+                    <span aria-live="polite">
+                      <b>{page.title}</b>
+                      <small>{pageIndex + 1} de {pages.length}</small>
+                    </span>
+                    <button
+                      type="button"
+                      aria-label="Próxima página"
+                      disabled={pageIndex === pages.length - 1}
+                      onClick={() => setSummaryPage(pageIndex + 1)}
+                    >
+                      <ChevronRight size={18} aria-hidden="true" />
+                    </button>
+                  </nav>
                 )}
               </article>
-            )}
+              );
+            })()}
             </div>
           </div>
 
