@@ -35,6 +35,7 @@ import { fetchGeofenceRecords, isApiOwner } from "./trackceo";
 import { fleetStatus, importFleet, withFleet } from "./fleet";
 import { withAliases } from "./name-aliases";
 import { lastKnownBefore, markMorningArrival } from "./morning-arrival";
+import { checklistSource } from "./checklists";
 import { alertsWithPlan } from "./stop-alerts";
 import { buildRows, loadOverrides, saveChanges, withOverrides, type Changes } from "./team-overrides";
 import { getDailyMileage, getLiveVehicleDay, getPlayback, isTrackceoConfigured } from "./trackceo";
@@ -293,6 +294,27 @@ export async function handle(request: Request): Promise<Response | null> {
       return json(await getPreferredDashboard(url.searchParams.get("day")));
     } catch (error) {
       return failure(error, "Não foi possível montar o painel.");
+    }
+  }
+
+  // Checklists da frota (CGB Frota): situação por placa no dia e o checklist completo.
+  if (pathname === "/api/checklists" && request.method === "GET") {
+    const asked = url.searchParams.get("day");
+    const day = asked && /^\d{4}-\d{2}-\d{2}$/.test(asked) ? asked : new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
+    try {
+      return json(await checklistSource.day(day));
+    } catch (error) {
+      return failure(error, "Não foi possível ler os checklists.");
+    }
+  }
+  if (pathname === "/api/checklists/detalhe" && request.method === "GET") {
+    const id = url.searchParams.get("id") ?? "";
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return json({ error: "Checklist inválido." }, 400);
+    try {
+      const detail = await checklistSource.detail(id);
+      return detail ? json(detail) : json({ error: "Checklist não encontrado." }, 404);
+    } catch (error) {
+      return failure(error, "Não foi possível abrir o checklist.");
     }
   }
 

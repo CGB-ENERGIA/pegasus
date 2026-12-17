@@ -83,6 +83,7 @@ import { FuelUpload } from "./components/FuelUpload";
 import { TeamsUpload } from "./components/TeamsUpload";
 import { FleetUpload } from "./components/FleetUpload";
 import { TeamTree } from "./components/TeamTree";
+import { ChecklistButton, ChecklistDot, useChecklistDay } from "./components/Checklist";
 import { readViewState, writeViewState } from "./map/view-state";
 import { ALL_STATUS_IDS, isAllStatusSelected, type StatusId } from "./map/status-filter";
 import { distanceToRouteMeters } from "./map/plan-deviation";
@@ -622,6 +623,7 @@ export default function App() {
 
   // Programação do SGPO do dia mostrado no mapa (hoje, no ao vivo); relê a cada minuto.
   const planDayKey = selectedDay ?? data.selectedDay ?? new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
+  const checklists = useChecklistDay(planDayKey);
   useEffect(() => {
     let cancelled = false;
     const loadDeviation = () =>
@@ -3683,6 +3685,7 @@ export default function App() {
                         {workday.lunchMinutes ? ` · almoço ${formatWorkdayDuration(workday.lunchMinutes)}` : ""}
                       </small>
                     ) : null}
+                    <ChecklistButton key={`${selectedVehicle.id}-${planDayKey}`} checklists={checklists} plate={selectedVehicle.plate} moved={!selectedIdle} />
                   </div>
                   <div className="summary-heading-actions">
                     <button
@@ -3920,6 +3923,7 @@ export default function App() {
                   <strong>
                     {vehicleTitle(vehicle)}
                     {isTat(vehicle.team?.prefix) && <span className="tat-badge">T</span>}
+                    <ChecklistDot checklists={checklists} plate={vehicle.plate} moved={vehicleMoved(vehicle)} />
                   </strong>
                   <small>{vehicleMoved(vehicle) ? statusLabels[vehicle.status] : "Não rodou"}</small>
                 </span>
