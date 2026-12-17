@@ -917,14 +917,20 @@ button {
   background: var(--asphalt-700);
 }
 
+/* Resumo do cartão: rosca com a legenda ao lado e os números embaixo, na largura toda. */
+.vehicle-summary {
+  container: vehicle-summary / inline-size;
+}
+
 .summary-analytics {
+  --donut-size: 144px;
   display: grid;
-  grid-template-columns: 136px minmax(0, 1fr);
+  grid-template-columns: var(--donut-size) minmax(0, 1fr);
   grid-template-rows: auto auto;
-  gap: 8px 12px;
+  gap: 12px 14px;
   align-items: center;
   margin-top: 10px;
-  padding-top: 10px;
+  padding-top: 12px;
   border-top: 1px solid var(--asphalt-700);
 }
 
@@ -933,54 +939,75 @@ button {
 }
 
 .summary-analytics .time-donut.is-compact .time-donut-svg {
-  width: 136px;
-  height: 136px;
+  width: var(--donut-size);
+  height: var(--donut-size);
+  margin: 0;
   grid-column: 1;
   grid-row: 1;
 }
 
 .summary-analytics .summary-stats {
-  grid-column: 2;
-  grid-row: 1;
-}
-
-.summary-analytics .time-donut.is-compact .time-donut-legend {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 2px 8px;
   grid-column: 1 / -1;
   grid-row: 2;
 }
 
+.summary-analytics .time-donut.is-compact .time-donut-legend {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
+}
+
 .summary-analytics .time-donut.is-compact .time-donut-legend-item {
   min-height: 0;
-  padding: 4px 6px;
-  gap: 7px;
+  padding: 3px 6px;
+  gap: 8px;
+  grid-template-columns: 9px minmax(0, 1fr);
+}
+
+.summary-analytics .time-donut.is-compact .time-donut-legend-item i {
+  width: 9px;
+  height: 9px;
 }
 
 .summary-analytics .time-donut.is-compact .time-donut-legend-item strong {
   font-size: 12px;
+  line-height: 1.25;
 }
 
 .summary-analytics .time-donut.is-compact .time-donut-legend-item small {
-  margin-top: 1px;
+  margin-top: 0;
   font-size: 11px;
+  line-height: 1.3;
 }
 
-/* Tamanhos em unidades do viewBox (240): 38 vira ~22px na rosca de 136px. */
+/* Tamanhos em unidades do viewBox compacto (164): a rosca ocupa o SVG inteiro. */
 .summary-analytics .time-donut.is-compact .time-donut-center-value {
-  font-size: 38px;
+  font-size: 30px;
 }
 
-.summary-analytics .time-donut.is-compact .time-donut-center-label,
+.summary-analytics .time-donut.is-compact .time-donut-center-label {
+  font-size: 11px;
+  letter-spacing: 0;
+}
+
 .summary-analytics .time-donut.is-compact .time-donut-center-sub {
-  font-size: 20px;
+  font-size: 11px;
 }
 
 .summary-stats {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  gap: 6px;
+}
+
+.summary-stats > span {
+  min-width: 0;
+  padding: 7px 10px;
+  background: rgb(255 255 255 / 0.035);
+  border-radius: 8px;
 }
 
 .summary-stats small,
@@ -989,14 +1016,46 @@ button {
 }
 
 .summary-stats small {
-  margin-bottom: 3px;
+  margin-bottom: 2px;
   color: var(--chalk-muted);
   font-size: 11px;
 }
 
 .summary-stats b {
   font-size: 14px;
+  line-height: 1.25;
   font-variant-numeric: tabular-nums;
+}
+
+@container vehicle-summary (max-width: 339px) {
+  .summary-analytics {
+    --donut-size: 120px;
+    gap: 10px;
+  }
+
+  .summary-analytics .time-donut.is-compact .time-donut-legend-item {
+    padding-inline: 2px;
+    gap: 6px;
+  }
+}
+
+@container vehicle-summary (max-width: 289px) {
+  .summary-analytics {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+  }
+
+  .summary-analytics .time-donut.is-compact .time-donut-legend {
+    grid-column: 1;
+    grid-row: 2;
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .summary-analytics .summary-stats {
+    grid-row: 3;
+    width: 100%;
+  }
 }
 
 .playback-controls {
@@ -3042,7 +3101,7 @@ button {
   }
 
   .summary-stats b {
-    font-size: 12px;
+    font-size: 14px;
   }
 
   .operation-grid {
@@ -3084,16 +3143,6 @@ button {
     left: auto;
     width: auto;
     margin: -1px 10px 10px;
-  }
-
-  .summary-analytics {
-    grid-template-columns: 1fr;
-  }
-
-  .summary-analytics .time-donut.is-compact .time-donut-svg {
-    width: 132px;
-    height: 132px;
-    margin-inline: auto;
   }
 
   .summary-stats {
@@ -3982,4 +4031,63 @@ button {
 .summary-pager button:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
+}
+
+/* As setas do cartão ficam sempre à vista, mesmo se o conteúdo passar da altura. */
+.op-stage > .vehicle-summary .summary-pager {
+  position: sticky;
+  bottom: -12px;
+  z-index: 1;
+  margin-bottom: -12px;
+  padding-bottom: 12px;
+  background: rgb(25 22 23);
+}
+
+/* Tela baixa (notebook, escala de 125%): o resumo aperta um pouco para caber inteiro. */
+@media (max-height: 820px) {
+  .summary-analytics {
+    --donut-size: 126px;
+    gap: 8px 12px;
+    margin-top: 8px;
+    padding-top: 8px;
+  }
+
+  .summary-analytics .time-donut.is-compact .time-donut-legend {
+    gap: 0;
+  }
+
+  .summary-analytics .time-donut.is-compact .time-donut-legend-item {
+    padding-block: 1px;
+  }
+
+  .summary-stats {
+    gap: 4px;
+  }
+
+  .summary-stats > span {
+    padding: 4px 9px;
+  }
+
+  .summary-stats small {
+    margin-bottom: 0;
+  }
+
+  .vehicle-summary .playback-controls {
+    margin-top: 8px;
+  }
+
+  .vehicle-summary .route-action {
+    margin-top: 6px;
+  }
+
+  .op-stage > .vehicle-summary .summary-pager {
+    margin-top: 6px;
+    padding-top: 6px;
+  }
+}
+
+/* Dia sem movimento: não há legenda, a rosca fica centralizada. */
+.summary-analytics:has(.time-donut-legend:empty) .time-donut.is-compact .time-donut-svg {
+  grid-column: 1 / -1;
+  justify-self: center;
 }

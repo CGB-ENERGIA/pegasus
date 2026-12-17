@@ -3587,6 +3587,7 @@ export default function App() {
                 {!summaryMinimized && page.kind === "resumo" && (
                   <div className="summary-analytics">
                     <TimeAllocationDonut
+                      key={selectedVehicle.id}
                       compact
                       slices={selectedTimeSlices}
                       centerLabel={selectedIdle ? "Não trabalhou" : "Dia"}

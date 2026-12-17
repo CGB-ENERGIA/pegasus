@@ -97,8 +97,11 @@ export function TimeAllocationDonut({
   const focus = slices.find((slice) => slice.id === focusId) ?? null;
   const cx = 120;
   const cy = 120;
-  const outer = compact ? 78 : 88;
-  const inner = compact ? 52 : 58;
+  const outer = compact ? 79 : 88;
+  const inner = compact ? 63 : 58;
+  // Compacto: o viewBox encosta na rosca, para o furo ter espaço para o texto.
+  const viewBox = compact ? "38 38 164 164" : "0 0 240 240";
+  const text = compact ? { value: focus ? 0 : 6, label: focus ? 19 : 25, sub: 35 } : { value: -8, label: 14, sub: 32 };
 
   return (
     <div
@@ -106,7 +109,7 @@ export function TimeAllocationDonut({
       role="img"
       aria-label="Distribuição do tempo operacional"
     >
-      <svg viewBox="0 0 240 240" className="time-donut-svg" aria-hidden="true">
+      <svg viewBox={viewBox} className="time-donut-svg" aria-hidden="true">
         <defs>
           <radialGradient id={`${gradientId}-wash`} cx="50%" cy="45%" r="60%">
             <stop offset="0%" stopColor="rgba(97,195,208,0.12)" />
@@ -153,14 +156,14 @@ export function TimeAllocationDonut({
           strokeWidth={1}
         />
 
-        <text x={cx} y={cy - 8} textAnchor="middle" className="time-donut-center-value">
+        <text x={cx} y={cy + text.value} textAnchor="middle" className="time-donut-center-value">
           {focus ? formatHours(focus.minutes) : formatHours(total)}
         </text>
-        <text x={cx} y={cy + 14} textAnchor="middle" className="time-donut-center-label">
+        <text x={cx} y={cy + text.label} textAnchor="middle" className="time-donut-center-label">
           {focus ? focus.label : centerLabel}
         </text>
         {focus ? (
-          <text x={cx} y={cy + 32} textAnchor="middle" className="time-donut-center-sub">
+          <text x={cx} y={cy + text.sub} textAnchor="middle" className="time-donut-center-sub">
             {((focus.minutes / Math.max(total, 1)) * 100).toFixed(0)}% do dia
           </text>
         ) : null}
