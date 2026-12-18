@@ -41,18 +41,36 @@ export function longestRun(pairs: RepetitionPair[]): string[] {
   return best;
 }
 
+export type RepetitionSort = "nights" | "run" | "km";
+
+export interface RepetitionOptions {
+  /** Como ordenar: mais noites fora de hotel (padrão), maior sequência de dias seguidos ou mais km. */
+  sort?: RepetitionSort;
+  /** Conta só as noites em que a equipe dormiu na base. */
+  onlyBase?: boolean;
+}
+
 /**
  * Equipes que repetiram a região e o que isso custou em deslocamento. Noite em hotel não conta,
- * e só entra quem andou pelo menos `minKm` entre dormir e a área. Mais km primeiro.
+ * e só entra quem andou pelo menos `minKm` entre dormir e a área. Por padrão, quem voltou mais vezes primeiro.
  */
-export function rankRepetitions(rows: RepetitionApiRow[], minKm: number): RepetitionEntry[] {
+export function rankRepetitions(rows: RepetitionApiRow[], minKm: number, options: RepetitionOptions = {}): RepetitionEntry[] {
+  const { sort = "nights", onlyBase = false } = options;
   const entries: RepetitionEntry[] = [];
   for (const row of rows) {
-    const pairs = row.pairs.filter((pair) => pair.slept !== "hotel" && pair.shuttleKm >= minKm);
+    const pairs = row.pairs.filter((pair) => pair.slept !== "hotel" && (!onlyBase || pair.slept === "base") && pair.shuttleKm >= minKm);
     if (!pairs.length) continue;
     const totalKm = pairs.reduce((sum, pair) => sum + pair.shuttleKm, 0);
     entries.push({ row, pairs, totalKm, averageKm: totalKm / pairs.length, nights: pairs.length, run: longestRun(pairs) });
   }
-  return entries.sort((a, b) => b.totalKm - a.totalKm || a.row.plate.localeCompare(b.row.plate));
+  const by: Record<RepetitionSort, (entry: RepetitionEntry) => number[]> = {
+    nights: (entry) => [entry.nights, entry.totalKm],
+    run: (entry) => [entry.run.length, entry.nights, entry.totalKm],
+    km: (entry) => [entry.totalKm, entry.nights]
+  };
+  return entries.sort((a, b) => {
+    const [x, y] = [by[sort](a), by[sort](b)];
+    for (let index = 0; index < x.length; index += 1) if (x[index] !== y[index]) return y[index] - x[index];
+    return a.row.plate.localeCompare(b.row.plate);
+  });
 }
-

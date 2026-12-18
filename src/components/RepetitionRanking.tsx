@@ -2,13 +2,18 @@ import { useEffect, useMemo, useState } from "react";
 import { GitCompareArrows, Search } from "lucide-react";
 import type { Vehicle } from "../types";
 import { plateKey } from "../map/checklist";
-import { rankRepetitions, type RepetitionApiRow } from "../map/repetition-rank";
+import { rankRepetitions, type RepetitionApiRow, type RepetitionSort } from "../map/repetition-rank";
 import { COMPARE_MAX_DAYS, type CompareSelection } from "./DayCompare";
 import "./repetition-ranking.css";
 
 const PERIODS = [3, 5, 7, 14];
 const MIN_KM_OPTIONS = [30, 50, 80, 100];
 const COST_KEY = "pegasus.costPerKm";
+const SORTS: Array<[RepetitionSort, string]> = [
+  ["nights", "Mais noites"],
+  ["run", "Maior sequência"],
+  ["km", "Mais km"]
+];
 const km = (value: number) => `${Math.round(value).toLocaleString("pt-BR")} km`;
 const brl = (value: number) => value.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
 const shortDay = (day: string) => `${day.slice(8, 10)}/${day.slice(5, 7)}`;
@@ -22,6 +27,8 @@ interface Props {
 export function RepetitionRanking({ vehicles, onCompare }: Props) {
   const [period, setPeriod] = useState(7);
   const [minKm, setMinKm] = useState(50);
+  const [sort, setSort] = useState<RepetitionSort>("nights");
+  const [onlyBase, setOnlyBase] = useState(false);
   const [cost, setCost] = useState(() => {
     try {
       return localStorage.getItem(COST_KEY) ?? "";
@@ -61,7 +68,7 @@ export function RepetitionRanking({ vehicles, onCompare }: Props) {
   };
 
   const byPlate = useMemo(() => new Map(vehicles.map((vehicle) => [plateKey(vehicle.plate), vehicle])), [vehicles]);
-  const entries = useMemo(() => (state && state !== "error" ? rankRepetitions(state.rows, minKm) : []), [state, minKm]);
+  const entries = useMemo(() => (state && state !== "error" ? rankRepetitions(state.rows, minKm, { sort, onlyBase }) : []), [state, minKm, sort, onlyBase]);
   const term = query.trim().toLocaleLowerCase("pt-BR");
   const shown = entries.filter((entry) => {
     if (!term) return true;
@@ -83,6 +90,23 @@ export function RepetitionRanking({ vehicles, onCompare }: Props) {
               {value} dias
             </button>
           ))}
+        </div>
+        <div className="repetition__group" role="group" aria-label="Ordenar por">
+          <span>Ordenar por</span>
+          {SORTS.map(([value, label]) => (
+            <button key={value} type="button" className={value === sort ? "is-on" : ""} aria-pressed={value === sort} onClick={() => setSort(value)}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className="repetition__group" role="group" aria-label="Onde dormiu">
+          <span>Onde dormiu</span>
+          <button type="button" className={!onlyBase ? "is-on" : ""} aria-pressed={!onlyBase} onClick={() => setOnlyBase(false)}>
+            Fora de hotel
+          </button>
+          <button type="button" className={onlyBase ? "is-on" : ""} aria-pressed={onlyBase} onClick={() => setOnlyBase(true)}>
+            Só na base
+          </button>
         </div>
         <div className="repetition__group" role="group" aria-label="Deslocamento mínimo">
           <span>Entre dormir e a área, a partir de</span>
@@ -134,7 +158,7 @@ export function RepetitionRanking({ vehicles, onCompare }: Props) {
                     </div>
                     <div className="repetition__what">
                       <span>
-                        <b>{entry.nights}</b> {entry.nights === 1 ? "noite" : "noites"} fora de hotel
+                        <b>{entry.nights}</b> {entry.nights === 1 ? "noite" : "noites"} {onlyBase ? "na base" : "fora de hotel"}
                       </span>
                       <small>
                         {entry.run.length >= 3 ? `${entry.run.length} dias seguidos na mesma região` : "2 dias seguidos na mesma região"} · {shortDay(entry.run[0])} a {shortDay(entry.run[entry.run.length - 1])}

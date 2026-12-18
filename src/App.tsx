@@ -1447,6 +1447,18 @@ export default function App() {
     if (isCompact) setSidebarOpen(false);
   };
 
+  /** Página de Alertas na visão geral; o ranking de repetição tem atalho próprio no menu. */
+  const openAlertsPage = () => {
+    if (alertsView === "repeticao") setAlertsView("todos");
+    setInsightVehicleId(null);
+    goToSection("alertas");
+  };
+  const openRepetitionRanking = () => {
+    setAlertsView("repeticao");
+    setInsightVehicleId(null);
+    goToSection("alertas");
+  };
+
   const togglePlayback = () => {
     if (playing) {
       setPlaying(false);
@@ -2470,11 +2482,19 @@ export default function App() {
           </button>
           <button
             type="button"
-            className={`nav-item ${activeSection === "alertas" ? "active" : ""}`}
-            onClick={() => goToSection("alertas")}
+            className={`nav-item ${activeSection === "alertas" && alertsView !== "repeticao" ? "active" : ""}`}
+            onClick={openAlertsPage}
           >
             <Bell size={19} />
             <span>Alertas</span>
+          </button>
+          <button
+            type="button"
+            className={`nav-item ${activeSection === "alertas" && alertsView === "repeticao" ? "active" : ""}`}
+            onClick={openRepetitionRanking}
+          >
+            <GitCompareArrows size={19} />
+            <span>Repetição de região</span>
           </button>
         </nav>
         <div className="sidebar-bottom">
@@ -2594,7 +2614,7 @@ export default function App() {
             <button
               className="icon-button notification-button"
               aria-label="Abrir página de alertas"
-              onClick={() => goToSection("alertas")}
+              onClick={openAlertsPage}
             >
               <Bell size={18} />
               {data.alerts.length > 0 && <span>{data.alerts.length}</span>}
@@ -2605,20 +2625,24 @@ export default function App() {
         {activeSection === "controle" ? (
           <TeamControlPage onSaved={() => void loadDashboard(true)} />
         ) : activeSection === "alertas" ? (
-          <section className="alerts-page" aria-label="Alertas da operação">
+          <section className={`alerts-page${alertsView === "repeticao" ? " is-repetition" : ""}`} aria-label="Alertas da operação">
             <div className="alerts-page-header">
               <div className="alerts-page-heading">
                 <div className="alerts-page-copy">
                   <h2>
-                    {analysisScope === "month"
-                      ? "Análise do mês"
-                      : analysisScope === "range"
-                        ? "Análise do período"
-                        : "Análise do dia"}
+                    {alertsView === "repeticao"
+                      ? "Repetição de região"
+                      : analysisScope === "month"
+                        ? "Análise do mês"
+                        : analysisScope === "range"
+                          ? "Análise do período"
+                          : "Análise do dia"}
                   </h2>
                   <p>
-                    Tempo, combustível, cartão contra o GPS e atividade em campo
-                    {" · "}
+                    {alertsView === "repeticao"
+                      ? "Equipes que voltaram à mesma região em dias seguidos, com o deslocamento entre onde dormiram e a área de serviço."
+                      : "Tempo, combustível, cartão contra o GPS e atividade em campo · "}
+                    {alertsView === "repeticao" ? null : (<>
                     {formatNumber(stopInsights.meta.teamCount)} equipes
                     {stopInsights.meta.dayCount > 1
                       ? ` · ${stopInsights.meta.dayCount} dias`
@@ -2628,6 +2652,7 @@ export default function App() {
                       : rangeAnalytics?.placesReady === false
                         ? " · atualizando postos e hotéis…"
                         : ""}
+                    </>)}
                   </p>
                 </div>
                 <div className="alerts-page-summary">
