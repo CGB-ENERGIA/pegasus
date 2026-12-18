@@ -36,6 +36,7 @@ import { fleetStatus, importFleet, withFleet } from "./fleet";
 import { withAliases } from "./name-aliases";
 import { lastKnownBefore, markMorningArrival } from "./morning-arrival";
 import { checklistSource } from "./checklists";
+import { repetitionRanking } from "./repetition";
 import { alertsWithPlan } from "./stop-alerts";
 import { buildRows, loadOverrides, saveChanges, withOverrides, type Changes } from "./team-overrides";
 import { getDailyMileage, getLiveVehicleDay, getPlayback, isTrackceoConfigured } from "./trackceo";
@@ -488,6 +489,18 @@ export async function handle(request: Request): Promise<Response | null> {
     const trace = await getVehicleDayTrace(imei, day);
     if (!trace) return json({ error: "Percurso não encontrado para o dia." }, 404);
     return json(trace);
+  }
+
+  // Ranking da frota: equipes que voltaram à mesma região em dias seguidos.
+  if (pathname === "/api/repeticao" && request.method === "GET") {
+    const asked = Number(url.searchParams.get("days"));
+    const count = [3, 5, 7, 14].includes(asked) ? asked : 7;
+    try {
+      const ranking = await repetitionRanking(count);
+      return json(ranking ?? { days: [], rows: [] });
+    } catch (error) {
+      return failure(error, "Não foi possível montar o ranking de repetição.");
+    }
   }
 
   if (pathname === "/api/playback") {

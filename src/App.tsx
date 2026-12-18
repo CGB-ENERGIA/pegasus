@@ -85,6 +85,7 @@ import { TeamsUpload } from "./components/TeamsUpload";
 import { FleetUpload } from "./components/FleetUpload";
 import { TeamTree } from "./components/TeamTree";
 import { ChecklistButton, ChecklistDot, useChecklistDay } from "./components/Checklist";
+import { RepetitionRanking } from "./components/RepetitionRanking";
 import {
   CompareModal,
   ComparePanel,
@@ -244,7 +245,8 @@ type AlertsInsightView =
   | "hodometro"
   | "jornada"
   | "menosProdutivas"
-  | "foraDoCampo";
+  | "foraDoCampo"
+  | "repeticao";
 const TEAM_FILTERS_KEY = "pegasus.teamFilters";
 
 function loadTeamFilters(): TeamFilters {
@@ -656,6 +658,14 @@ export default function App() {
     }
     return [...seen.values()].sort((a, b) => a.plate.localeCompare(b.plate));
   }, [data.vehicles]);
+  const startCompare = (selection: CompareSelection) => {
+    compareHidden.reset();
+    setCompare(selection);
+    setSelectedId(null);
+    setHistoryOpen(false);
+    setTeamPanelOpen(false);
+    setActiveSection("operacao");
+  };
   const compareMap = useMemo(
     () =>
       compare
@@ -2336,7 +2346,9 @@ export default function App() {
                         ? "Menos produtivas"
                         : alertsView === "foraDoCampo"
                           ? "Parado fora do campo"
-                          : "Alertas";
+                          : alertsView === "repeticao"
+                            ? "Repetiu a região"
+                            : "Alertas";
 
   const vehicleOrientations = useMemo(() => {
     if (!selectedInsight) return [] as OrientationNote[];
@@ -2917,6 +2929,7 @@ export default function App() {
                   ["paradas", "Atividade em campo"],
                   ["menosProdutivas", "Menos produtivas"],
                   ["foraDoCampo", "Parado fora do campo"],
+                  ["repeticao", "Repetiu a região"],
                   ["semParada", "Cartão sem parada"],
                   ["postoSemCartao", "Posto sem cartão"],
                   ["consumo", "Consumo"],
@@ -2985,7 +2998,9 @@ export default function App() {
               </>
             ) : null}
 
-            {alertsView === "todos" ? (
+            {alertsView === "repeticao" ? (
+              <RepetitionRanking vehicles={data.vehicles} onCompare={startCompare} />
+            ) : alertsView === "todos" ? (
               <div className="alerts-table" role="list">
                 {filteredAlerts.length ? (
                   filteredAlerts.map((alert) => {
@@ -4019,13 +4034,8 @@ export default function App() {
           formatDay={formatDayLabel}
           onClose={() => setCompareOpen(false)}
           onConfirm={(selection) => {
-            compareHidden.reset();
-            setCompare(selection);
-            setSelectedId(null);
-            setHistoryOpen(false);
-            setTeamPanelOpen(false);
+            startCompare(selection);
             setCompareOpen(false);
-            setActiveSection("operacao");
           }}
         />
       )}

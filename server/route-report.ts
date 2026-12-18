@@ -590,6 +590,32 @@ export async function getVehicleDayTrace(imei: string, selectedDay: string | nul
   };
 }
 
+/**
+ * Percurso completo e paradas de cada veículo nos últimos `count` dias do histórico, para comparar
+ * dias de toda a frota. Devolve null se não há relatório importado.
+ */
+export async function loadVehicleDays(count: number) {
+  const parsed = await getParsed();
+  if (!parsed) return null;
+  const days = parsed.availableDays.slice(-Math.max(1, count));
+  const vehicles = parsed.vehicles.map((item) => ({
+    id: item.id,
+    plate: item.plate,
+    name: `${item.plate} · ${item.name}`,
+    days: days.flatMap((day) => {
+      const daySegments = item.segments.filter((segment) => segmentTouchesDay(segment, day));
+      if (!daySegments.length) return [];
+      return [{
+        day,
+        route: buildRoute(daySegments, day, true),
+        stops: markMorningArrival(buildStops(daySegments, day, 40), day, lastKnownBefore(item.segments, day)),
+        distanceKm: Number(daySegments.reduce((sum, segment) => sum + segment.distanceKm, 0).toFixed(1))
+      }];
+    })
+  }));
+  return { days, vehicles };
+}
+
 export async function getRoutePlayback(imei: string, selectedDay: string | null = null) {
   const trace = await getVehicleDayTrace(imei, selectedDay);
   return trace?.route ?? [];
