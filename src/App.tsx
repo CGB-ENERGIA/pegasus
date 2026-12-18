@@ -2391,14 +2391,6 @@ export default function App() {
           </button>
           <button
             type="button"
-            className={`nav-item ${activeSection === "equipes" ? "active" : ""}`}
-            onClick={() => goToSection("equipes")}
-          >
-            <Users size={19} />
-            <span>Equipes e veículos</span>
-          </button>
-          <button
-            type="button"
             className={`nav-item ${activeSection === "controle" ? "active" : ""}`}
             onClick={() => goToSection("controle")}
           >
@@ -4126,7 +4118,7 @@ export default function App() {
         ) : (
           <div className="analytics-block">
             <p className="history-empty-copy">
-              Selecione uma equipe na visão operacional ou em Equipes e veículos para ver o
+              Selecione uma equipe na visão operacional ou no botão de equipes, no topo, para ver o
               histórico do percurso.
             </p>
             <div className="settings-actions">
