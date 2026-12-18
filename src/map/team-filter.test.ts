@@ -44,8 +44,8 @@ test("sem filtro devolve todos, inclusive sem equipe", () => {
 
 test("com filtro, quem não tem equipe sai", () => {
   expect(applyTeamFilters(frota, { ...NO_FILTERS, gerencia: "JAMERSON" }).map((x) => x.id)).toEqual(["a", "b"]);
-  expect(applyTeamFilters(frota, { ...NO_FILTERS, gerencia: "JAMERSON", processo: "GOMAN" }).map((x) => x.id)).toEqual(["b"]);
-  expect(hasActiveFilters({ ...NO_FILTERS, processo: "GERE" })).toBe(true);
+  expect(applyTeamFilters(frota, { ...NO_FILTERS, gerencia: "JAMERSON", supervisor: "ANA" }).map((x) => x.id)).toEqual(["b"]);
+  expect(hasActiveFilters({ ...NO_FILTERS, supervisor: "ANA" })).toBe(true);
 });
 
 test("opções em cascata", () => {
@@ -53,7 +53,7 @@ test("opções em cascata", () => {
   const o = filterOptions(frota, { ...NO_FILTERS, gerencia: "JAMERSON" });
   expect(o.coordenadores).toEqual(["AFONSO", "PAULO"]);
   expect(o.supervisores).toEqual(["ANA", "JORDEN"]);
-  expect(o.processos).toEqual(["GOMAN", "GSTC"]);
+  expect("processos" in o).toBe(false);
   expect(filterOptions(frota, { ...NO_FILTERS, gerencia: "JAMERSON", coordenador: "AFONSO" }).supervisores).toEqual(["JORDEN"]);
 });
 
@@ -64,17 +64,17 @@ test("opções ignoram valores vazios", () => {
 
 test("normalizeFilters descarta seleção que deixou de existir", () => {
   const o = filterOptions(frota, { ...NO_FILTERS, gerencia: "JAMERSON" });
-  expect(normalizeFilters({ gerencia: "JAMERSON", coordenador: "LUIS", supervisor: null, processo: null }, o).coordenador).toBeNull();
+  expect(normalizeFilters({ gerencia: "JAMERSON", coordenador: "LUIS", supervisor: null }, o).coordenador).toBeNull();
   expect(
-    normalizeFilters({ gerencia: "SUMIU", coordenador: null, supervisor: null, processo: null }, filterOptions(frota, NO_FILTERS)).gerencia
+    normalizeFilters({ gerencia: "SUMIU", coordenador: null, supervisor: null }, filterOptions(frota, NO_FILTERS)).gerencia
   ).toBeNull();
 });
 
 test("normalizeFilters mantém o que continua válido e limpa os níveis abaixo do que caiu", () => {
   const o = filterOptions(frota, NO_FILTERS);
-  const antigo = { gerencia: "SUMIU", coordenador: "AFONSO", supervisor: "JORDEN", processo: "GSTC" };
+  const antigo = { gerencia: "SUMIU", coordenador: "AFONSO", supervisor: "JORDEN" };
   expect(normalizeFilters(antigo, o)).toEqual(NO_FILTERS);
-  const valido = { gerencia: "JAMERSON", coordenador: "AFONSO", supervisor: "JORDEN", processo: "GSTC" };
+  const valido = { gerencia: "JAMERSON", coordenador: "AFONSO", supervisor: "JORDEN" };
   expect(normalizeFilters(valido, filterOptions(frota, valido))).toEqual(valido);
 });
 
@@ -82,14 +82,15 @@ test("countRodaram usa a regra de movimento do sistema", () => {
   expect(countRodaram(frota)).toEqual({ rodaram: 2, naoRodaram: 2 });
 });
 
-test("o filtro Tipo lista só os grupos do painel, não processos da frota (ADM, FROTA…)", () => {
-  const frota = [t("N", "A", "S1", "GOMAN"), t("N", "A", "S1", "SPOT"), t("N", "A", "S1", "ADM"), t("N", "A", "S1", "FROTA")].map((team) => ({ team }));
-  expect(filterOptions(frota, NO_FILTERS).processos).toEqual(["GOMAN", "SPOT"]);
+test("um filtro Tipo salvo por uma versão antiga não filtra mais nada", () => {
+  const antigo = { gerencia: null, coordenador: null, supervisor: null, processo: "GERE" } as unknown as typeof NO_FILTERS;
+  expect(applyTeamFilters(frota, antigo)).toHaveLength(4);
+  expect(hasActiveFilters(antigo)).toBe(false);
 });
 
 test("resumo dos filtros de equipe em português, na ordem da tela", () => {
   expect(describeFilters(NO_FILTERS)).toBe("");
-  expect(describeFilters({ ...NO_FILTERS, gerencia: "JAMERSON", processo: "GOMAN" })).toBe("Gerência: JAMERSON · Tipo: GOMAN");
+  expect(describeFilters({ ...NO_FILTERS, gerencia: "JAMERSON", supervisor: "CLIMACO" })).toBe("Gerência: JAMERSON · Supervisor: CLIMACO");
   expect(describeFilters({ ...NO_FILTERS, supervisor: "CLIMACO" })).toBe("Supervisor: CLIMACO");
 });
 

@@ -21,8 +21,7 @@ export interface FilterBarProps {
 const LABELS: Record<keyof TeamFilters, string> = {
   gerencia: "Gerência",
   coordenador: "Coordenador",
-  supervisor: "Supervisor",
-  processo: "Tipo"
+  supervisor: "Supervisor"
 };
 
 function Select({
@@ -106,7 +105,7 @@ export function FilterBar({
       <div id={bodyId} className="op-filters__body">
         {!registryReady ? (
           <p className="op-filters__notice" role="status">
-            <span>Envie a planilha de equipes para filtrar por gerência, supervisor e tipo.</span>
+            <span>Envie a planilha de equipes para filtrar por gerência, coordenador e supervisor.</span>
             {onOpenSettings && (
               <button type="button" onClick={onOpenSettings}>
                 <Settings size={13} aria-hidden="true" /> Abrir Configurações
@@ -142,22 +141,6 @@ export function FilterBar({
                   values={options.supervisores}
                   onPick={(value) => onChange({ ...filters, supervisor: value })}
                 />
-              </div>
-
-              <div className="op-seg" role="group" aria-label="Tipo de processo">
-                <span className="op-seg__label" aria-hidden="true">
-                  Tipo
-                </span>
-                {options.processos.map((processo) => (
-                  <button
-                    key={processo}
-                    type="button"
-                    aria-pressed={filters.processo === processo}
-                    onClick={() => onChange({ ...filters, processo: filters.processo === processo ? null : processo })}
-                  >
-                    {processo}
-                  </button>
-                ))}
               </div>
 
               <p className="op-count" aria-live="polite">
