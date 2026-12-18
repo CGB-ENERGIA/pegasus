@@ -13,6 +13,7 @@ import {
   Clock3,
   Download,
   Fuel,
+  GitCompareArrows,
   History,
   LocateFixed,
   Map,
@@ -84,6 +85,15 @@ import { TeamsUpload } from "./components/TeamsUpload";
 import { FleetUpload } from "./components/FleetUpload";
 import { TeamTree } from "./components/TeamTree";
 import { ChecklistButton, ChecklistDot, useChecklistDay } from "./components/Checklist";
+import {
+  CompareModal,
+  ComparePanel,
+  compareLayers,
+  useDayCompare,
+  useHiddenDays,
+  type CompareSelection,
+  type CompareVehicleOption
+} from "./components/DayCompare";
 import { readViewState, writeViewState } from "./map/view-state";
 import { ALL_STATUS_IDS, isAllStatusSelected, type StatusId } from "./map/status-filter";
 import { distanceToRouteMeters } from "./map/plan-deviation";
@@ -175,6 +185,7 @@ function relativeTime(timestamp: number) {
 }
 
 const NO_BASES: typeof BASES = [];
+const NO_VEHICLES: Vehicle[] = [];
 
 function formatClock(timestamp: number) {
   return new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" }).format(timestamp);
@@ -624,6 +635,37 @@ export default function App() {
   // Programação do SGPO do dia mostrado no mapa (hoje, no ao vivo); relê a cada minuto.
   const planDayKey = selectedDay ?? data.selectedDay ?? new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
   const checklists = useChecklistDay(planDayKey);
+
+  // Comparação de dias da mesma equipe.
+  const [compareOpen, setCompareOpen] = useState(false);
+  const [compare, setCompare] = useState<CompareSelection | null>(null);
+  const compareHidden = useHiddenDays();
+  const compareData = useDayCompare(compare, hotels, fuelStations);
+  const compareOptions = useMemo<CompareVehicleOption[]>(() => {
+    const seen = new globalThis.Map<string, CompareVehicleOption>();
+    for (const vehicle of data.vehicles) {
+      const key = normalizePlate(vehicle.plate);
+      if (!key || seen.has(key)) continue;
+      seen.set(key, {
+        plate: vehicle.plate,
+        prefix: vehicle.team?.prefix ?? "",
+        name: vehicle.name,
+        supervisor: vehicle.team?.supervisor ?? "",
+        base: vehicle.team?.base
+      });
+    }
+    return [...seen.values()].sort((a, b) => a.plate.localeCompare(b.plate));
+  }, [data.vehicles]);
+  const compareMap = useMemo(
+    () =>
+      compare
+        ? {
+            key: `${compare.plate}|${compare.days.join(",")}|${compareData.loading ? "load" : "ok"}`,
+            days: compareLayers(compare.days, compareData.traces, compareData.days, compareHidden.hidden)
+          }
+        : null,
+    [compare, compareData.days, compareData.loading, compareData.traces, compareHidden.hidden]
+  );
   useEffect(() => {
     let cancelled = false;
     const loadDeviation = () =>
@@ -1363,6 +1405,7 @@ export default function App() {
   }, [data.vehicles.length, selectedId, teamVehicles]);
 
   const selectVehicle = (id: string) => {
+    setCompare(null);
     setSelectedId(id);
     setSummaryMinimized(false);
     setTeamPanelOpen(false);
@@ -2195,6 +2238,7 @@ export default function App() {
 
   /** Troca o mapa entre o ao vivo (day = null) e um dia do histórico importado. */
   const switchMapDay = (day: string | null) => {
+    setCompare(null);
     requestedRoutes.current.clear();
     loadedTraceKey.current = null;
     setPlaybackRoute([]);
@@ -3468,6 +3512,18 @@ export default function App() {
                           {data.source !== "import" ? (
                             <span className="time-menu-heading">Histórico</span>
                           ) : null}
+                          {data.availableDays.length >= 2 ? (
+                            <button
+                              className="time-menu-compare"
+                              onClick={() => {
+                                setTimeMenuOpen(false);
+                                setCompareOpen(true);
+                              }}
+                            >
+                              <GitCompareArrows size={15} aria-hidden="true" />
+                              Comparar dias…
+                            </button>
+                          ) : null}
                           {data.availableDays
                             .slice()
                             .reverse()
@@ -3553,7 +3609,24 @@ export default function App() {
               </div>
             </div>
 
-          <div className="map-area">
+          <div className={`map-area${compare ? " is-comparing" : ""}`}>
+            {compare ? (
+              <ComparePanel
+                selection={compare}
+                loading={compareData.loading}
+                days={compareData.days}
+                pairs={compareData.pairs}
+                missing={compareData.missing}
+                hidden={compareHidden.hidden}
+                onToggleDay={compareHidden.toggle}
+                onClose={() => {
+                  setCompare(null);
+                  compareHidden.reset();
+                }}
+                onChange={() => setCompareOpen(true)}
+                formatDay={formatDayLabel}
+              />
+            ) : null}
             {loading ? (
               <div className="map-skeleton" aria-label="Carregando mapa">
                 <span />
@@ -3563,8 +3636,8 @@ export default function App() {
             ) : data.vehicles.length ? (
               <Suspense fallback={<div className="map-skeleton" aria-label="Carregando mapa" />}>
                 <OperationsMap
-                  vehicles={mappedVehicles}
-                  selectedId={selectedId}
+                  vehicles={compare ? NO_VEHICLES : mappedVehicles}
+                  selectedId={compare ? null : selectedId}
                   onSelect={selectVehicle}
                   playbackRoute={playbackRoute}
                   playbackStops={journeyPoints}
@@ -3573,9 +3646,10 @@ export default function App() {
                   playing={playing}
                   basemap={basemap}
                   fuelStations={showFuelStations ? fuelStations : []}
-                  hotels={showHotels ? hotels : []}
-                  bases={showBases ? BASES : NO_BASES}
-                  plan={showPlan ? (planDay?.teams ?? []) : []}
+                  hotels={showHotels || compare ? hotels : []}
+                  bases={showBases || compare ? BASES : NO_BASES}
+                  plan={showPlan && !compare ? (planDay?.teams ?? []) : []}
+                  compare={compareMap}
                   highlightIds={highlightIds}
                   lunchTrips={lunchLayerTrips}
                   fitKey={`${JSON.stringify(filters)}|${groupSelection.join("|")}|${selectedDay ?? data.selectedDay ?? "ao-vivo"}`}
@@ -3936,6 +4010,25 @@ export default function App() {
           )}
         />
       </aside>
+      {compareOpen && (
+        <CompareModal
+          vehicles={compareOptions}
+          availableDays={data.availableDays ?? []}
+          initialPlate={compare?.plate ?? selectedVehicle?.plate ?? null}
+          initialDay={selectedDay ?? data.selectedDay ?? null}
+          formatDay={formatDayLabel}
+          onClose={() => setCompareOpen(false)}
+          onConfirm={(selection) => {
+            compareHidden.reset();
+            setCompare(selection);
+            setSelectedId(null);
+            setHistoryOpen(false);
+            setTeamPanelOpen(false);
+            setCompareOpen(false);
+            setActiveSection("operacao");
+          }}
+        />
+      )}
       {teamPanelOpen && (
         <button
           className="drawer-backdrop"

@@ -9,6 +9,14 @@ import { baseMarkers, baseStopDots, nearestBase, type Base } from "../map/bases"
 import { circle, planFeatures } from "../map/plan-areas";
 import type { Coordinate, FuelStation, Hotel, StopPoint, TeamPlan, Vehicle } from "../types";
 
+/** Um dia de uma mesma equipe, desenhado em cor própria na comparação de dias. */
+export interface CompareLayer {
+  day: string;
+  color: string;
+  route: Coordinate[];
+  points: Array<{ latitude: number; longitude: number; kind: "wake" | "bed" | "stop"; label: string }>;
+}
+
 interface OperationsMapProps {
   vehicles: Vehicle[];
   selectedId: string | null;
@@ -29,6 +37,8 @@ interface OperationsMapProps {
   highlightIds?: ReadonlySet<string> | null;
   /** Deslocamentos do almoço: linhas tracejadas âmbar sob os marcadores. */
   lunchTrips?: Coordinate[][];
+  /** Comparação de dias: um traçado por dia, cada um na sua cor. `key` muda quando a escolha muda. */
+  compare?: { key: string; days: CompareLayer[] } | null;
   /** Quando muda, o mapa se ajusta aos veículos com coordenadas válidas. */
   fitKey?: string;
   /** Local programado escolhido na lista: destaque no mapa e enquadramento junto com o veículo. */
@@ -585,6 +595,8 @@ function escapeHtml(value: string) {
 }
 
 const MAP_TEXT_FONTS = ["Open Sans Regular", "Open Sans Bold"] as [string, string];
+/** Quantos dias cabem na comparação, um por faixa. */
+export const COMPARE_SLOTS = 6;
 
 async function installOperationalLayers(map: Map) {
   if (!map.isStyleLoaded()) {
@@ -636,6 +648,8 @@ async function installOperationalLayers(map: Map) {
     "plan-points",
     "focus",
     "lunch",
+    "compare-lines",
+    "compare-points",
     "playback"
   ] as const;
   for (const source of plainSources) {
@@ -663,6 +677,65 @@ async function installOperationalLayers(map: Map) {
     }
   };
 
+  // Comparação de dias: cada dia numa faixa (deslocada alguns pixels) para o que se repete aparecer lado a lado.
+  for (let index = 0; index < COMPARE_SLOTS; index += 1) {
+    add({
+      id: `compare-line-${index}`,
+      type: "line",
+      source: "compare-lines",
+      filter: ["==", ["get", "i"], index],
+      paint: {
+        "line-color": ["get", "color"],
+        "line-width": 3,
+        "line-opacity": 0.95,
+        "line-offset": (index - (COMPARE_SLOTS - 1) / 2) * 3.6
+      },
+      layout: { "line-cap": "round", "line-join": "round" }
+    });
+  }
+  add({
+    id: "compare-stops",
+    type: "circle",
+    source: "compare-points",
+    filter: ["==", ["get", "kind"], "stop"],
+    paint: {
+      "circle-radius": 4,
+      "circle-color": ["get", "color"],
+      "circle-stroke-color": "#121010",
+      "circle-stroke-width": 1.2
+    }
+  });
+  add({
+    id: "compare-ends",
+    type: "circle",
+    source: "compare-points",
+    filter: ["!=", ["get", "kind"], "stop"],
+    paint: {
+      "circle-radius": ["match", ["get", "kind"], "bed", 8, 6],
+      "circle-color": ["match", ["get", "kind"], "bed", ["get", "color"], "#121010"],
+      "circle-stroke-color": ["match", ["get", "kind"], "bed", "#ffffff", ["get", "color"]],
+      "circle-stroke-width": 2.4
+    }
+  });
+  add({
+    id: "compare-labels",
+    type: "symbol",
+    source: "compare-points",
+    filter: ["!=", ["get", "label"], ""],
+    layout: {
+      "text-field": ["get", "label"],
+      "text-font": MAP_TEXT_FONTS,
+      "text-size": 11,
+      "text-offset": [0, 1.5],
+      "text-anchor": "top",
+      "text-allow-overlap": false
+    },
+    paint: {
+      "text-color": "#f4efef",
+      "text-halo-color": "#121010",
+      "text-halo-width": 1.6
+    }
+  });
   add({
     id: "lunch-lines",
     type: "line",
@@ -1182,6 +1255,7 @@ export function OperationsMap({
   plan = [],
   highlightIds = null,
   lunchTrips = [],
+  compare = null,
   fitKey,
   focus = null
 }: OperationsMapProps) {
@@ -1704,6 +1778,59 @@ export function OperationsMap({
         }))
     });
   }, [lunchTrips, layersEpoch]);
+
+  // Comparação de dias: um traçado por dia, em cores diferentes.
+  useEffect(() => {
+    const map = mapRef.current;
+    const lines = map?.getSource("compare-lines") as GeoJSONSource | undefined;
+    const points = map?.getSource("compare-points") as GeoJSONSource | undefined;
+    if (!map || !lines || !points) return;
+    const days = compare?.days ?? [];
+    lines.setData({
+      type: "FeatureCollection",
+      features: days.flatMap((layer, index) =>
+        continuousTraceFeatures(layer.route).map((feature) => ({
+          ...feature,
+          properties: { i: index % COMPARE_SLOTS, color: layer.color, day: layer.day }
+        }))
+      )
+    });
+    points.setData({
+      type: "FeatureCollection",
+      features: days.flatMap((layer) =>
+        layer.points
+          .filter((point) => validCoordinate(point.latitude, point.longitude))
+          .map((point) => ({
+            type: "Feature" as const,
+            properties: { color: layer.color, kind: point.kind, label: point.label, day: layer.day },
+            geometry: { type: "Point" as const, coordinates: [point.longitude, point.latitude] as [number, number] }
+          }))
+      )
+    });
+  }, [compare, layersEpoch]);
+
+  // Ao escolher outra comparação, o mapa enquadra todos os dias de uma vez.
+  const compareKey = compare?.key ?? null;
+  const lastCompareFit = useRef<string | null>(null);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !compareKey || lastCompareFit.current === compareKey || !compare) return;
+    const coords = compare.days.flatMap((layer) =>
+      layer.route
+        .filter((point) => validCoordinate(point.latitude, point.longitude))
+        .map((point) => [point.longitude, point.latitude] as [number, number])
+    );
+    if (!coords.length) return;
+    lastCompareFit.current = compareKey;
+    const bounds = coords.reduce((result, coordinate) => result.extend(coordinate), new LngLatBounds(coords[0], coords[0]));
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const wide = window.innerWidth > 900;
+    map.fitBounds(bounds, { padding: { top: 90, bottom: 60, left: 60, right: wide ? 400 : 60 }, maxZoom: 13, duration: reducedMotion ? 0 : 600 });
+    userMovedMap.current = true;
+  }, [compare, compareKey, layersEpoch]);
+  useEffect(() => {
+    if (!compareKey) lastCompareFit.current = null;
+  }, [compareKey]);
 
   // Enquadramento pedido de fora (troca de filtro): só veículos com coordenadas válidas.
   useEffect(() => {
