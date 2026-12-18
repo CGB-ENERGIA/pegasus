@@ -3536,7 +3536,7 @@ export default function App() {
                               }}
                             >
                               <GitCompareArrows size={15} aria-hidden="true" />
-                              Comparar dias…
+                              Comparar dias
                             </button>
                           ) : null}
                           {data.availableDays
