@@ -290,7 +290,7 @@ export function DayInsightsModal({ plate, prefix, label, sortedDays, days, loadi
                     <strong>Postos:</strong> só aparecem paradas de {MIN_STOP_MINUTES} minutos ou mais. Um abastecimento rápido não é registrado pelo GPS.
                   </li>
                   <li>
-                    <strong>Ponto:</strong> vem do Gerenciador de Equipes, que recebe a planilha do ponto uma vez por semana. Os dias mais recentes podem ainda não ter ponto. A extra do ponto é o saldo de cada pessoa acima de {OVERTIME_TOLERANCE_MIN} minutos, e o valor mostrado é a média da equipe.
+                    <strong>Ponto:</strong> vem do Gerenciador de Equipes, que recebe a planilha do ponto por carga. Os dias mais recentes (principalmente o de hoje) podem ainda não ter ponto. A extra do ponto é o saldo de cada pessoa acima de {OVERTIME_TOLERANCE_MIN} minutos, e o valor mostrado é a média da equipe.
                   </li>
                   <li>O GPS é uma estimativa feita pelo veículo e não substitui o ponto das pessoas.</li>
                 </ul>

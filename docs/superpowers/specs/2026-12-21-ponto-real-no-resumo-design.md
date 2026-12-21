@@ -9,7 +9,7 @@ Mostrar, na janela do botão (i) do Pegasus, as **horas extras reais pelo ponto*
 ## Decisões do usuário
 
 - **Lado a lado:** ponto e GPS aparecem juntos em cada dia (não substitui).
-- O ponto entra no Gerenciador **por carga semanal de planilha**; portanto o dado só vai até a última carga.
+- O ponto entra no Gerenciador **por carga de planilha** (começou semanal; o usuário informou em 21/12 que passará a ser **diária**). O dado só vai até a última carga, e o dia de hoje tende a não ter ponto ainda.
 
 ## Como o Gerenciador guarda (já existente)
 
@@ -32,11 +32,11 @@ Mostrar, na janela do botão (i) do Pegasus, as **horas extras reais pelo ponto*
 - Dia depois da última carga: "ponto ainda não carregado (último dia: 12/12)".
 - Equipe sem correspondência no Gerenciador: não mostra a linha, sem erro.
 - No topo: média por pessoa pelo ponto e o total em horas de todas as pessoas, ao lado do total do GPS.
-- Um aviso explica que o ponto vale até a última carga semanal.
+- Um aviso explica que o ponto vale até a última carga.
 
 ## Fora do escopo
 
-Lista por pessoa, composição histórica da equipe, automatizar a carga semanal, editar qualquer dado.
+Lista por pessoa, composição histórica da equipe, automatizar a carga da planilha, editar qualquer dado.
 
 ## O que o usuário precisa fazer
 
