@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import maplibregl, { LngLatBounds, type ExpressionSpecification, type GeoJSONSource, type Map } from "maplibre-gl";
 import { MapRuler } from "./MapRuler";
-import { ALERT_BLINK_MS, ALERT_BLINK_LEVELS, alertOpacityExpression, blinkLevel, hasLostSignal } from "../map/vehicle-alert";
+import { ALERT_BLINK_MS, ALERT_BLINK_LEVELS, ALERT_RED, ALERT_RING, alertOpacityExpression, blinkLevel, hasLostSignal } from "../map/vehicle-alert";
 import { applyBasemap, BASEMAPS, type BasemapId } from "../map/basemaps";
 import { distanceMeters } from "../map/fuel";
 import { vehicleMoved } from "../map/movement";
@@ -579,7 +579,7 @@ async function ensureCarIcons(map: Map) {
   }
 }
 
-/** Triângulo de alerta só de contorno (sem preenchimento, fundo transparente), claro e com sombra escura para ler no mapa escuro e no satélite. */
+/** Triângulo de alerta só de contorno vermelho (sem preenchimento, fundo transparente), com aro branco fino para ler no mapa escuro e no satélite. */
 function createAlertImage() {
   const size = 48;
   const canvas = document.createElement("canvas");
@@ -605,18 +605,18 @@ function createAlertImage() {
     context.fill();
   };
   context.lineJoin = "round";
-  // Sombra escura por baixo, depois o traço claro.
+  // Aro branco por baixo, depois o traço vermelho.
   triangle();
-  context.lineWidth = 7;
-  context.strokeStyle = "rgba(18, 16, 16, 0.8)";
+  context.lineWidth = 8;
+  context.strokeStyle = "rgba(255, 255, 255, 0.92)";
   context.stroke();
-  context.fillStyle = "rgba(18, 16, 16, 0.8)";
-  exclamation(1.6);
+  context.fillStyle = "rgba(255, 255, 255, 0.92)";
+  exclamation(1.7);
   triangle();
-  context.lineWidth = 3.4;
-  context.strokeStyle = "#f5f4f4";
+  context.lineWidth = 4.2;
+  context.strokeStyle = ALERT_RED;
   context.stroke();
-  context.fillStyle = "#f5f4f4";
+  context.fillStyle = ALERT_RED;
   exclamation(0);
 
   return context.getImageData(0, 0, size, size);
@@ -1220,6 +1220,24 @@ async function installOperationalLayers(map: Map) {
   applyRoutePaint(map);
 
   // Frota por último (acima de postos/paradas).
+  // Anel de pulso vermelho em volta do veículo sem sinal (animado por um temporizador no componente).
+  add({
+    id: "vehicle-alert-pulse",
+    type: "circle",
+    source: "vehicles",
+    // Sem o anel nos veículos esmaecidos pelo filtro: o MapLibre só anima (transição) valores constantes, não expressões.
+    filter: ["all", ["==", ["get", "alert"], true], ["!=", ["get", "dim"], 1]],
+    paint: {
+      "circle-radius": ALERT_RING.start.radius,
+      // O MapLibre não desenha círculo com opacidade 0 (nem o contorno): o preenchimento leve acompanha o anel.
+      "circle-color": ALERT_RED,
+      "circle-opacity": 0.01,
+      "circle-stroke-width": 2,
+      "circle-stroke-color": ALERT_RED,
+      "circle-stroke-opacity": 0,
+      "circle-pitch-alignment": "viewport"
+    }
+  });
   add({
     id: "vehicle-halo",
     type: "circle",
@@ -1621,21 +1639,49 @@ export function OperationsMap({
     lastFitId.current = null;
   }, [selectedId]);
 
-  // Alerta dos veículos sem comunicação: pisca (aceso/apagado) enquanto o mapa estiver aberto.
+  // Alerta dos veículos sem comunicação: o triângulo pisca em vermelho (aceso/apagado, com transição suave) e um anel
+  // vermelho nasce junto do veículo e se expande a cada piscada.
   useEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     let step = 0;
-    const timer = window.setInterval(() => {
+    let expand: number | undefined;
+    const paint = (map: Map, layer: string, property: string, value: unknown, duration: number) => {
+      map.setPaintProperty(layer, `${property}-transition` as "icon-opacity-transition", { duration, delay: 0 });
+      map.setPaintProperty(layer, property, value as never);
+    };
+    const tick = () => {
       const map = mapRef.current;
-      if (!map || !map.getLayer("vehicle-alert")) return;
-      step += 1;
+      if (!map || !map.getLayer("vehicle-alert") || !map.getLayer("vehicle-alert-pulse")) return;
       try {
-        map.setPaintProperty("vehicle-alert", "icon-opacity", alertOpacityExpression(blinkLevel(step)) as unknown as ExpressionSpecification);
+        paint(map, "vehicle-alert", "icon-opacity", alertOpacityExpression(blinkLevel(step)), 250);
+        if (step % 2 === 0) {
+          // O anel nasce junto do veículo (de uma vez) e, logo em seguida, se expande até sumir.
+          paint(map, "vehicle-alert-pulse", "circle-radius", ALERT_RING.start.radius, 0);
+          paint(map, "vehicle-alert-pulse", "circle-stroke-opacity", ALERT_RING.start.opacity, 0);
+          paint(map, "vehicle-alert-pulse", "circle-opacity", ALERT_RING.start.fill, 0);
+          window.clearTimeout(expand);
+          expand = window.setTimeout(() => {
+            const current = mapRef.current;
+            if (!current || !current.getLayer("vehicle-alert-pulse")) return;
+            try {
+              paint(current, "vehicle-alert-pulse", "circle-radius", ALERT_RING.end.radius, ALERT_RING.expandMs);
+              paint(current, "vehicle-alert-pulse", "circle-stroke-opacity", ALERT_RING.end.opacity, ALERT_RING.expandMs);
+              paint(current, "vehicle-alert-pulse", "circle-opacity", ALERT_RING.end.fill, ALERT_RING.expandMs);
+            } catch {
+              // Estilo recarregando: o próximo ciclo tenta de novo.
+            }
+          }, 40);
+        }
       } catch {
         // Estilo recarregando: o próximo passo tenta de novo.
       }
-    }, ALERT_BLINK_MS);
-    return () => window.clearInterval(timer);
+      step += 1;
+    };
+    const timer = window.setInterval(tick, ALERT_BLINK_MS);
+    return () => {
+      window.clearInterval(timer);
+      window.clearTimeout(expand);
+    };
   }, []);
 
   useEffect(() => {
