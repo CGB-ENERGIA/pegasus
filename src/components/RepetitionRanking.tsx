@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { GitCompareArrows, Search } from "lucide-react";
 import type { Vehicle } from "../types";
 import { plateKey } from "../map/checklist";
@@ -9,6 +9,8 @@ import "./repetition-ranking.css";
 const PERIODS = [3, 5, 7, 14];
 const MIN_KM_OPTIONS = [30, 50, 80, 100];
 const COST_KEY = "pegasus.costPerKm";
+/** O servidor guarda o ranking por 10 minutos; buscar com mais frequência só devolveria o mesmo. */
+export const REFRESH_MS = 10 * 60_000;
 const SORTS: Array<[RepetitionSort, string]> = [
   ["nights", "Mais noites"],
   ["run", "Maior sequência"],
@@ -39,22 +41,37 @@ export function RepetitionRanking({ vehicles, onCompare }: Props) {
   const [query, setQuery] = useState("");
   const [state, setState] = useState<{ period: number; days: string[]; rows: RepetitionApiRow[] } | "error" | null>(null);
 
+  const lastLoad = useRef(0);
+
   useEffect(() => {
     let cancelled = false;
+    // `silent`: atualização em segundo plano, que mantém a lista na tela e ignora uma falha passageira.
+    const load = (silent: boolean) =>
+      fetch(`/api/repeticao?days=${period}`)
+        .then(async (response) => {
+          if (!response.ok) throw new Error();
+          return (await response.json()) as { days: string[]; rows: RepetitionApiRow[] };
+        })
+        .then((payload) => {
+          lastLoad.current = Date.now();
+          if (!cancelled) setState({ period, ...payload });
+        })
+        .catch(() => {
+          if (!cancelled && !silent) setState("error");
+        });
+
     setState(null);
-    fetch(`/api/repeticao?days=${period}`)
-      .then(async (response) => {
-        if (!response.ok) throw new Error();
-        return (await response.json()) as { days: string[]; rows: RepetitionApiRow[] };
-      })
-      .then((payload) => {
-        if (!cancelled) setState({ period, ...payload });
-      })
-      .catch(() => {
-        if (!cancelled) setState("error");
-      });
+    void load(false);
+    const timer = window.setInterval(() => void load(true), REFRESH_MS);
+    // Aba que ficou escondida (ou computador dormindo) não roda o relógio: ao voltar, atualiza se já passou o prazo.
+    const onVisible = () => {
+      if (document.visibilityState === "visible" && Date.now() - lastLoad.current >= REFRESH_MS) void load(true);
+    };
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       cancelled = true;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, [period]);
 
