@@ -1,6 +1,7 @@
 import type { Coordinate, Hotel, StopPoint } from "../types";
 import { nearestBase } from "./bases";
 import { distanceMeters } from "./fuel";
+import { insightOfDay, type DayInsight } from "./day-insights";
 import { nearestHotel } from "./hotels";
 import type { Workday } from "./workday";
 
@@ -40,6 +41,8 @@ export interface DaySummary {
   outKm: number | null;
   /** Km da última parada de trabalho até o lugar onde foi dormir. */
   backKm: number | null;
+  /** Tempo andando, paradas por tipo e hora extra estimada. */
+  insight: DayInsight;
 }
 
 export interface PairSummary {
@@ -139,7 +142,8 @@ function summarize(trace: DayTrace, hotels: Hotel[]): DaySummary {
     workMinutes,
     center,
     outKm,
-    backKm
+    backKm,
+    insight: insightOfDay(trace)
   };
 }
 

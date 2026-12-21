@@ -113,3 +113,11 @@ test("os dias saem em ordem, mesmo escolhidos fora de ordem", () => {
   expect(out.days.map((d) => d.day)).toEqual([D15, D16]);
   expect(out.pairs[0]).toMatchObject({ from: D15, to: D16 });
 });
+
+test("cada dia traz o resumo da operação, com a hora extra acima da carga do dia", () => {
+  // terça 15/12: jornada de 600 min, uma parada de campo de 8h (08:00–16:00)
+  const { days } = compareDays([day(D15, BASE, AREA, BASE)], []);
+  expect(days[0].insight).toMatchObject({
+    day: D15, workedMinutes: 600, fieldMinutes: 480, movingMinutes: 120, fuelStops: 0, scheduledMinutes: 510, overtimeMinutes: 90
+  });
+});
