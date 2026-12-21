@@ -31,3 +31,22 @@ test("rota desconhecida da API é 404", async () => {
   const response = await handle(req("http://x/api/nao-existe"));
   expect(response?.status).toBe(404);
 });
+
+test("ponto da equipe: sem o pedido completo é 400", async () => {
+  const response = await handle(req("http://x/api/ponto-equipe?prefixo=MA-BCB-O006M"));
+  expect(response?.status).toBe(400);
+});
+
+test("ponto da equipe: sem o Gerenciador configurado responde 'não configurado', sem erro", async () => {
+  const antes = { url: process.env.GERENCIADOR_URL, token: process.env.GERENCIADOR_TOKEN };
+  delete process.env.GERENCIADOR_URL;
+  delete process.env.GERENCIADOR_TOKEN;
+  try {
+    const response = await handle(req("http://x/api/ponto-equipe?prefixo=MA-BCB-O006M&de=2026-12-10&ate=2026-12-12"));
+    expect(response?.status).toBe(200);
+    expect(await response!.json()).toEqual({ ok: false, motivo: "nao-configurado" });
+  } finally {
+    if (antes.url !== undefined) process.env.GERENCIADOR_URL = antes.url;
+    if (antes.token !== undefined) process.env.GERENCIADOR_TOKEN = antes.token;
+  }
+});

@@ -1,0 +1,115 @@
+/**
+ * Ponto real das equipes, vindo do Gerenciador de Equipes (só totais por equipe e dia).
+ * A chave fica no servidor (GERENCIADOR_TOKEN) e nunca chega ao navegador. Qualquer falha
+ * vira `{ ok: false }`: a tela segue sem a linha do ponto.
+ */
+
+export interface PontoDia {
+  data: string;
+  pessoas_com_ponto: number;
+  trabalhado_medio_min: number;
+  extras_total_min: number;
+  extras_medio_min: number;
+}
+
+export interface PontoEquipe {
+  equipe: { prefixo: string; pessoas: number };
+  /** Último dia com batida carregada; null se o Gerenciador ainda não tem ponto. */
+  ponto_ate: string | null;
+  ultima_carga: string | null;
+  dias: PontoDia[];
+}
+
+export type PontoResultado = { ok: true; ponto: PontoEquipe } | { ok: false; motivo: "nao-configurado" | "indisponivel" };
+
+interface Options {
+  env?: Record<string, string | undefined>;
+  fetch?: typeof fetch;
+  now?: () => number;
+}
+
+const OK_TTL_MS = 10 * 60_000;
+const FAIL_TTL_MS = 60_000;
+const TIMEOUT_MS = 8_000;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+const cache = new Map<string, { until: number; result: PontoResultado }>();
+export const resetPontoCache = () => cache.clear();
+
+const count = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0;
+
+/** Confere o formato da resposta; o que estiver fora do esperado é descartado. */
+export function parsePonto(value: unknown): PontoEquipe | null {
+  if (!value || typeof value !== "object") return null;
+  const raw = value as Record<string, unknown>;
+  const team = raw.equipe as Record<string, unknown> | null | undefined;
+  if (!team || typeof team.prefixo !== "string" || !count(team.pessoas) || !Array.isArray(raw.dias)) return null;
+  const days = raw.dias.flatMap((item): PontoDia[] => {
+    const d = item as Record<string, unknown> | null;
+    if (!d || typeof d.data !== "string" || !DAY.test(d.data)) return [];
+    if (![d.pessoas_com_ponto, d.trabalhado_medio_min, d.extras_total_min, d.extras_medio_min].every(count)) return [];
+    return [{
+      data: d.data,
+      pessoas_com_ponto: d.pessoas_com_ponto as number,
+      trabalhado_medio_min: d.trabalhado_medio_min as number,
+      extras_total_min: d.extras_total_min as number,
+      extras_medio_min: d.extras_medio_min as number
+    }];
+  });
+  return {
+    equipe: { prefixo: team.prefixo, pessoas: team.pessoas },
+    ponto_ate: typeof raw.ponto_ate === "string" && DAY.test(raw.ponto_ate) ? raw.ponto_ate : null,
+    ultima_carga: typeof raw.ultima_carga === "string" ? raw.ultima_carga : null,
+    dias: days
+  };
+}
+
+/** Só https, ou http no próprio computador (desenvolvimento). */
+function baseUrl(raw: string | undefined): URL | null {
+  if (!raw) return null;
+  try {
+    const url = new URL(raw);
+    const local = url.hostname === "127.0.0.1" || url.hostname === "localhost";
+    return url.protocol === "https:" || (url.protocol === "http:" && local) ? url : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchPontoEquipe(prefixo: string, from: string, to: string, options: Options = {}): Promise<PontoResultado> {
+  const env = options.env ?? process.env;
+  const base = baseUrl(env.GERENCIADOR_URL);
+  const token = env.GERENCIADOR_TOKEN;
+  if (!base || !token) return { ok: false, motivo: "nao-configurado" };
+
+  const now = (options.now ?? Date.now)();
+  const key = `${prefixo}|${from}|${to}`;
+  const cached = cache.get(key);
+  if (cached && cached.until > now) return cached.result;
+
+  const remember = (result: PontoResultado) => {
+    cache.set(key, { until: now + (result.ok ? OK_TTL_MS : FAIL_TTL_MS), result });
+    return result;
+  };
+  const failure = (): PontoResultado => ({ ok: false, motivo: "indisponivel" });
+
+  const url = new URL("/api/integracao/ponto-equipe", base);
+  url.searchParams.set("prefixo", prefixo);
+  url.searchParams.set("de", from);
+  url.searchParams.set("ate", to);
+  try {
+    const response = await (options.fetch ?? fetch)(url.toString(), {
+      headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+      signal: AbortSignal.timeout(TIMEOUT_MS)
+    });
+    if (!response.ok) {
+      console.warn(`Gerenciador respondeu ${response.status} ao ponto da equipe.`);
+      return remember(failure());
+    }
+    const ponto = parsePonto(await response.json());
+    return remember(ponto ? { ok: true, ponto } : failure());
+  } catch {
+    console.warn("Não foi possível consultar o ponto no Gerenciador.");
+    return remember(failure());
+  }
+}

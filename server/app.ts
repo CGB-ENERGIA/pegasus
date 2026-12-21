@@ -23,6 +23,7 @@ import {
 } from "./fuel-refills";
 import { fetchFuelStations } from "./fuel-stations";
 import { pendingHistoryDays, speedingAlertsForDay, SPEED_LIMIT_KMH } from "./history";
+import { fetchPontoEquipe } from "./gerenciador";
 import { fetchHotels } from "./hotels";
 import { getLiveDashboard } from "./live";
 import { buildDayPlan, isSgpoConfigured, loadSuspectChecker, readDayPlan, syncSgpo } from "./sgpo";
@@ -489,6 +490,19 @@ export async function handle(request: Request): Promise<Response | null> {
     const trace = await getVehicleDayTrace(imei, day);
     if (!trace) return json({ error: "Percurso não encontrado para o dia." }, 404);
     return json(trace);
+  }
+
+  // Ponto real da equipe, do Gerenciador de Equipes (só totais por dia). A chave fica no servidor.
+  if (pathname === "/api/ponto-equipe" && request.method === "GET") {
+    const prefix = (url.searchParams.get("prefixo") ?? "").trim();
+    const from = url.searchParams.get("de") ?? "";
+    const to = url.searchParams.get("ate") ?? "";
+    const isDay = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T12:00:00Z`));
+    const span = (Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86_400_000;
+    if (!/^[\w.\- ]{1,40}$/.test(prefix) || !isDay(from) || !isDay(to) || span < 0 || span >= 45) {
+      return json({ error: "Informe prefixo, de e ate (AAAA-MM-DD, no máximo 45 dias)." }, 400);
+    }
+    return json(await fetchPontoEquipe(prefix, from, to));
   }
 
   // Ranking da frota: equipes que voltaram à mesma região em dias seguidos.
