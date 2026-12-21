@@ -14,7 +14,7 @@
 2. Fim de semana e feriado: toda a jornada é extra.
 3. Tolerância: exatamente 10 min não conta, 11 min conta os 11.
 4. Parada marcada como posto e base ao mesmo tempo não conta em dobro.
-5. Painel estreito e rolagem: o (i) abre sem cortar e fecha com Esc e clique fora.
+5. Painel estreito e rolagem: o (i) abre sem cortar e fecha com Esc ou ao clicar no (i) de novo.
 
 ### Tarefa 1: cálculo (`src/map/day-insights.ts` e `day-insights.test.ts`)
 - `scheduledMinutes(day: string): number` e `overtimeMinutes(day: string, workedMinutes: number): number`.
@@ -25,5 +25,5 @@
 - `DaySummary.insight: DayInsight`. Teste: o `insight` de um dia típico bate com o esperado.
 
 ### Tarefa 3: tela (`src/components/DayCompare.tsx`, `day-compare.css`)
-- Botão (i) ao lado da placa (`aria-expanded`, `aria-controls`), cartão com totais e tabela por dia, aviso de estimativa, fecha com Esc e clique fora.
+- Botão (i) ao lado da placa (`aria-expanded`, `aria-controls`), cartão com totais e tabela por dia, aviso de estimativa, fecha com Esc ou ao clicar no (i) de novo.
 - Verificar: `bunx tsc --noEmit`, `bun test`, `bun run build` e captura de tela do painel.

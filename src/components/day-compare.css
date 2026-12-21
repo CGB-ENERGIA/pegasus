@@ -468,3 +468,137 @@
   background: rgba(242, 201, 76, 0.14);
   border-color: #f2c94c;
 }
+
+/* ---------- resumo da operação (botão i) ---------- */
+.compare-panel h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.compare-info {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  color: var(--chalk-muted);
+  background: transparent;
+  border: 1px solid var(--asphalt-600);
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.compare-info:hover,
+.compare-info.is-on {
+  color: var(--chalk);
+  background: rgba(255, 255, 255, 0.08);
+  border-color: var(--chalk-muted);
+}
+
+.compare-info:focus-visible {
+  outline: 2px solid var(--wine-500);
+  outline-offset: 2px;
+}
+
+.compare-insights {
+  display: grid;
+  gap: 8px;
+  padding: 10px 11px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--asphalt-700);
+  border-radius: 10px;
+}
+
+.compare-insights h4 {
+  margin: 0;
+  font-size: 12px;
+}
+
+.compare-insights dl {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  font-size: 12px;
+}
+
+.compare-insights dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.compare-insights dt {
+  color: var(--chalk-muted);
+}
+
+.compare-insights dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.compare-insights__extra {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0;
+  padding: 7px 9px;
+  font-size: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border-radius: 8px;
+}
+
+.compare-insights__extra.has-extra {
+  background: rgba(242, 201, 76, 0.1);
+  border: 1px solid rgba(242, 201, 76, 0.4);
+}
+
+.compare-insights__extra strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.compare-insights table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.compare-insights th,
+.compare-insights td {
+  padding: 4px 4px 4px 0;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.compare-insights th:first-child,
+.compare-insights thead th {
+  color: var(--chalk-muted);
+  font-weight: 500;
+}
+
+.compare-insights th:first-child {
+  text-align: left;
+}
+
+.compare-insights tbody tr + tr > * {
+  border-top: 1px solid var(--asphalt-700);
+}
+
+.compare-insights td.has-extra {
+  color: #f2c94c;
+  font-weight: 700;
+}
+
+.compare-insights tr.is-empty td {
+  color: var(--chalk-muted);
+  text-align: left;
+}
+
+.compare-insights__note {
+  margin: 0;
+  color: var(--chalk-muted);
+  font-size: 10.5px;
+  line-height: 1.45;
+}

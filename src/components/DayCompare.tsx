@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Eye, EyeOff, X } from "lucide-react";
+import { Eye, EyeOff, Info, X } from "lucide-react";
 import type { Coordinate, FuelStation, Hotel, StopPoint } from "../types";
 import { annotateStopsWithBases } from "../map/bases";
 import { compareDays, type DaySummary, type DayTrace, type PairSummary } from "../map/day-compare";
+import { OVERTIME_TOLERANCE_MIN, totalInsights } from "../map/day-insights";
 import { annotateStopsWithFuel } from "../map/fuel";
 import { annotateStopsWithHotels } from "../map/hotels";
 import { formatWorkdayDuration, markWorkday } from "../map/workday";
@@ -39,6 +40,9 @@ const km = (value: number) => `${value.toLocaleString("pt-BR", { maximumFraction
 /** Deslocamento entre dormir e trabalhar (volta + ida) a partir do qual vale pensar em hospedar perto da área. */
 const SHUTTLE_OPTIONS = [30, 50, 80, 100];
 const SHUTTLE_DEFAULT_KM = 50;
+const weekdayLabel = new Intl.DateTimeFormat("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit", timeZone: "America/Fortaleza" });
+/** "10h37"; "—" quando não há valor. */
+const hm = (minutes: number | null) => (minutes === null ? "—" : formatWorkdayDuration(Math.round(minutes)));
 
 // ---------------------------------------------------------------------------------------------
 // Dados
@@ -312,8 +316,96 @@ function PairNote({ pair, threshold }: { pair: PairSummary; threshold: number })
   );
 }
 
+/** Resumo da operação dos dias escolhidos: tempo andando, postos e hora extra estimada. */
+function InsightsCard({ id, sortedDays, days, loading }: { id: string; sortedDays: string[]; days: DaySummary[]; loading: boolean }) {
+  const total = useMemo(() => totalInsights(days.map((item) => item.insight)), [days]);
+  const share = (minutes: number) => (total.workedMinutes > 0 ? ` (${Math.round((minutes / total.workedMinutes) * 100)}%)` : "");
+  const row = (label: string, value: string, key = label) => (
+    <div key={key}>
+      <dt>{label}</dt>
+      <dd>{value}</dd>
+    </div>
+  );
+  return (
+    <section id={id} className="compare-insights" aria-label="Resumo da operação">
+      <h4>Resumo de {sortedDays.length} {sortedDays.length === 1 ? "dia" : "dias"}</h4>
+      {loading ? (
+        <p className="compare-panel__state">Carregando…</p>
+      ) : total.daysWithWorkday === 0 ? (
+        <p className="compare-panel__state">Sem jornada reconhecida nos dias escolhidos.</p>
+      ) : (
+        <>
+          <dl>
+            {row("Jornada", hm(total.workedMinutes))}
+            {row("Deslocando", `${hm(total.movingMinutes)}${share(total.movingMinutes)}`)}
+            {row("Em postos", total.fuelStops ? `${total.fuelStops} ${total.fuelStops === 1 ? "parada" : "paradas"} · ${hm(total.fuelMinutes)}` : "nenhuma parada")}
+            {row("Em serviço (campo)", `${hm(total.fieldMinutes)}${share(total.fieldMinutes)}`)}
+            {total.lunchMinutes > 0 ? row("Almoço", hm(total.lunchMinutes)) : null}
+            {total.supportMinutes > 0 ? row("Ponto de apoio", hm(total.supportMinutes)) : null}
+            {total.baseMinutes > 0 ? row("Na base", hm(total.baseMinutes)) : null}
+            {total.hotelMinutes > 0 ? row("No hotel", hm(total.hotelMinutes)) : null}
+            {row("Rodou", km(total.km))}
+          </dl>
+          <p className={`compare-insights__extra ${total.overtimeMinutes > 0 ? "has-extra" : ""}`}>
+            <span>Horas extras (estimativa)</span>
+            <strong>{total.overtimeMinutes > 0 ? `${hm(total.overtimeMinutes)} em ${total.overtimeDays} ${total.overtimeDays === 1 ? "dia" : "dias"}` : "nenhuma"}</strong>
+          </p>
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Dia</th>
+                <th scope="col">Jornada</th>
+                <th scope="col">Desloc.</th>
+                <th scope="col">Postos</th>
+                <th scope="col">Extra</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sortedDays.map((day) => {
+                const insight = days.find((item) => item.day === day)?.insight;
+                const label = weekdayLabel.format(new Date(`${day}T12:00:00-03:00`));
+                if (!insight || insight.workedMinutes === null) {
+                  return (
+                    <tr key={day} className="is-empty">
+                      <th scope="row">{label}</th>
+                      <td colSpan={4}>sem dados</td>
+                    </tr>
+                  );
+                }
+                const extra = insight.inProgress ? "em andamento" : insight.overtimeMinutes ? hm(insight.overtimeMinutes) : "—";
+                return (
+                  <tr key={day}>
+                    <th scope="row">{label}</th>
+                    <td>{hm(insight.workedMinutes)}</td>
+                    <td>{hm(insight.movingMinutes)}</td>
+                    <td>{insight.fuelStops ? `${insight.fuelStops} · ${hm(insight.fuelMinutes)}` : "—"}</td>
+                    <td className={insight.overtimeMinutes ? "has-extra" : ""}>{extra}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          <p className="compare-insights__note">
+            Estimativa pelo GPS do veículo, não pelo ponto das pessoas. Carga: seg a qui 8h30 e sexta 8h; sábado, domingo e feriado tudo é extra; até {OVERTIME_TOLERANCE_MIN} min por dia não conta.
+          </p>
+        </>
+      )}
+    </section>
+  );
+}
+
 export function ComparePanel({ selection, loading, days, pairs, missing, hidden, onToggleDay, onClose, onChange, formatDay }: PanelProps) {
   const sortedDays = [...selection.days].sort();
+  const [infoOpen, setInfoOpen] = useState(false);
+  const infoId = useId();
+  useEffect(() => {
+    if (!infoOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setInfoOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [infoOpen]);
   const [threshold, setThreshold] = useState(SHUTTLE_DEFAULT_KM);
   const flagged = pairs.filter((pair) => pair.verdict === "repeated" && pair.consecutive && pair.shuttleKm !== null && pair.shuttleKm >= threshold && (pair.slept === "base" || pair.slept === "other"));
   const shuttleTotal = flagged.reduce((sum, pair) => sum + (pair.shuttleKm ?? 0), 0);
@@ -322,13 +414,27 @@ export function ComparePanel({ selection, loading, days, pairs, missing, hidden,
     <aside className="compare-panel" aria-label="Comparação de dias">
       <header>
         <div>
-          <h3>{selection.plate}</h3>
+          <h3>
+            {selection.plate}
+            <button
+              type="button"
+              className={`compare-info ${infoOpen ? "is-on" : ""}`}
+              onClick={() => setInfoOpen((open) => !open)}
+              aria-expanded={infoOpen}
+              aria-controls={infoId}
+              aria-label="Resumo da operação"
+              title="Resumo da operação"
+            >
+              <Info size={14} aria-hidden="true" />
+            </button>
+          </h3>
           <p>{selection.prefix || selection.name}</p>
         </div>
         <button type="button" onClick={onClose} aria-label="Sair da comparação" title="Sair da comparação">
           <X size={16} aria-hidden="true" />
         </button>
       </header>
+      {infoOpen ? <InsightsCard id={infoId} sortedDays={sortedDays} days={days} loading={loading} /> : null}
       {loading ? <p className="compare-panel__state">Carregando {sortedDays.length} dias…</p> : null}
       {!loading && flagged.length > 0 ? (
         <p className="compare-panel__summary">
