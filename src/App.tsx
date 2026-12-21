@@ -496,6 +496,8 @@ export default function App() {
     readViewState(typeof window === "undefined" ? undefined : window.localStorage)
   );
   const [selectedId, setSelectedId] = useState<string | null>(initialView.selectedId);
+  // Comparação de dias da mesma equipe; fica guardada com a visão para voltar ao recarregar.
+  const [compare, setCompare] = useState<CompareSelection | null>(initialView.compare);
   const [statusFilters, setStatusFilters] = useState<StatusId[]>(initialView.statusFilters);
   const [includeMotos, setIncludeMotos] = useState(initialView.includeMotos);
   const [includeGroups, setIncludeGroups] = useState<Array<"FROTA" | "TRANSPORTE" | "RESERVA" | "OUTROS">>(initialView.includeGroups);
@@ -603,9 +605,10 @@ export default function App() {
       statusFilters,
       includeMotos,
       includeGroups,
-      groupSelection
+      groupSelection,
+      compare
     });
-  }, [selectedId, selectedDay, counterFocus, sideMenuOpen, lunchLayer, showFuelStations, showHotels, showBases, showPlan, basemap, statusFilters, includeMotos, includeGroups, groupSelection]);
+  }, [selectedId, selectedDay, counterFocus, sideMenuOpen, lunchLayer, showFuelStations, showHotels, showBases, showPlan, basemap, statusFilters, includeMotos, includeGroups, groupSelection, compare]);
 
   const loadDashboard = useCallback(
     async (background = false, day = selectedDay) => {
@@ -639,7 +642,6 @@ export default function App() {
 
   // Comparação de dias da mesma equipe.
   const [compareOpen, setCompareOpen] = useState(false);
-  const [compare, setCompare] = useState<CompareSelection | null>(null);
   const compareHidden = useHiddenDays();
   const compareData = useDayCompare(compare, hotels, fuelStations);
   const compareOptions = useMemo<CompareVehicleOption[]>(() => {

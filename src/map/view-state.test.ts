@@ -25,7 +25,8 @@ test("valores válidos são mantidos", () => {
     statusFilters: ["moving", "offline"],
     includeMotos: false,
     includeGroups: [],
-    groupSelection: ["GOMAN/PODA"]
+    groupSelection: ["GOMAN/PODA"],
+    compare: null
   };
   expect(parseViewState(JSON.stringify(saved))).toEqual(saved);
 });
@@ -77,4 +78,36 @@ test("grupos opcionais (frota, transporte, outros) vêm desmarcados e a escolha 
 test("grupos marcados na árvore voltam ao recarregar; valor inválido vira lista vazia", () => {
   expect(parseViewState(JSON.stringify({ groupSelection: ["GOMAN/PODA", "GERE", "GERE", 3, ""] })).groupSelection).toEqual(["GOMAN/PODA", "GERE"]);
   expect(parseViewState(JSON.stringify({ groupSelection: "GERE" })).groupSelection).toEqual([]);
+});
+
+const COMPARE = { plate: "SPB8F97", prefix: "MA-BCB-O006M", name: "HILUX", base: "Bacabal", days: ["2026-12-14", "2026-12-15", "2026-12-16"] };
+
+test("a comparação de dias aberta volta ao recarregar", () => {
+  expect(DEFAULT_VIEW.compare).toBeNull();
+  const data = new Map<string, string>();
+  const storage = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v) };
+  writeViewState(storage, { ...DEFAULT_VIEW, compare: COMPARE });
+  expect(readViewState(storage).compare).toEqual(COMPARE);
+});
+
+test("comparação sem base volta sem base", () => {
+  const { base: _base, ...semBase } = COMPARE;
+  expect(parseViewState(JSON.stringify({ compare: semBase })).compare).toEqual(semBase);
+});
+
+test("comparação salva com dado estragado é descartada, sem derrubar o resto", () => {
+  for (const ruim of [
+    "sim", [], { prefix: "x", days: COMPARE.days }, { ...COMPARE, plate: "" }, { ...COMPARE, plate: 7 },
+    { ...COMPARE, days: "2026-12-14" }, { ...COMPARE, days: ["14/12", "15/12"] }, { ...COMPARE, days: ["2026-12-14"] },
+    { ...COMPARE, days: ["2026-12-14", "2026-12-14"] }
+  ]) {
+    const state = parseViewState(JSON.stringify({ compare: ruim, showHotels: false }));
+    expect(state.compare).toBeNull();
+    expect(state.showHotels).toBe(false);
+  }
+});
+
+test("comparação: dias repetidos ou de formato errado saem, e ela só vale com 2 dias ou mais", () => {
+  const state = parseViewState(JSON.stringify({ compare: { ...COMPARE, days: ["2026-12-14", "x", "2026-12-14", "2026-12-15"] } }));
+  expect(state.compare?.days).toEqual(["2026-12-14", "2026-12-15"]);
 });

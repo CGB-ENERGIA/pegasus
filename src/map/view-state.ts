@@ -3,6 +3,16 @@ import { ALL_STATUS_IDS, type StatusId } from "./status-filter";
 /** Último estado da tela que o usuário deixou: seleção, dia, filtros, camadas e mapa base. */
 export const VIEW_KEY = "pegasus.view";
 
+/** Comparação de dias da mesma equipe que estava aberta (mesmo formato de `CompareSelection`). */
+export interface SavedCompare {
+  plate: string;
+  prefix: string;
+  name: string;
+  base?: string;
+  /** Dias em AAAA-MM-DD, sem repetir; no mínimo 2. */
+  days: string[];
+}
+
 export interface ViewState {
   selectedId: string | null;
   /** null = ao vivo; "AAAA-MM-DD" = histórico daquele dia. */
@@ -26,6 +36,8 @@ export interface ViewState {
   includeGroups: Array<"FROTA" | "TRANSPORTE" | "RESERVA" | "OUTROS">;
   /** Grupos, subgrupos e bases marcados na árvore de equipes; vazio = sem filtro. */
   groupSelection: string[];
+  /** Comparação de dias aberta; null = fechada. */
+  compare: SavedCompare | null;
 }
 
 export const DEFAULT_VIEW: ViewState = {
@@ -42,7 +54,8 @@ export const DEFAULT_VIEW: ViewState = {
   statusFilters: [...ALL_STATUS_IDS],
   includeMotos: false,
   includeGroups: [],
-  groupSelection: []
+  groupSelection: [],
+  compare: null
 };
 
 const pick = <T extends string>(value: unknown, allowed: readonly T[], fallback: T): T =>
@@ -58,6 +71,21 @@ function parseGroupIds(value: unknown): Array<"FROTA" | "TRANSPORTE" | "RESERVA"
   if (!Array.isArray(value)) return [];
   const known = ["FROTA", "TRANSPORTE", "RESERVA", "OUTROS"] as const;
   return [...new Set(value.filter((item): item is (typeof known)[number] => typeof item === "string" && (known as readonly string[]).includes(item)))];
+}
+/** Comparação salva: só vale com placa e pelo menos 2 dias válidos; qualquer outra coisa é descartada. */
+function parseCompare(value: unknown): SavedCompare | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const c = value as Record<string, unknown>;
+  if (typeof c.plate !== "string" || !c.plate.trim() || !Array.isArray(c.days)) return null;
+  const days = [...new Set(c.days.filter((day): day is string => typeof day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(day)))];
+  if (days.length < 2) return null;
+  return {
+    plate: c.plate,
+    prefix: typeof c.prefix === "string" ? c.prefix : "",
+    name: typeof c.name === "string" ? c.name : "",
+    ...(typeof c.base === "string" && c.base ? { base: c.base } : {}),
+    days
+  };
 }
 const bool = (value: unknown, fallback: boolean) => (typeof value === "boolean" ? value : fallback);
 
@@ -88,7 +116,8 @@ export function parseViewState(raw: string | null): ViewState {
     includeGroups: parseGroupIds(d.includeGroups),
     groupSelection: Array.isArray(d.groupSelection)
       ? [...new Set(d.groupSelection.filter((item): item is string => typeof item === "string" && item !== ""))]
-      : []
+      : [],
+    compare: parseCompare(d.compare)
   };
 }
 
