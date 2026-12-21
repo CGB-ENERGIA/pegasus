@@ -579,9 +579,9 @@ async function ensureCarIcons(map: Map) {
   }
 }
 
-/** Triângulo de alerta (amarelo, borda escura e aro claro) com fundo transparente: marca o veículo sem comunicação. */
+/** Triângulo de alerta só de contorno (sem preenchimento, fundo transparente), claro e com sombra escura para ler no mapa escuro e no satélite. */
 function createAlertImage() {
-  const size = 64;
+  const size = 48;
   const canvas = document.createElement("canvas");
   canvas.width = size;
   canvas.height = size;
@@ -591,36 +591,33 @@ function createAlertImage() {
   context.clearRect(0, 0, size, size);
   const triangle = () => {
     context.beginPath();
-    context.moveTo(32, 7);
-    context.lineTo(58, 53);
-    context.lineTo(6, 53);
+    context.moveTo(24, 6);
+    context.lineTo(42, 38);
+    context.lineTo(6, 38);
     context.closePath();
   };
+  const exclamation = (grow: number) => {
+    context.beginPath();
+    context.roundRect(21.8 - grow, 16 - grow, 4.4 + grow * 2, 10 + grow * 2, 2.2 + grow);
+    context.fill();
+    context.beginPath();
+    context.arc(24, 31.4, 2.3 + grow, 0, Math.PI * 2);
+    context.fill();
+  };
   context.lineJoin = "round";
-  // Aro claro por fora, para o ícone se destacar do mapa escuro e do satélite.
+  // Sombra escura por baixo, depois o traço claro.
   triangle();
-  context.lineWidth = 10;
-  context.strokeStyle = "rgba(255, 255, 255, 0.92)";
+  context.lineWidth = 7;
+  context.strokeStyle = "rgba(18, 16, 16, 0.8)";
   context.stroke();
+  context.fillStyle = "rgba(18, 16, 16, 0.8)";
+  exclamation(1.6);
   triangle();
-  context.lineWidth = 6;
-  context.strokeStyle = "#2b2200";
+  context.lineWidth = 3.4;
+  context.strokeStyle = "#f5f4f4";
   context.stroke();
-  const fill = context.createLinearGradient(0, 7, 0, 53);
-  fill.addColorStop(0, "#ffd84a");
-  fill.addColorStop(1, "#f2b705");
-  triangle();
-  context.fillStyle = fill;
-  context.fill();
-
-  // Exclamação.
-  context.fillStyle = "#2b2200";
-  context.beginPath();
-  context.roundRect(28.5, 22, 7, 16, 3.5);
-  context.fill();
-  context.beginPath();
-  context.arc(32, 44.5, 3.6, 0, Math.PI * 2);
-  context.fill();
+  context.fillStyle = "#f5f4f4";
+  exclamation(0);
 
   return context.getImageData(0, 0, size, size);
 }
@@ -1269,8 +1266,8 @@ async function installOperationalLayers(map: Map) {
     filter: ["==", ["get", "alert"], true],
     layout: {
       "icon-image": "alert-triangle",
-      "icon-size": ["case", ["get", "selected"], 0.9, 0.75],
-      "icon-offset": [26, -20],
+      "icon-size": ["case", ["get", "selected"], 0.8, 0.65],
+      "icon-offset": [24, -18],
       "icon-rotation-alignment": "viewport",
       "icon-pitch-alignment": "viewport",
       "icon-allow-overlap": true,
@@ -1432,6 +1429,13 @@ export function OperationsMap({
       className: "vehicle-hover-popup",
       maxWidth: "240px"
     });
+    const alertPopup = new maplibregl.Popup({
+      closeButton: false,
+      closeOnClick: false,
+      offset: 12,
+      className: "vehicle-hover-popup",
+      maxWidth: "160px"
+    });
     hoverPopupRef.current = hoverPopup;
     fuelPopupRef.current = fuelPopup;
     hotelPopupRef.current = hotelPopup;
@@ -1462,6 +1466,19 @@ export function OperationsMap({
       map.on("mouseleave", "vehicle-points", () => {
         map.getCanvas().style.cursor = "";
         hoverPopup.remove();
+      });
+      // Triângulo de alerta do veículo sem sinal: clicar seleciona o veículo; passar o mouse mostra "Sem sinal".
+      map.on("click", "vehicle-alert", (event) => {
+        const id = event.features?.[0]?.properties?.id;
+        if (typeof id === "string") onSelectRef.current(id);
+      });
+      map.on("mousemove", "vehicle-alert", (event) => {
+        map.getCanvas().style.cursor = "pointer";
+        alertPopup.setLngLat(event.lngLat).setHTML('<div class="vehicle-hover-card"><strong>Sem sinal</strong></div>').addTo(map);
+      });
+      map.on("mouseleave", "vehicle-alert", () => {
+        map.getCanvas().style.cursor = "";
+        alertPopup.remove();
       });
       map.on("mousemove", "fuel-points", (event) => {
         map.getCanvas().style.cursor = "pointer";
