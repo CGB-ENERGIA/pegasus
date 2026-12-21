@@ -10,10 +10,18 @@ import type { Workday } from "./workday";
 // Horário de trabalho. Mude só aqui.
 // ---------------------------------------------------------------------------------------------
 
-/** Seg a qui: 07:00–12:00 e 14:00–17:30. */
-const WEEKDAY_MINUTES = 8 * 60 + 30;
-/** Sexta: 07:00–12:00 e 14:00–17:00. */
-const FRIDAY_MINUTES = 8 * 60;
+type Window = readonly [from: string, to: string];
+/** Seg a qui. */
+const WEEKDAY_WINDOWS: readonly Window[] = [["07:00", "12:00"], ["14:00", "17:30"]];
+/** Sexta. */
+const FRIDAY_WINDOWS: readonly Window[] = [["07:00", "12:00"], ["14:00", "17:00"]];
+const toMinutes = (clock: string) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5));
+/** Carga do dia: a soma das janelas (8h30 de seg a qui, 8h na sexta). */
+const loadOf = (windows: readonly Window[]) => windows.reduce((total, [from, to]) => total + toMinutes(to) - toMinutes(from), 0);
+const WEEKDAY_MINUTES = loadOf(WEEKDAY_WINDOWS);
+const FRIDAY_MINUTES = loadOf(FRIDAY_WINDOWS);
+/** Menor parada que o sistema registra (espelha `STOP_MIN_MINUTES` em `server/trackceo.ts`): abastecimento mais curto não aparece. */
+export const MIN_STOP_MINUTES = 15;
 /** Até isso por dia não conta como extra; passando, conta tudo (art. 58 da CLT). */
 export const OVERTIME_TOLERANCE_MIN = 10;
 
@@ -37,6 +45,16 @@ export function scheduledMinutes(day: string): number {
 export function overtimeMinutes(day: string, workedMinutes: number): number {
   const extra = workedMinutes - scheduledMinutes(day);
   return extra > OVERTIME_TOLERANCE_MIN ? extra : 0;
+}
+
+/** O horário em linhas, para a tela explicar exatamente o que a conta usa. */
+export function scheduleRows(): Array<{ label: string; windows: string[]; minutes: number }> {
+  const show = (windows: readonly Window[]) => windows.map(([from, to]) => `${from}–${to}`);
+  return [
+    { label: "Segunda a quinta", windows: show(WEEKDAY_WINDOWS), minutes: WEEKDAY_MINUTES },
+    { label: "Sexta", windows: show(FRIDAY_WINDOWS), minutes: FRIDAY_MINUTES },
+    { label: "Sábado, domingo e feriado", windows: [], minutes: 0 }
+  ];
 }
 
 // ---------------------------------------------------------------------------------------------

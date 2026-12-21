@@ -1,0 +1,230 @@
+import { useEffect, useId, useMemo, useRef } from "react";
+import { createPortal } from "react-dom";
+import { X } from "lucide-react";
+import type { DaySummary } from "../map/day-compare";
+import { MIN_STOP_MINUTES, OVERTIME_TOLERANCE_MIN, scheduleRows, totalInsights } from "../map/day-insights";
+import { formatWorkdayDuration } from "../map/workday";
+import "./day-insights.css";
+
+const clock = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Fortaleza" });
+const weekday = new Intl.DateTimeFormat("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit", timeZone: "America/Fortaleza" });
+const shortDay = (day: string) => `${day.slice(8, 10)}/${day.slice(5, 7)}`;
+const km = (value: number) => `${value.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} km`;
+const hm = (minutes: number) => formatWorkdayDuration(Math.round(minutes));
+const percent = (part: number, whole: number) => (whole > 0 ? `${Math.round((part / whole) * 100)}%` : "");
+const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+
+/** Mesmas cores da rosca "Tempo do dia". */
+const SLICE_COLORS = { moving: "#61c3d0", field: "#f2c94c", fuel: "#79b889", support: "#8aa4b8", base: "#9b8cf0", hotel: "#c9a46a" } as const;
+
+interface Props {
+  plate: string;
+  label: string;
+  sortedDays: string[];
+  days: DaySummary[];
+  loading: boolean;
+  onClose: () => void;
+}
+
+/** Janela do botão (i): horas extras estimadas, dia a dia, onde o tempo foi e como a conta é feita. */
+export function DayInsightsModal({ plate, label, sortedDays, days, loading, onClose }: Props) {
+  const titleId = useId();
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const total = useMemo(() => totalInsights(days.map((item) => item.insight)), [days]);
+
+  useEffect(() => {
+    closeRef.current?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const range = sortedDays.length > 1 ? `${shortDay(sortedDays[0])} a ${shortDay(sortedDays[sortedDays.length - 1])}` : shortDay(sortedDays[0] ?? "");
+  // Mesma escala em todos os dias, para as barras poderem ser comparadas.
+  const longest = Math.max(0, ...days.map((item) => item.insight.workedMinutes ?? 0));
+  const scale = Math.max(12 * 60, Math.ceil(longest / 60) * 60);
+  const ticks = Array.from({ length: Math.floor(scale / 240) + 1 }, (_, index) => index * 4);
+
+  const slices = [
+    { id: "moving", name: "Deslocando", minutes: total.movingMinutes, color: SLICE_COLORS.moving },
+    { id: "field", name: "Em serviço (campo)", minutes: total.fieldMinutes, color: SLICE_COLORS.field },
+    { id: "fuel", name: "Em postos", minutes: total.fuelMinutes, color: SLICE_COLORS.fuel },
+    { id: "support", name: "Ponto de apoio", minutes: total.supportMinutes, color: SLICE_COLORS.support },
+    { id: "base", name: "Na base", minutes: total.baseMinutes, color: SLICE_COLORS.base },
+    { id: "hotel", name: "No hotel", minutes: total.hotelMinutes, color: SLICE_COLORS.hotel }
+  ];
+  const sliceTotal = slices.reduce((sum, slice) => sum + slice.minutes, 0);
+
+  return createPortal(
+    <div className="insights-modal" onClick={onClose}>
+      <div className="insights-modal__panel" role="dialog" aria-modal="true" aria-labelledby={titleId} onClick={(event) => event.stopPropagation()}>
+        <header>
+          <div>
+            <h2 id={titleId}>Resumo da operação</h2>
+            <p>
+              <strong>{plate}</strong>
+              {label ? ` · ${label}` : ""} · {range}
+            </p>
+          </div>
+          <button ref={closeRef} type="button" onClick={onClose} aria-label="Fechar">
+            <X size={18} aria-hidden="true" />
+          </button>
+        </header>
+
+        <div className="insights-modal__body">
+          {loading ? (
+            <p className="insights-empty">Carregando os dias…</p>
+          ) : total.daysWithWorkday === 0 ? (
+            <p className="insights-empty">Não foi possível reconhecer a jornada nos dias escolhidos.</p>
+          ) : (
+            <>
+              <section className={`insights-hero ${total.overtimeMinutes > 0 ? "has-extra" : ""}`} aria-label="Horas extras">
+                <div>
+                  <span>Horas extras estimadas</span>
+                  <strong>{total.overtimeMinutes > 0 ? hm(total.overtimeMinutes) : "Nenhuma"}</strong>
+                  <small>
+                    {total.overtimeMinutes > 0
+                      ? `em ${plural(total.overtimeDays, "dia", "dias")} acima da carga de trabalho`
+                      : "nenhum dia passou da carga de trabalho"}
+                  </small>
+                </div>
+                <dl>
+                  <div>
+                    <dt>Jornada</dt>
+                    <dd>{hm(total.workedMinutes)}</dd>
+                  </div>
+                  <div>
+                    <dt>Dias</dt>
+                    <dd>{total.daysWithWorkday}</dd>
+                  </div>
+                  <div>
+                    <dt>Rodou</dt>
+                    <dd>{km(total.km)}</dd>
+                  </div>
+                </dl>
+              </section>
+
+              <section aria-label="Dia a dia">
+                <h3>Dia a dia</h3>
+                <div className="insights-axis" aria-hidden="true">
+                  {ticks.map((hour) => (
+                    <span key={hour} style={{ left: `${((hour * 60) / scale) * 100}%` }}>
+                      {hour}h
+                    </span>
+                  ))}
+                </div>
+                <ol className="insights-days">
+                  {sortedDays.map((day) => {
+                    const summary = days.find((item) => item.day === day);
+                    const insight = summary?.insight;
+                    const dayLabel = weekday.format(new Date(`${day}T12:00:00-03:00`));
+                    if (!insight || insight.workedMinutes === null) {
+                      return (
+                        <li key={day} className="is-empty">
+                          <strong>{dayLabel}</strong>
+                          <span>sem dados neste dia</span>
+                        </li>
+                      );
+                    }
+                    const extra = insight.overtimeMinutes ?? 0;
+                    const regular = Math.max(0, insight.workedMinutes - extra);
+                    const load = insight.scheduledMinutes;
+                    const workday = summary?.workday;
+                    return (
+                      <li key={day}>
+                        <strong>{dayLabel}</strong>
+                        <div
+                          className="insights-bar"
+                          role="img"
+                          aria-label={`Jornada ${hm(insight.workedMinutes)}, carga ${hm(load)}${extra ? `, extra ${hm(extra)}` : ""}`}
+                          style={{ ["--grid" as string]: `${(240 / scale) * 100}%` }}
+                        >
+                          <i className="is-regular" style={{ width: `${(regular / scale) * 100}%` }} />
+                          <i className="is-extra" style={{ left: `${(regular / scale) * 100}%`, width: `${(extra / scale) * 100}%` }} />
+                          {load > 0 ? <b style={{ left: `${(load / scale) * 100}%` }} /> : null}
+                        </div>
+                        <div className="insights-day__nums">
+                          <span>{hm(insight.workedMinutes)}</span>
+                          <em className={extra ? "has-extra" : ""}>{insight.inProgress ? "em andamento" : extra ? `+${hm(extra)}` : "sem extra"}</em>
+                        </div>
+                        <small>
+                          {workday ? `${clock.format(workday.start)} → ${workday.end ? clock.format(workday.end) : "agora"}` : ""}
+                          {insight.lunchMinutes ? ` · almoço ${hm(insight.lunchMinutes)}` : ""}
+                          {load > 0 ? ` · carga ${hm(load)}` : " · sem carga: tudo é extra"}
+                        </small>
+                      </li>
+                    );
+                  })}
+                </ol>
+                <p className="insights-legend-line">
+                  <i className="is-regular" /> dentro da carga <i className="is-extra" /> hora extra <b /> fim da carga do dia
+                </p>
+              </section>
+
+              <section aria-label="Onde o tempo foi">
+                <h3>Onde o tempo foi</h3>
+                <div className="insights-stack" role="img" aria-label="Divisão da jornada">
+                  {slices
+                    .filter((slice) => slice.minutes > 0)
+                    .map((slice) => (
+                      <i key={slice.id} style={{ flexGrow: slice.minutes, background: slice.color }} />
+                    ))}
+                </div>
+                <ul className="insights-slices">
+                  {slices
+                    .filter((slice) => slice.minutes > 0 || slice.id === "fuel" || slice.id === "moving")
+                    .map((slice) => (
+                      <li key={slice.id}>
+                        <i style={{ background: slice.color }} aria-hidden="true" />
+                        <span>
+                          {slice.name}
+                          {slice.id === "fuel" ? <small className="insights-slices__hint"> · paradas de {MIN_STOP_MINUTES} min ou mais</small> : null}
+                        </span>
+                        <strong>{slice.id === "fuel" && total.fuelStops === 0 ? "nenhuma" : hm(slice.minutes)}</strong>
+                        <small>
+                          {slice.id === "fuel" && total.fuelStops > 0 ? `${plural(total.fuelStops, "parada", "paradas")} · ` : ""}
+                          {slice.minutes > 0 ? percent(slice.minutes, sliceTotal) : ""}
+                        </small>
+                      </li>
+                    ))}
+                </ul>
+                {total.lunchMinutes > 0 ? <p className="insights-aside">Almoço fora da jornada: {hm(total.lunchMinutes)}.</p> : null}
+              </section>
+
+              <section aria-label="Como calculamos" className="insights-how">
+                <h3>Como calculamos</h3>
+                <ul className="insights-schedule">
+                  {scheduleRows().map((row) => (
+                    <li key={row.label}>
+                      <strong>{row.label}</strong>
+                      <span>
+                        {row.windows.length ? row.windows.map((window) => <code key={window}>{window}</code>) : <em>tudo é hora extra</em>}
+                      </span>
+                      <b>{row.minutes ? `carga ${hm(row.minutes)}` : "carga 0h"}</b>
+                    </li>
+                  ))}
+                </ul>
+                <ul className="insights-notes">
+                  <li>
+                    <strong>Jornada</strong> é o tempo da equipe em atividade, da saída de onde dormiu até a chegada, sem o almoço e sem o descanso.
+                  </li>
+                  <li>
+                    <strong>Hora extra</strong> é o que a jornada passa da carga do dia. Até {OVERTIME_TOLERANCE_MIN} minutos por dia não contam; passando disso, conta tudo.
+                  </li>
+                  <li>Dias ainda em andamento aparecem, mas ficam fora da soma das extras.</li>
+                  <li>
+                    <strong>Postos:</strong> só aparecem paradas de {MIN_STOP_MINUTES} minutos ou mais. Um abastecimento rápido não é registrado pelo GPS.
+                  </li>
+                  <li>É uma estimativa feita pelo GPS do veículo e não substitui o ponto das pessoas.</li>
+                </ul>
+              </section>
+            </>
+          )}
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+}

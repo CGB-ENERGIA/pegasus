@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { StopPoint } from "../types";
-import { insightOfDay, overtimeMinutes, scheduledMinutes, totalInsights, type InsightInput } from "./day-insights";
+import { insightOfDay, overtimeMinutes, scheduleRows, scheduledMinutes, totalInsights, OVERTIME_TOLERANCE_MIN, type InsightInput } from "./day-insights";
 
 const at = (day: string, hhmm: string) => Date.parse(`${day}T${hhmm}:00-03:00`);
 const stop = (minutes: number, extra: Partial<StopPoint> = {}): StopPoint => ({
@@ -106,4 +106,16 @@ test("o total de dias sem nenhuma jornada não quebra", () => {
   expect(total.workedMinutes).toBe(0);
   expect(total.movingShare).toBeNull();
   expect(total.overtimeMinutes).toBe(0);
+});
+
+test("o horário explicado na tela é o mesmo que a conta usa", () => {
+  const rows = scheduleRows();
+  expect(rows.map((row) => row.label)).toEqual(["Segunda a quinta", "Sexta", "Sábado, domingo e feriado"]);
+  expect(rows[0]).toMatchObject({ windows: ["07:00–12:00", "14:00–17:30"], minutes: 510 });
+  expect(rows[1]).toMatchObject({ windows: ["07:00–12:00", "14:00–17:00"], minutes: 480 });
+  expect(rows[2]).toMatchObject({ windows: [], minutes: 0 });
+  expect(rows[0].minutes).toBe(scheduledMinutes(QUI));
+  expect(rows[1].minutes).toBe(scheduledMinutes(SEX));
+  expect(rows[2].minutes).toBe(scheduledMinutes(SAB));
+  expect(OVERTIME_TOLERANCE_MIN).toBe(10);
 });
