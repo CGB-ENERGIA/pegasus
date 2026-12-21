@@ -1,8 +1,10 @@
-import { useEffect, useId, useMemo, useRef } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
+import type { PontoResultado } from "../../server/gerenciador";
 import type { DaySummary } from "../map/day-compare";
 import { MIN_STOP_MINUTES, OVERTIME_TOLERANCE_MIN, scheduleRows, totalInsights } from "../map/day-insights";
+import { pontoDoDia, pontoNoTotal, type PontoDiaEstado } from "../map/ponto-real";
 import { formatWorkdayDuration } from "../map/workday";
 import "./day-insights.css";
 
@@ -17,8 +19,28 @@ const plural = (count: number, one: string, many: string) => `${count} ${count =
 /** Mesmas cores da rosca "Tempo do dia". */
 const SLICE_COLORS = { moving: "#61c3d0", field: "#f2c94c", fuel: "#79b889", support: "#8aa4b8", base: "#9b8cf0", hotel: "#c9a46a" } as const;
 
+/** Texto do ponto num dia; null quando não há o que mostrar. */
+function pontoText(state: PontoDiaEstado): string | null {
+  switch (state.kind) {
+    case "com-ponto": {
+      const people = plural(state.pessoas, "pessoa", "pessoas");
+      if (!state.extraMedio) return `Ponto: sem extra · ${people}`;
+      const total = state.pessoas > 1 ? ` (total ${hm(state.extraTotal)})` : "";
+      return `Ponto: +${hm(state.extraMedio)} por pessoa · ${people}${total}`;
+    }
+    case "nao-carregado":
+      return `Ponto ainda não carregado${state.pontoAte ? ` (último dia: ${shortDay(state.pontoAte)})` : ""}`;
+    case "sem-batida":
+      return "Ponto: ninguém bateu neste dia";
+    default:
+      return null;
+  }
+}
+
 interface Props {
   plate: string;
+  /** Código da equipe (ex.: MA-BCB-O006M), o mesmo do Gerenciador de Equipes. */
+  prefix: string;
   label: string;
   sortedDays: string[];
   days: DaySummary[];
@@ -27,10 +49,37 @@ interface Props {
 }
 
 /** Janela do botão (i): horas extras estimadas, dia a dia, onde o tempo foi e como a conta é feita. */
-export function DayInsightsModal({ plate, label, sortedDays, days, loading, onClose }: Props) {
+export function DayInsightsModal({ plate, prefix, label, sortedDays, days, loading, onClose }: Props) {
   const titleId = useId();
   const closeRef = useRef<HTMLButtonElement>(null);
   const total = useMemo(() => totalInsights(days.map((item) => item.insight)), [days]);
+
+  // Ponto real, do Gerenciador de Equipes (por equipe). Qualquer falha só tira a linha do ponto.
+  const [ponto, setPonto] = useState<PontoResultado | null>(null);
+  const [pontoLoading, setPontoLoading] = useState(Boolean(prefix));
+  const first = sortedDays[0];
+  const last = sortedDays[sortedDays.length - 1];
+  useEffect(() => {
+    if (!prefix || !first || !last) {
+      setPontoLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setPontoLoading(true);
+    fetch(`/api/ponto-equipe?prefixo=${encodeURIComponent(prefix)}&de=${first}&ate=${last}`)
+      .then((response) => (response.ok ? (response.json() as Promise<PontoResultado>) : { ok: false as const, motivo: "indisponivel" as const }))
+      .catch(() => ({ ok: false as const, motivo: "indisponivel" as const }))
+      .then((result) => {
+        if (cancelled) return;
+        setPonto(result);
+        setPontoLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [prefix, first, last]);
+  const gpsByDay = useMemo(() => new Map(days.map((item) => [item.day, item.insight.inProgress ? null : item.insight.overtimeMinutes] as const)), [days]);
+  const pontoTotal = useMemo(() => pontoNoTotal(ponto, sortedDays, gpsByDay), [ponto, sortedDays, gpsByDay]);
 
   useEffect(() => {
     closeRef.current?.focus();
@@ -86,9 +135,20 @@ export function DayInsightsModal({ plate, label, sortedDays, days, loading, onCl
                   <strong>{total.overtimeMinutes > 0 ? hm(total.overtimeMinutes) : "Nenhuma"}</strong>
                   <small>
                     {total.overtimeMinutes > 0
-                      ? `em ${plural(total.overtimeDays, "dia", "dias")} acima da carga de trabalho`
-                      : "nenhum dia passou da carga de trabalho"}
+                      ? `em ${plural(total.overtimeDays, "dia", "dias")} acima da carga de trabalho, pelo GPS`
+                      : "nenhum dia passou da carga de trabalho, pelo GPS"}
                   </small>
+                  {pontoTotal ? (
+                    <p className="insights-hero__ponto">
+                      <strong>Pelo ponto: {pontoTotal.extraMedio ? `+${hm(pontoTotal.extraMedio)} por pessoa` : "sem extra"}</strong>
+                      {pontoTotal.extraTotal ? ` · ${hm(pontoTotal.extraTotal)} somando as pessoas` : ""}
+                      <small>
+                        {pontoTotal.dias === pontoTotal.de ? "Nos mesmos dias" : `Nos ${pontoTotal.dias} de ${pontoTotal.de} dias com ponto`}, o GPS marca +{hm(pontoTotal.gpsNosMesmosDias)}.
+                      </small>
+                    </p>
+                  ) : pontoLoading ? (
+                    <p className="insights-hero__ponto is-muted">Buscando o ponto…</p>
+                  ) : null}
                 </div>
                 <dl>
                   <div>
@@ -108,6 +168,7 @@ export function DayInsightsModal({ plate, label, sortedDays, days, loading, onCl
 
               <section aria-label="Dia a dia">
                 <h3>Dia a dia</h3>
+                {ponto && !ponto.ok && ponto.motivo === "indisponivel" ? <p className="insights-aside">Não foi possível buscar o ponto agora; mostrando só o GPS.</p> : null}
                 <div className="insights-axis" aria-hidden="true">
                   {ticks.map((hour) => (
                     <span key={hour} style={{ left: `${((hour * 60) / scale) * 100}%` }}>
@@ -154,6 +215,17 @@ export function DayInsightsModal({ plate, label, sortedDays, days, loading, onCl
                           {insight.lunchMinutes ? ` · almoço ${hm(insight.lunchMinutes)}` : ""}
                           {load > 0 ? ` · carga ${hm(load)}` : " · sem carga: tudo é extra"}
                         </small>
+                        {(() => {
+                          const state = pontoDoDia(ponto, day, insight.inProgress ? null : insight.overtimeMinutes);
+                          const text = pontoText(state);
+                          if (!text && !pontoLoading) return null;
+                          return (
+                            <p className={`insights-day__ponto ${state.kind === "com-ponto" ? "" : "is-muted"}`}>
+                              {text ?? "Ponto: buscando…"}
+                              {state.kind === "com-ponto" && state.divergencia ? <em>GPS e ponto diferem em {hm(state.divergencia)}</em> : null}
+                            </p>
+                          );
+                        })()}
                       </li>
                     );
                   })}
@@ -217,7 +289,10 @@ export function DayInsightsModal({ plate, label, sortedDays, days, loading, onCl
                   <li>
                     <strong>Postos:</strong> só aparecem paradas de {MIN_STOP_MINUTES} minutos ou mais. Um abastecimento rápido não é registrado pelo GPS.
                   </li>
-                  <li>É uma estimativa feita pelo GPS do veículo e não substitui o ponto das pessoas.</li>
+                  <li>
+                    <strong>Ponto:</strong> vem do Gerenciador de Equipes, que recebe a planilha do ponto uma vez por semana. Os dias mais recentes podem ainda não ter ponto. A extra do ponto é o saldo de cada pessoa acima de {OVERTIME_TOLERANCE_MIN} minutos, e o valor mostrado é a média da equipe.
+                  </li>
+                  <li>O GPS é uma estimativa feita pelo veículo e não substitui o ponto das pessoas.</li>
                 </ul>
               </section>
             </>

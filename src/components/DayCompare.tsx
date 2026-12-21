@@ -415,7 +415,7 @@ export function ComparePanel({ selection, loading, days, pairs, missing, hidden,
         <button type="button" onClick={onChange}>Trocar equipe ou dias</button>
       </footer>
       {infoOpen ? (
-        <DayInsightsModal plate={selection.plate} label={selection.prefix || selection.name} sortedDays={sortedDays} days={days} loading={loading} onClose={closeInfo} />
+        <DayInsightsModal plate={selection.plate} prefix={selection.prefix} label={selection.prefix || selection.name} sortedDays={sortedDays} days={days} loading={loading} onClose={closeInfo} />
       ) : null}
     </aside>
   );
