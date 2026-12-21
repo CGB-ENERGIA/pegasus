@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
-import maplibregl, { LngLatBounds, type GeoJSONSource, type Map } from "maplibre-gl";
+import maplibregl, { LngLatBounds, type ExpressionSpecification, type GeoJSONSource, type Map } from "maplibre-gl";
 import { MapRuler } from "./MapRuler";
+import { ALERT_BLINK_MS, ALERT_BLINK_LEVELS, alertOpacityExpression, blinkLevel, hasLostSignal } from "../map/vehicle-alert";
 import { applyBasemap, BASEMAPS, type BasemapId } from "../map/basemaps";
 import { distanceMeters } from "../map/fuel";
 import { vehicleMoved } from "../map/movement";
@@ -578,6 +579,59 @@ async function ensureCarIcons(map: Map) {
   }
 }
 
+/** Triângulo de alerta (amarelo, borda escura e aro claro) com fundo transparente: marca o veículo sem comunicação. */
+function createAlertImage() {
+  const size = 64;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const context = canvas.getContext("2d");
+  if (!context) return null;
+
+  context.clearRect(0, 0, size, size);
+  const triangle = () => {
+    context.beginPath();
+    context.moveTo(32, 7);
+    context.lineTo(58, 53);
+    context.lineTo(6, 53);
+    context.closePath();
+  };
+  context.lineJoin = "round";
+  // Aro claro por fora, para o ícone se destacar do mapa escuro e do satélite.
+  triangle();
+  context.lineWidth = 10;
+  context.strokeStyle = "rgba(255, 255, 255, 0.92)";
+  context.stroke();
+  triangle();
+  context.lineWidth = 6;
+  context.strokeStyle = "#2b2200";
+  context.stroke();
+  const fill = context.createLinearGradient(0, 7, 0, 53);
+  fill.addColorStop(0, "#ffd84a");
+  fill.addColorStop(1, "#f2b705");
+  triangle();
+  context.fillStyle = fill;
+  context.fill();
+
+  // Exclamação.
+  context.fillStyle = "#2b2200";
+  context.beginPath();
+  context.roundRect(28.5, 22, 7, 16, 3.5);
+  context.fill();
+  context.beginPath();
+  context.arc(32, 44.5, 3.6, 0, Math.PI * 2);
+  context.fill();
+
+  return context.getImageData(0, 0, size, size);
+}
+
+async function ensureAlertIcon(map: Map) {
+  if (map.hasImage("alert-triangle")) return;
+  const image = createAlertImage();
+  if (!image) return;
+  map.addImage("alert-triangle", image, { pixelRatio: 2 });
+}
+
 function headingBetween(
   from: { latitude: number; longitude: number },
   to: { latitude: number; longitude: number }
@@ -627,6 +681,12 @@ async function installOperationalLayers(map: Map) {
     await ensureCarIcons(map);
   } catch {
     // O carro da frota é instalado de novo se o estilo recarregar.
+  }
+
+  try {
+    await ensureAlertIcon(map);
+  } catch {
+    // O alerta de sem comunicação é um complemento: a frota não depende dele.
   }
 
   if (map.getLayer("vehicle-points")?.type === "circle") map.removeLayer("vehicle-points");
@@ -1201,6 +1261,24 @@ async function installOperationalLayers(map: Map) {
     },
     paint: { "icon-opacity": ["case", ["==", ["get", "dim"], 1], 0.28, 1] }
   });
+  // Veículo sem comunicação: triângulo de alerta ao lado dele (o piscar vem de um temporizador no componente).
+  add({
+    id: "vehicle-alert",
+    type: "symbol",
+    source: "vehicles",
+    filter: ["==", ["get", "alert"], true],
+    layout: {
+      "icon-image": "alert-triangle",
+      "icon-size": ["case", ["get", "selected"], 0.9, 0.75],
+      "icon-offset": [26, -20],
+      "icon-rotation-alignment": "viewport",
+      "icon-pitch-alignment": "viewport",
+      "icon-allow-overlap": true,
+      "icon-ignore-placement": true,
+      "icon-anchor": "center"
+    },
+    paint: { "icon-opacity": alertOpacityExpression(ALERT_BLINK_LEVELS.on) as unknown as ExpressionSpecification }
+  });
   add({
     id: "playback-halo",
     type: "circle",
@@ -1526,6 +1604,23 @@ export function OperationsMap({
     lastFitId.current = null;
   }, [selectedId]);
 
+  // Alerta dos veículos sem comunicação: pisca (aceso/apagado) enquanto o mapa estiver aberto.
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let step = 0;
+    const timer = window.setInterval(() => {
+      const map = mapRef.current;
+      if (!map || !map.getLayer("vehicle-alert")) return;
+      step += 1;
+      try {
+        map.setPaintProperty("vehicle-alert", "icon-opacity", alertOpacityExpression(blinkLevel(step)) as unknown as ExpressionSpecification);
+      } catch {
+        // Estilo recarregando: o próximo passo tenta de novo.
+      }
+    }, ALERT_BLINK_MS);
+    return () => window.clearInterval(timer);
+  }, []);
+
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -1666,6 +1761,7 @@ export function OperationsMap({
             properties: {
               id: vehicle.id,
               status: vehicle.status,
+              alert: hasLostSignal(vehicle),
               icon: vehicleMoved(vehicle) ? vehicle.status : "idle",
               selected: vehicle.id === selectedId,
               dim: highlightIds && !highlightIds.has(vehicle.id) ? 1 : 0,
@@ -2047,6 +2143,7 @@ export function OperationsMap({
                   properties: {
                     id: selectedVehicle.id,
                     status: selectedVehicle.status,
+                    alert: hasLostSignal(selectedVehicle),
                     icon: vehicleMoved(selectedVehicle) ? selectedVehicle.status : "idle",
                     selected: true,
                     heading: Number.isFinite(selectedVehicle.heading) ? selectedVehicle.heading : 0,
