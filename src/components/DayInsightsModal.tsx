@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import type { PontoResultado } from "../../server/gerenciador";
@@ -6,6 +6,8 @@ import type { DaySummary } from "../map/day-compare";
 import { MIN_STOP_MINUTES, OVERTIME_TOLERANCE_MIN, scheduleRows, totalInsights } from "../map/day-insights";
 import { pontoDoDia, pontoNoTotal, type PontoDiaEstado } from "../map/ponto-real";
 import { formatWorkdayDuration } from "../map/workday";
+import { Segmented } from "./controls";
+import { PeopleOvertime } from "./PeopleOvertime";
 import { today } from "./usePonto";
 import "./day-insights.css";
 
@@ -40,8 +42,20 @@ function pontoText(state: PontoDiaEstado): string | null {
   }
 }
 
+type DaysView = "team" | "people";
+const VIEW_KEY = "pegasus.insightsView";
+const readView = (): DaysView => {
+  try {
+    return localStorage.getItem(VIEW_KEY) === "people" ? "people" : "team";
+  } catch {
+    return "team";
+  }
+};
+
 interface Props {
   plate: string;
+  /** Código da equipe (ex.: MA-BCB-O006M), o mesmo do Gerenciador de Equipes. */
+  prefix: string;
   /** Ponto real, do Gerenciador de Equipes: null enquanto carrega. */
   ponto: PontoResultado | null;
   pontoLoading: boolean;
@@ -53,9 +67,18 @@ interface Props {
 }
 
 /** Janela do botão (i): horas extras estimadas, dia a dia, onde o tempo foi e como a conta é feita. */
-export function DayInsightsModal({ plate, ponto, pontoLoading, label, sortedDays, days, loading, onClose }: Props) {
+export function DayInsightsModal({ plate, prefix, ponto, pontoLoading, label, sortedDays, days, loading, onClose }: Props) {
   const titleId = useId();
   const closeRef = useRef<HTMLButtonElement>(null);
+  const [view, setView] = useState<DaysView>(readView);
+  const chooseView = (next: DaysView) => {
+    setView(next);
+    try {
+      localStorage.setItem(VIEW_KEY, next);
+    } catch {
+      // Sem armazenamento: vale só enquanto a janela está aberta.
+    }
+  };
   const total = useMemo(() => totalInsights(days.map((item) => item.insight)), [days]);
 
   const gpsByDay = useMemo(() => new Map(days.map((item) => [item.day, item.insight.inProgress ? null : item.insight.overtimeMinutes] as const)), [days]);
@@ -88,7 +111,7 @@ export function DayInsightsModal({ plate, ponto, pontoLoading, label, sortedDays
 
   return createPortal(
     <div className="insights-modal" onClick={onClose}>
-      <div className="insights-modal__panel" role="dialog" aria-modal="true" aria-labelledby={titleId} onClick={(event) => event.stopPropagation()}>
+      <div className={`insights-modal__panel ${view === "people" && sortedDays.length > 4 ? "is-wide" : ""}`} role="dialog" aria-modal="true" aria-labelledby={titleId} onClick={(event) => event.stopPropagation()}>
         <header>
           <div>
             <h2 id={titleId}>Resumo da operação</h2>
@@ -147,7 +170,16 @@ export function DayInsightsModal({ plate, ponto, pontoLoading, label, sortedDays
               </section>
 
               <section aria-label="Dia a dia">
-                <h3>Dia a dia</h3>
+                <div className="insights-days__head">
+                  <h3>Dia a dia</h3>
+                  <Segmented
+                    label="Ver as horas"
+                    value={view}
+                    onChange={chooseView}
+                    options={[{ value: "team", label: "Pelo veículo" }, { value: "people", label: "Hora extra por pessoa" }]}
+                  />
+                </div>
+                {view === "people" ? <PeopleOvertime prefix={prefix} days={sortedDays} /> : <>
                 {ponto && !ponto.ok && ponto.motivo === "indisponivel" ? <p className="insights-aside">Não foi possível buscar o ponto agora; mostrando só o GPS.</p> : null}
                 <div className="insights-axis" aria-hidden="true">
                   {ticks.map((hour) => (
@@ -213,6 +245,7 @@ export function DayInsightsModal({ plate, ponto, pontoLoading, label, sortedDays
                 <p className="insights-legend-line">
                   <i className="is-regular" /> dentro da carga <i className="is-extra" /> hora extra <b /> fim da carga do dia
                 </p>
+                </>}
               </section>
 
               <section aria-label="Onde o tempo foi">

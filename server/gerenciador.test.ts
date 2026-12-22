@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { fetchPontoEquipe, parsePonto, resetPontoCache } from "./gerenciador";
+import { fetchPontoEquipe, fetchPontoPessoas, parsePessoas, parsePonto, resetPontoCache } from "./gerenciador";
 
 const CORPO = {
   equipe: { prefixo: "MA-BCB-O006M", pessoas: 5 },
@@ -99,4 +99,37 @@ test("a resposta é conferida: dia com número estranho é descartado", () => {
   expect(parsePonto({ ...CORPO, ponto_ate: "ontem" })?.ponto_ate).toBeNull();
   expect(parsePonto(null)).toBeNull();
   expect(parsePonto({ dias: [] })).toBeNull();
+});
+
+const PESSOAS = {
+  ponto_ate: "2026-12-21",
+  pessoas: [
+    { nome: "ANA SILVA", funcao: "ELETRICISTA", dias: [{ data: "2026-12-21", entrada: "08:00", saida: "02:09", vira_a_noite: true, completo: true, trabalhado_min: 969, extra_min: 459 }] },
+    { nome: "BIA SOUZA", funcao: "MOTORISTA", dias: [] }
+  ]
+};
+
+test("por pessoa: pede a rota própria, com a mesma chave", async () => {
+  resetPontoCache();
+  const calls: Array<{ url: string; headers: Record<string, string> }> = [];
+  const fetcher = (async (url: string, init?: RequestInit) => (calls.push({ url, headers: init?.headers as Record<string, string> }), resposta(PESSOAS))) as unknown as typeof fetch;
+  const out = await fetchPontoPessoas("MA-BCB-O006M", "2026-12-21", "2026-12-21", { env: ENV, fetch: fetcher });
+  expect(out).toEqual({ ok: true, ponto: PESSOAS });
+  expect(calls[0].url).toBe("https://gerenciador.example.com/api/integracao/ponto-pessoas?prefixo=MA-BCB-O006M&de=2026-12-21&ate=2026-12-21");
+  expect(calls[0].headers.Authorization).toBe("Bearer segredo-123");
+});
+
+test("por pessoa e por equipe não se misturam na memória", async () => {
+  resetPontoCache();
+  const fetcher = (async (url: string) => resposta(url.includes("ponto-pessoas") ? PESSOAS : CORPO)) as unknown as typeof fetch;
+  const opts = { env: ENV, fetch: fetcher };
+  await fetchPontoEquipe("A", "2026-12-21", "2026-12-21", opts);
+  expect(await fetchPontoPessoas("A", "2026-12-21", "2026-12-21", opts)).toEqual({ ok: true, ponto: PESSOAS });
+});
+
+test("por pessoa: só passa adiante o que a tela usa, e descarta o que veio torto", () => {
+  const extra = { ...PESSOAS, pessoas: [{ ...PESSOAS.pessoas[0], chapa: "12345", dias: [{ ...PESSOAS.pessoas[0].dias[0], alertas: ["x"] }, { data: "ontem" }, null] }, { nome: 5 }, null] };
+  expect(parsePessoas(extra)).toEqual({ ...PESSOAS, pessoas: [PESSOAS.pessoas[0]] });
+  expect(parsePessoas({ pessoas: "x" })).toBeNull();
+  expect(parsePessoas(null)).toBeNull();
 });

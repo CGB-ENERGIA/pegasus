@@ -73,6 +73,7 @@
 
 .insights-modal__body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 26px;
   min-height: 0;
   overflow-y: auto;
@@ -538,4 +539,98 @@
 
 .insights-modal__body h3 + .insights-aside {
   margin: -4px 0 10px;
+}
+
+/* ---------- hora extra por pessoa ---------- */
+/* Uma coluna por dia: a janela abre espaço para até 6 dias e o total. */
+.insights-modal__panel.is-wide {
+  width: min(940px, 100%);
+}
+
+.insights-days__head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.insights-days__head h3 {
+  margin: 0;
+}
+
+.people-overtime {
+  overflow-x: auto;
+}
+
+.people-overtime:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.people-overtime table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.people-overtime th,
+.people-overtime td {
+  padding: 9px 0 9px 12px;
+  text-align: right;
+  vertical-align: top;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--asphalt-700);
+}
+
+.people-overtime thead th {
+  padding-top: 0;
+  color: var(--chalk-muted);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+/* O nome fica parado quando os dias rolam para o lado. */
+.people-overtime th:first-child {
+  position: sticky;
+  left: 0;
+  min-width: 118px;
+  padding-left: 0;
+  text-align: left;
+  white-space: normal;
+  background: var(--asphalt-900);
+}
+
+.people-overtime tbody th {
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.people-overtime small {
+  display: block;
+  margin-top: 2px;
+  color: var(--chalk-muted);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.people-overtime td span {
+  color: var(--chalk-muted);
+}
+
+.people-overtime td.is-extra span {
+  color: var(--chalk);
+  font-weight: 650;
+}
+
+.people-overtime td.is-incomplete span {
+  color: color-mix(in srgb, #d99a00 62%, var(--chalk));
+}
+
+.people-overtime tfoot th,
+.people-overtime tfoot td {
+  font-weight: 650;
+  border-bottom: 0;
 }

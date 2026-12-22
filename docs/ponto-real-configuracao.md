@@ -43,6 +43,10 @@ Abra o (i) de uma equipe. Nos dias que já têm ponto aparece, embaixo de cada d
 "Ponto: +1h10 por pessoa · 5 pessoas". Os dias depois da última carga da planilha mostram
 "Ponto ainda não carregado".
 
+Em "Hora extra por pessoa", na mesma janela, aparece quanto cada um gerou em cada dia, com entrada e
+saída. Os nomes só são buscados quando alguém abre essa visão, e quem tem a senha do Pegasus os vê.
+Essa visão usa a rota `ponto-pessoas`: publique o Gerenciador antes do Pegasus.
+
 ## Para trocar a chave
 
 Crie outra, troque nos dois projetos e publique os dois. A chave do módulo Horas Extras
