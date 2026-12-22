@@ -1,7 +1,12 @@
-import { useEffect, useRef, useState, type MutableRefObject } from "react";
+import { useEffect, useRef, useState, type MutableRefObject, Suspense, lazy, useCallback } from "react";
 import maplibregl, { LngLatBounds, type ExpressionSpecification, type GeoJSONSource, type Map } from "maplibre-gl";
-import { MapRuler } from "./MapRuler";
+import { MapRuler, type RulerMark } from "./MapRuler";
+import { MapContextMenu, type MapSpot } from "./MapContextMenu";
+import { describePlace } from "../map/preview/nearby";
 import { ALERT_BLINK_MS, ALERT_BLINK_LEVELS, ALERT_RED, ALERT_RING, alertOpacityExpression, blinkLevel, hasLostSignal } from "../map/vehicle-alert";
+import { createGlider, type Glider, type MotionEvent, type Pose } from "../map/glide";
+import { serveVehicleIcons, vehicleIcon, vehicleSize } from "../map/vehicle-icon";
+import { shapeOf } from "../map/vehicle-shape";
 import { TRAIL_PULSE, trailFeatures, trailGradient } from "../map/trail";
 import { paintStreets } from "../map/street-map";
 import { fleetFrame } from "../map/fleet-frame";
@@ -523,75 +528,6 @@ async function ensureHotelIcon(map: Map) {
   map.addImage("hotel-bed", image, { pixelRatio: 2 });
 }
 
-const CAR_ICON_COLORS = {
-  "fleet-car-moving": STATE_COLORS.moving,
-  "fleet-car-stopped": STATE_COLORS.stopped,
-  "fleet-car-service": STATE_COLORS.service,
-  "fleet-car-offline": STATE_COLORS.offline,
-  "fleet-car-idle": STATE_COLORS.idle,
-  "fleet-car-playback": STATE_COLORS.moving
-} as const;
-
-function createCarImage(body: string) {
-  const size = 72;
-  const canvas = document.createElement("canvas");
-  canvas.width = size;
-  canvas.height = size;
-  const context = canvas.getContext("2d");
-  if (!context) return null;
-
-  context.clearRect(0, 0, size, size);
-  context.translate(36, 36);
-
-  const wheel = (x: number, y: number) => {
-    context.fillStyle = "#121010";
-    context.beginPath();
-    context.roundRect(x, y, 7, 12, 2);
-    context.fill();
-  };
-  wheel(-18, -20);
-  wheel(11, -20);
-  wheel(-18, 8);
-  wheel(11, 8);
-
-  context.beginPath();
-  context.roundRect(-13, -26, 26, 52, 8);
-  context.fillStyle = body;
-  context.fill();
-  context.lineWidth = 3;
-  context.strokeStyle = "#f5f4f4";
-  context.stroke();
-
-  context.beginPath();
-  context.roundRect(-8, -16, 16, 22, 4);
-  context.fillStyle = "#1d191a";
-  context.fill();
-
-  context.fillStyle = "rgba(245, 244, 244, 0.88)";
-  context.beginPath();
-  context.roundRect(-6, -14, 12, 6, 2);
-  context.fill();
-  context.fillStyle = "rgba(245, 244, 244, 0.42)";
-  context.beginPath();
-  context.roundRect(-6, 2, 12, 4, 1.5);
-  context.fill();
-
-  context.fillStyle = "#f5f4f4";
-  context.fillRect(-9, -24, 5, 3);
-  context.fillRect(4, -24, 5, 3);
-
-  return context.getImageData(0, 0, size, size);
-}
-
-async function ensureCarIcons(map: Map) {
-  for (const [id, color] of Object.entries(CAR_ICON_COLORS)) {
-    if (map.hasImage(id)) continue;
-    const image = createCarImage(color);
-    if (!image) continue;
-    map.addImage(id, image, { pixelRatio: 2 });
-  }
-}
-
 /** Triângulo de alerta só de contorno vermelho (sem preenchimento, fundo transparente), com aro branco fino para ler no mapa escuro e no satélite. */
 function createAlertImage() {
   const size = 48;
@@ -688,12 +624,6 @@ async function installOperationalLayers(map: Map) {
   }
 
   try {
-    await ensureCarIcons(map);
-  } catch {
-    // O carro da frota é instalado de novo se o estilo recarregar.
-  }
-
-  try {
     await ensureAlertIcon(map);
   } catch {
     // O alerta de sem comunicação é um complemento: a frota não depende dele.
@@ -738,11 +668,15 @@ async function installOperationalLayers(map: Map) {
     // lineMetrics: sem ele o MapLibre não sabe em que ponto da linha está, e a luz não tem começo nem fim.
     map.addSource("vehicle-trails", { type: "geojson", data: empty, lineMetrics: true });
   }
+  if (!map.getSource("vehicle-motion")) {
+    map.addSource("vehicle-motion", { type: "geojson", data: empty });
+  }
   if (!map.getSource("vehicle-groups")) {
     map.addSource("vehicle-groups", { type: "geojson", data: empty });
   }
   if (!map.getSource("vehicles")) {
-    map.addSource("vehicles", { type: "geojson", data: empty });
+    // promoteId: o deslize atualiza só os carros que andaram, pelo id.
+    map.addSource("vehicles", { type: "geojson", data: empty, promoteId: "id" });
   }
 
   const add = (layer: maplibregl.AddLayerObject) => {
@@ -1284,36 +1218,36 @@ async function installOperationalLayers(map: Map) {
       "circle-pitch-alignment": "viewport"
     }
   });
+  // Anel curto de quem acabou de sair ou de parar.
+  add({
+    id: "vehicle-motion",
+    type: "circle",
+    source: "vehicle-motion",
+    paint: {
+      "circle-radius": ["get", "radius"],
+      "circle-color": ["get", "color"],
+      "circle-opacity": ["*", 0.18, ["get", "strength"]],
+      "circle-stroke-width": 2,
+      "circle-stroke-color": ["get", "color"],
+      "circle-stroke-opacity": ["get", "strength"]
+    }
+  });
   add({
     id: "vehicle-halo",
     type: "circle",
     source: "vehicles",
-    paint: {
-      "circle-radius": ["case", ["get", "selected"], 16, 12],
-      "circle-color": "#121010",
-      "circle-opacity": ["case", ["==", ["get", "dim"], 1], 0.2, 0.75]
-    }
+    // A silhueta já traz a própria sombra; o disco fica só para destacar o escolhido.
+    filter: ["==", ["get", "selected"], true],
+    paint: { "circle-radius": 26, "circle-color": "#121010", "circle-opacity": 0.5, "circle-blur": 0.35 }
   });
   add({
     id: "vehicle-points",
     type: "symbol",
     source: "vehicles",
     layout: {
-      "icon-image": [
-        "match",
-        ["get", "icon"],
-        "idle",
-        "fleet-car-idle",
-        "moving",
-        "fleet-car-moving",
-        "stopped",
-        "fleet-car-stopped",
-        "service",
-        "fleet-car-service",
-        "fleet-car-offline"
-      ],
+      "icon-image": vehicleIcon("dark"),
       // Sem comunicação recua: quem está rodando é que precisa saltar aos olhos.
-      "icon-size": ["case", ["get", "selected"], 0.92, ["==", ["get", "icon"], "offline"], 0.62, 0.72],
+      "icon-size": vehicleSize(["case", ["get", "selected"], 1.2, ["==", ["get", "icon"], "offline"], 0.84, 1]),
       "icon-rotate": ["coalesce", ["get", "heading"], 0],
       "icon-rotation-alignment": "map",
       "icon-pitch-alignment": "map",
@@ -1389,20 +1323,8 @@ async function installOperationalLayers(map: Map) {
     type: "symbol",
     source: "playback",
     layout: {
-      "icon-image": [
-        "match",
-        ["get", "icon"],
-        "idle",
-        "fleet-car-idle",
-        "moving",
-        "fleet-car-moving",
-        "stopped",
-        "fleet-car-stopped",
-        "service",
-        "fleet-car-service",
-        "fleet-car-offline"
-      ],
-      "icon-size": 0.92,
+      "icon-image": vehicleIcon("dark"),
+      "icon-size": vehicleSize(1.2),
       "icon-rotate": ["coalesce", ["get", "heading"], 0],
       "icon-rotation-alignment": "map",
       "icon-pitch-alignment": "map",
@@ -1440,8 +1362,18 @@ const fleetPadding = (map: Map) => {
   };
 };
 
+/** O rastro é refeito menos vezes que o carro: a ponta dele fica embaixo da silhueta. */
+const TRAIL_STEP_MS = 120;
+/** Depois de chegar, ainda uma volta para o carro assentar na posição exata. */
+const GLIDE_TAIL_MS = 400;
+/** Anel de quem saiu (abre) ou parou (fecha). */
+const RING_MS = 1300;
+const MAX_RINGS = 30;
+
 /** Zoom usado nos grupos, arredondado para eles não mudarem a cada quadro da animação. */
 const groupZoom = (map: Map) => Math.round(map.getZoom() * 2) / 2;
+
+const MapPreview = lazy(() => import("./MapPreview"));
 
 export function OperationsMap({
   vehicles,
@@ -1494,6 +1426,33 @@ export function OperationsMap({
   basesRef.current = bases;
   const highlightRef = useRef(highlightIds);
   highlightRef.current = highlightIds;
+  /** Onde cada carro aparece agora, entre o sinal anterior e o último. */
+  const gliderRef = useRef<Glider>(null as unknown as Glider);
+  gliderRef.current ??= createGlider(window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  /** Posição desenhada de cada carro que está sozinho no mapa. */
+  const shownRef = useRef(new globalThis.Map<string, Pose>());
+  const ringsRef = useRef<Array<MotionEvent & { startedAt: number }>>([]);
+  const paintTrailsRef = useRef<(now: number) => void>(() => undefined);
+  paintTrailsRef.current = (now) => {
+    const lit = highlightRef.current;
+    // Com um veículo escolhido o mapa já mostra o percurso inteiro dele.
+    const trails = selectedId
+      ? []
+      : trailFeatures(
+          vehiclesRef.current
+            .filter((vehicle) => vehicle.status === "moving" && (!lit || lit.has(vehicle.id)))
+            .map((vehicle) => ({ ...vehicle, ...gliderRef.current.at(vehicle.id, now), trail: gliderRef.current.travelled(vehicle, now) }))
+        );
+    trailCountRef.current = trails.length;
+    (mapRef.current?.getSource("vehicle-trails") as GeoJSONSource | undefined)?.setData({ type: "FeatureCollection", features: trails });
+  };
+  const [menuSpot, setMenuSpot] = useState<MapSpot | null>(null);
+  const [previewSpot, setPreviewSpot] = useState<MapSpot | null>(null);
+  /** Com o preview por cima, o mapa de trás para de animar e deixa a placa de vídeo para ele. */
+  const coveredRef = useRef(false);
+  coveredRef.current = previewSpot !== null;
+  const [mark, setMark] = useState<RulerMark | null>(null);
+  const closeMenu = useCallback(() => setMenuSpot(null), []);
   const paintFleetRef = useRef<() => void>(() => undefined);
   paintFleetRef.current = () => {
     const map = mapRef.current;
@@ -1505,16 +1464,24 @@ export function OperationsMap({
       ? { groups: [], singles: fleetRef.current }
       : groupVehicles(fleetRef.current, basesRef.current, zoom);
     groupsRef.current = groups;
-    // Com um veículo escolhido o mapa já mostra o percurso inteiro dele.
-    const lit = highlightRef.current;
-    const trails = selectedId ? [] : trailFeatures(vehiclesRef.current.filter((vehicle) => !lit || lit.has(vehicle.id)));
-    trailCountRef.current = trails.length;
-    (map.getSource("vehicle-trails") as GeoJSONSource | undefined)?.setData({ type: "FeatureCollection", features: trails });
+    const now = Date.now();
+    paintTrailsRef.current(now);
     paintTrail(map, tone);
+    const shown = new globalThis.Map<string, Pose>();
     (map.getSource("vehicles") as GeoJSONSource).setData({
       type: "FeatureCollection",
-      features: singles.map((point) => point.feature)
+      features: singles.map(({ feature }) => {
+        const pose = selectedId ? null : gliderRef.current.at(feature.properties.id, now);
+        if (!pose) return feature;
+        shown.set(feature.properties.id, pose);
+        return {
+          ...feature,
+          properties: { ...feature.properties, heading: pose.heading },
+          geometry: { type: "Point" as const, coordinates: [pose.longitude, pose.latitude] }
+        };
+      })
     });
+    shownRef.current = shown;
     (map.getSource("vehicle-groups") as GeoJSONSource).setData({
       type: "FeatureCollection",
       features: groups.map((group) => ({
@@ -1564,6 +1531,7 @@ export function OperationsMap({
     );
     mapRef.current = map;
     serveGroupIcons(map);
+    serveVehicleIcons(map);
     // Só em desenvolvimento: permite inspecionar o mapa no console e nos testes no navegador.
     if (import.meta.env.DEV) (window as unknown as { __pegasusMap?: Map }).__pegasusMap = map;
 
@@ -1626,6 +1594,21 @@ export function OperationsMap({
       hoverPopup.remove();
       paintFleetRef.current();
     });
+
+    // Botão direito (ou toque longo): a janela com o que fazer naquele ponto.
+    map.on("contextmenu", (event) => {
+      event.preventDefault();
+      event.originalEvent.preventDefault();
+      const { x, y } = event.point;
+      const id = map.getLayer("vehicle-points")
+        ? map.queryRenderedFeatures([[x - 6, y - 6], [x + 6, y + 6]], { layers: ["vehicle-points"] })[0]?.properties?.id
+        : null;
+      const vehicle = vehiclesRef.current.find((item) => item.id === id) ?? null;
+      const { latitude, longitude } = vehicle ?? { latitude: event.lngLat.lat, longitude: event.lngLat.lng };
+      hoverPopup.remove();
+      setMenuSpot({ x, y, latitude, longitude, vehicleId: vehicle?.id ?? null, ...describePlace(latitude, longitude, vehicle) });
+    });
+    map.on("movestart", () => setMenuSpot(null));
 
     let groupPopup: maplibregl.Popup | null = null;
     const groupAt = (event: { features?: Array<{ properties: Record<string, unknown> | null }> }) =>
@@ -1895,7 +1878,8 @@ export function OperationsMap({
 
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !map.isStyleLoaded() || !map.getSource("vehicles")) {
+    // Não usar isStyleLoaded(): com os carros deslizando sempre há uma fonte recarregando, e a troca se perderia.
+    if (!map?.getSource("vehicles")) {
       basemapRef.current = surface;
       return;
     }
@@ -1909,7 +1893,7 @@ export function OperationsMap({
   // Cores do mapa que dependem do fundo (rótulos e disco dos veículos): claras só sobre o mapa claro, nunca sobre o satélite.
   useEffect(() => {
     const map = mapRef.current;
-    if (map && map.isStyleLoaded() && map.getSource("vehicles")) applyMapTheme(map, paintThemeFor(surface));
+    if (map?.getSource("vehicles")) applyMapTheme(map, paintThemeFor(surface));
     paintFleetRef.current();
   }, [surface]);
 
@@ -1923,13 +1907,77 @@ export function OperationsMap({
     lastFitId.current = null;
   }, [selectedId]);
 
+  // As posições novas entram no deslize antes de o mapa ser redesenhado com elas.
+  useEffect(() => {
+    const now = Date.now();
+    const events = gliderRef.current.update(vehicles.filter((vehicle) => validCoordinate(vehicle.latitude, vehicle.longitude)), now);
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    ringsRef.current = [...ringsRef.current, ...events.slice(0, MAX_RINGS).map((event) => ({ ...event, startedAt: now }))];
+  }, [vehicles]);
+
+  // Desliza os carros. Só redesenha quem andou o bastante para se notar no zoom atual: de longe, quase ninguém.
+  useEffect(() => {
+    if (selectedId || compare || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let frame = 0;
+    let trailsAt = 0;
+    let hadRings = false;
+    const tick = () => {
+      frame = window.requestAnimationFrame(tick);
+      const map = mapRef.current;
+      const source = map?.getSource("vehicles") as GeoJSONSource | undefined;
+      if (!map || !source || coveredRef.current) return;
+      const now = Date.now();
+      const shown = shownRef.current;
+      const view = map.getBounds();
+      const pixels = (512 * 2 ** map.getZoom()) / 360;
+      const update = gliderRef.current.travelling(now, GLIDE_TAIL_MS).flatMap((id) => {
+        const before = shown.get(id);
+        const pose = before && gliderRef.current.at(id, now);
+        if (!before || !pose || !view.contains([pose.longitude, pose.latitude])) return [];
+        const moved = Math.hypot(pose.longitude - before.longitude, pose.latitude - before.latitude) * pixels;
+        if (moved < 0.35 && Math.abs(pose.heading - before.heading) < 2) return [];
+        shown.set(id, pose);
+        return [{
+          id,
+          newGeometry: { type: "Point" as const, coordinates: [pose.longitude, pose.latitude] },
+          addOrUpdateProperties: [{ key: "heading", value: pose.heading }]
+        }];
+      });
+      if (update.length) void source.updateData({ update });
+      if (update.length && now - trailsAt > TRAIL_STEP_MS) {
+        trailsAt = now;
+        paintTrailsRef.current(now);
+      }
+      const rings = ringsRef.current.filter((ring) => now - ring.startedAt < RING_MS);
+      ringsRef.current = rings;
+      if (!rings.length && !hadRings) return;
+      hadRings = rings.length > 0;
+      (map.getSource("vehicle-motion") as GeoJSONSource | undefined)?.setData({
+        type: "FeatureCollection",
+        features: rings.flatMap(({ id, status, startedAt }) => {
+          const pose = shown.get(id);
+          if (!pose) return [];
+          const part = (now - startedAt) / RING_MS;
+          const eased = 1 - (1 - part) ** 3;
+          return [{
+            type: "Feature" as const,
+            properties: { color: STATE_COLORS[status], radius: status === "moving" ? 12 + 26 * eased : 38 - 24 * eased, strength: 1 - part },
+            geometry: { type: "Point" as const, coordinates: [pose.longitude, pose.latitude] }
+          }];
+        })
+      });
+    };
+    frame = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(frame);
+  }, [selectedId, compare]);
+
   // Um pulso de luz percorre os rastros de tempos em tempos. Sem rastro ou com a aba escondida, nada é redesenhado.
   useEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     let elapsed = 0;
     const timer = window.setInterval(() => {
       elapsed = (elapsed + TRAIL_PULSE.stepMs) % TRAIL_PULSE.everyMs;
-      if (elapsed > TRAIL_PULSE.runMs + TRAIL_PULSE.stepMs || document.hidden || !trailCountRef.current) return;
+      if (elapsed > TRAIL_PULSE.runMs + TRAIL_PULSE.stepMs || document.hidden || coveredRef.current || !trailCountRef.current) return;
       const map = mapRef.current;
       if (map) paintTrail(map, paintThemeFor(basemapRef.current), elapsed / TRAIL_PULSE.runMs);
     }, TRAIL_PULSE.stepMs);
@@ -2124,6 +2172,7 @@ export function OperationsMap({
               status: vehicle.status,
               alert: hasLostSignal(vehicle),
               icon: (vehicleMoved(vehicle) ? vehicle.status : "idle") as FleetState,
+              shape: shapeOf(vehicle.vehicleType),
               selected: vehicle.id === selectedId,
               dim: highlightIds && !highlightIds.has(vehicle.id) ? 1 : 0,
               heading: Number.isFinite(vehicle.heading) ? vehicle.heading : 0,
@@ -2506,6 +2555,7 @@ export function OperationsMap({
                     status: selectedVehicle.status,
                     alert: hasLostSignal(selectedVehicle),
                     icon: vehicleMoved(selectedVehicle) ? selectedVehicle.status : "idle",
+                    shape: shapeOf(selectedVehicle.vehicleType),
                     selected: true,
                     heading: Number.isFinite(selectedVehicle.heading) ? selectedVehicle.heading : 0,
                     plate: selectedVehicle.plate,
@@ -2537,6 +2587,7 @@ export function OperationsMap({
                       : selected && !vehicleMoved(selected)
                         ? "idle"
                         : selected?.status ?? "stopped",
+                    shape: shapeOf(selected?.vehicleType),
                     heading: playbackHeading
                   },
                   geometry: {
@@ -2583,7 +2634,36 @@ export function OperationsMap({
   return (
     <>
       <div ref={containerRef} className="operations-map" aria-label="Mapa de veículos e rotas" />
-      {layersEpoch > 0 && mapRef.current ? <MapRuler map={mapRef.current} layersEpoch={layersEpoch} /> : null}
+      {layersEpoch > 0 && mapRef.current ? <MapRuler map={mapRef.current} layersEpoch={layersEpoch} mark={mark} /> : null}
+      {menuSpot ? (
+        <MapContextMenu
+          spot={menuSpot}
+          onClose={closeMenu}
+          onMark={(spot) => {
+            closeMenu();
+            setMark({ latitude: spot.latitude, longitude: spot.longitude });
+          }}
+          onPreview={(spot) => {
+            closeMenu();
+            setPreviewSpot(spot);
+          }}
+        />
+      ) : null}
+      {previewSpot ? (
+        <Suspense fallback={null}>
+          <MapPreview
+            spot={previewSpot}
+            vehicles={vehicles}
+            plan={plan}
+            glider={gliderRef.current}
+            onClose={() => setPreviewSpot(null)}
+            onSelect={(id) => {
+              setPreviewSpot(null);
+              onSelect(id);
+            }}
+          />
+        </Suspense>
+      ) : null}
     </>
   );
 }

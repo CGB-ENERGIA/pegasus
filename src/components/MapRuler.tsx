@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import maplibregl, { type GeoJSONSource, type Map, type MapMouseEvent } from "maplibre-gl";
+import maplibregl, { type GeoJSONSource, type Map } from "maplibre-gl";
 import { Ruler, Trash2, Undo2, X } from "lucide-react";
 import { formatDistance, letterOf, measure, type DistanceUnit } from "../map/measure";
 import "./map-ruler.css";
 
 type Pin = { id: number; latitude: number; longitude: number };
+/** Um ponto mandado pela janela do botão direito; cada objeto novo é um alfinete novo. */
+export type RulerMark = Pick<Pin, "latitude" | "longitude">;
 
 const UNIT_KEY = "pegasus.rulerUnit";
 const SOURCE = "ruler";
@@ -59,26 +61,22 @@ function ensureLayers(map: Map) {
 }
 
 /**
- * Régua do mapa. Botão direito coloca um alfinete; a partir do segundo aparece a distância em linha
+ * Régua do mapa. "Marcar ponto", no botão direito, coloca um alfinete; a partir do segundo aparece a distância em linha
  * reta. Alfinete arrastado mede de novo, e botão direito em cima de um alfinete o remove.
  */
-export function MapRuler({ map, layersEpoch }: { map: Map; layersEpoch: number }) {
+export function MapRuler({ map, layersEpoch, mark }: { map: Map; layersEpoch: number; mark: RulerMark | null }) {
   const [pins, setPins] = useState<Pin[]>([]);
   const [unit, setUnit] = useState<DistanceUnit>(readUnit);
   const markers = useRef(new globalThis.Map<number, maplibregl.Marker>());
   const nextId = useRef(1);
 
+  const placed = useRef<RulerMark | null>(null);
   useEffect(() => {
-    const add = (event: MapMouseEvent) => {
-      event.originalEvent.preventDefault();
-      const { lat, lng } = event.lngLat;
-      setPins((current) => [...current, { id: nextId.current++, latitude: lat, longitude: lng }]);
-    };
-    map.on("contextmenu", add);
-    return () => {
-      map.off("contextmenu", add);
-    };
-  }, [map]);
+    if (!mark || placed.current === mark) return;
+    placed.current = mark;
+    const pin = { id: nextId.current++, latitude: mark.latitude, longitude: mark.longitude };
+    setPins((current) => [...current, pin]);
+  }, [mark]);
 
   useEffect(() => {
     try {
@@ -198,7 +196,7 @@ export function MapRuler({ map, layersEpoch }: { map: Map; layersEpoch: number }
           <small>Em linha reta{segments.length > 1 ? ", somando os trechos" : " de A até B"}.</small>
         </div>
       ) : (
-        <p className="map-ruler__hint">Clique com o botão direito em outro local para medir.</p>
+        <p className="map-ruler__hint">Marque outro ponto com o botão direito para medir.</p>
       )}
       <footer>
         <button type="button" onClick={() => setPins((current) => current.slice(0, -1))}>

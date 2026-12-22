@@ -1,0 +1,80 @@
+/* Janela do botão direito no mapa. */
+.map-context {
+  position: absolute;
+  z-index: 9;
+  display: grid;
+  width: 264px;
+  padding: 6px;
+  color: var(--chalk);
+  background: rgb(var(--asphalt-900-rgb));
+  border: 1px solid var(--asphalt-700);
+  border-radius: 12px;
+  box-shadow: 0 16px 40px rgb(var(--shadow-rgb) / calc(0.42 * var(--shadow-k)));
+  animation: map-context-in 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes map-context-in {
+  from {
+    opacity: 0.4;
+    clip-path: inset(0 0 70% 0 round 12px);
+  }
+}
+
+.map-context header {
+  display: grid;
+  gap: 1px;
+  padding: 6px 10px 10px;
+}
+
+.map-context header strong {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.map-context small {
+  color: var(--chalk-muted);
+  font-size: 12px;
+  font-weight: 450;
+  font-variant-numeric: tabular-nums;
+}
+
+.map-context button {
+  display: grid;
+  grid-template-columns: 20px 1fr;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  min-height: 52px;
+  padding: 6px 10px;
+  color: var(--chalk);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.map-context button svg {
+  color: var(--accent-text);
+}
+
+.map-context button span {
+  display: grid;
+  gap: 1px;
+}
+
+.map-context button:hover,
+.map-context button:focus-visible {
+  background: var(--selected-bg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-context {
+    animation: none;
+  }
+}
