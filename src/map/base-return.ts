@@ -13,6 +13,11 @@ export interface BaseReturn {
   backAt: number;
   /** Km do local até a base e da base até o local, sem os desvios. */
   km: number;
+  /** As duas metades de `km`: do local à base e da base ao local. */
+  kmBack: number;
+  kmOut: number;
+  /** Primeira chegada e última saída do local em cada dia. */
+  stays: [Visit, Visit];
   /** Tempo no local em cada um dos dois dias, pelos pontos do GPS. */
   minutes: [number, number];
 }
@@ -36,7 +41,8 @@ const near = (a: Place, b: Place, meters = SAME_SITE_M) =>
   Math.abs(a.latitude - b.latitude) * DEGREE_M <= meters * 1.01 && distanceMeters(a.latitude, a.longitude, b.latitude, b.longitude) <= meters;
 const endOf = (stop: StopPoint) => stop.timestamp + (stop.stayMinutes ?? stop.durationMinutes) * MIN;
 
-interface Visit {
+/** Permanência num lugar. */
+export interface Visit {
   from: number;
   to: number;
 }
@@ -114,6 +120,7 @@ interface SiteStay {
   leftAt: number;
   backAt: number;
   minutes: [number, number];
+  stays: [Visit, Visit];
 }
 
 /** Locais em que a equipe trabalhou nos dois dias, do de mais tempo ao de menos. */
@@ -136,7 +143,8 @@ function sharedSites(first: DayTrace, second: DayTrace, sleeps: readonly Place[]
         site: { latitude: center.latitude, longitude: center.longitude },
         leftAt: then[then.length - 1].to,
         backAt: now[0].from,
-        minutes: [total(then), total(now)]
+        minutes: [total(then), total(now)],
+        stays: [{ from: then[0].from, to: then[then.length - 1].to }, { from: now[0].from, to: now[now.length - 1].to }]
       };
     });
 }
@@ -156,8 +164,9 @@ export function baseReturn(first: DayTrace, second: DayTrace, sleeps: readonly P
     const visit = baseBetween(first, second, stay.leftAt, stay.backAt);
     if (!visit) continue;
     const route = [...first.route, ...second.route];
-    const km = commuteKm(pathKm(route, stay.leftAt, visit.arrive), stay.site, visit.base) + commuteKm(pathKm(route, visit.leave, stay.backAt), visit.base, stay.site);
-    return { ...stay, base: visit.base, baseAt: visit.arrive, km };
+    const kmBack = commuteKm(pathKm(route, stay.leftAt, visit.arrive), stay.site, visit.base);
+    const kmOut = commuteKm(pathKm(route, visit.leave, stay.backAt), visit.base, stay.site);
+    return { ...stay, base: visit.base, baseAt: visit.arrive, km: kmBack + kmOut, kmBack, kmOut };
   }
   return null;
 }

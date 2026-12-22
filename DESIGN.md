@@ -303,16 +303,18 @@ Two jobs, two tabs (`src/components/alerts/`). **Alertas do dia** is a worklist;
 - "Visto" is per alert, not per vehicle: a new stop on the same day comes back.
 - The list is never cut silently. A cap once hid 70 of the 79 longest stops of a day.
 - **Análise**: an index in two groups, Tempo and Combustível, each item with its number; one analysis at a time (`src/map/analysis-views.ts`). Each one says in a sentence where its number comes from.
+- **Team filter**: the groups of the "Equipes e veículos" panel (group, GOMAN process, base) plus the base select, in the page header, for both tabs. Lists, index numbers, totals and exports all follow it (`src/map/team-scope.ts`); totals are redone from `perVehicle`, never from the fleet sum. Motos sit in their own group, so GERE here counts the same vehicles as in the panel. The bell stays fleet-wide.
 - **Loading, failed and empty are three different states.** Never show zeros while the day is still loading, nor live zeros for what only exists when the day closes.
 
 ## Repetição de região
 
 - A row is a proven return: the team worked at a place, was at one of the CGB bases, and came back to the same place the next day (`src/map/base-return.ts`). Same place = 1 km, because line work moves along the grid from one day to the next; at least 30 min there on both days and 1 h on one of them, measured from GPS points, not from the stop list (a silent tracker or a lunch on site cuts stops short); a place where the vehicle sleeps two or more nights is never a workplace. A return belongs to the day the team came back, so leaving on the eve of the period still counts. Passing by the base does not count.
-- One block per team: a tinted band with name, plate, supervisor, actions and total, then one line per return at full width: place, left the place, was at the base, came back, km. No empty columns beside a team with many returns. Columns line up across teams and the total sits over the km it sums.
-- The three moments are a path: filled dot = place, ring = base, joined by a line, same marks as the map. Dates are "15/12 15:32", never weekdays. Say each fact once: no day blocks, no sentence repeating the columns.
+- One block per team: a tinted band with name, plate, supervisor, actions and total, then **one line per day**, read as the day happened: day, where and when it started, arrival and departure at the place, where and when it ended, km (`src/map/site-days.ts`). Never put two dates on the same line. What happens after midnight belongs to the next day's line; a base visit that is neither the start nor the end of the day shows under the moment it came before or after.
+- Marks are the map's: wine ring = base, filled dot = place, gray ring = anywhere else, joined by a line.
+- The km column adds up to the team total. The first day counts only the way back and the last only the way out, because those are the trips a hotel would have avoided; the line says so ("só a volta", "só a ida").
 - The map draws base → place in one color. Test this page with the side menu open: the table drops to about 750px.
 - **Km** go from the place to the base and back, detours left out (`commuteKm` in `src/map/day-trace.ts`). The hotel comparison is trip by trip and only shows with both costs filled in.
-- "Comparar dias" uses the same function, the same history of where the vehicle sleeps (`sleeps` from `/api/vehicle-day`), the same minimum km and the same marks. The two screens must never disagree.
+- "Comparar dias" uses the same function, the same history of where the vehicle sleeps (`sleeps` from `/api/vehicle-day`), the same minimum km and the same marks. The two screens must never disagree. Its panel reads the same way: each day from start to end with the same times and marks (`src/map/day-moments.ts`), and one line between days saying whether the team came back. Every time in it is a button that shows on the map where the vehicle was; when the tracker was silent, the notice says which time the position is from. The colored dots on the map are the stops of the day (filled = service, hollow = lunch): each has a balloon, a click, and a line in the day's stop list. Never draw a dot the screen cannot explain.
 - Bases are filters with a bar for their share. Every choice is remembered (`pegasus.repetition`).
 
 ## Controls

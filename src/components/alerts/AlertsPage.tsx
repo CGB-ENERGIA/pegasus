@@ -1,12 +1,17 @@
+import { useMemo, useState } from "react";
 import { formatDayLabel } from "../../format";
 import type { AnalysisViewId } from "../../map/analysis-views";
 import type { InboxTeam, SeenAlert } from "../../map/alert-inbox";
 import type { StopInsights } from "../../map/insights";
+import { ALL_TEAMS, TEAM_SCOPE_KEY, baseLabel, buildTeamNodes, inScope, readTeamScope, scopeInsights, scopeVehicles, toggleTeam, type TeamScope } from "../../map/team-scope";
+import { describeSelection } from "../../map/group-selection";
+import { plateKey } from "../../map/checklist";
 import type { Vehicle } from "../../types";
 import { Segmented } from "../controls";
 import { GateLoader } from "../GateLoader";
 import { AlertsAnalysis } from "./AlertsAnalysis";
 import { AlertsInbox } from "./AlertsInbox";
+import { TeamFilter } from "./TeamFilter";
 import "./alerts.css";
 
 export type AnalysisScope = "day" | "range" | "month";
@@ -63,12 +68,41 @@ export default function AlertsPage({ view, onView, period, inbox, seen, onSeen, 
   const analysis = view !== "todos";
   const live = period.day === null;
   const newest = [...period.days].reverse();
+
+  // O mesmo recorte de equipes vale para as duas abas, e fica lembrado.
+  const [scope, setScope] = useState<TeamScope>(() => readTeamScope(window.localStorage));
+  const choose = (next: TeamScope) => {
+    setScope(next);
+    try {
+      localStorage.setItem(TEAM_SCOPE_KEY, JSON.stringify(next));
+    } catch {
+      // Sem armazenamento: a escolha só não fica lembrada.
+    }
+  };
+  const fleet = useMemo(() => scopeVehicles(vehicles, [...insights.menosProdutivas, ...insights.perVehicle].map((row) => row.plate)), [insights, vehicles]);
+  const nodes = useMemo(() => buildTeamNodes(scope.base ? fleet.filter((vehicle) => inScope(vehicle, { groups: [], base: scope.base })) : fleet), [fleet, scope.base]);
+  const bases = useMemo(() => [...new Set(fleet.map((vehicle) => (vehicle.team?.base ?? "").trim().toUpperCase()))].filter(Boolean).sort((a, b) => baseLabel(a).localeCompare(baseLabel(b), "pt-BR")), [fleet]);
+  const filtered = scope.groups.length > 0 || scope.base !== null;
+  const chosen = useMemo(() => fleet.filter((vehicle) => inScope(vehicle, scope)), [fleet, scope]);
+  const kept = useMemo(() => new Set(chosen.map((vehicle) => plateKey(vehicle.plate))), [chosen]);
+  const scopedInbox = useMemo(() => (filtered ? inbox.filter((team) => kept.has(plateKey(team.vehicle.plate))) : inbox), [filtered, inbox, kept]);
+  const scopedInsights = useMemo(() => (filtered ? scopeInsights(insights, (plate) => kept.has(plate)) : insights), [filtered, insights, kept]);
+  const scopeText = [scope.groups.length ? describeSelection(scope.groups) : "", scope.base ? `base ${baseLabel(scope.base)}` : ""].filter(Boolean).join(", ");
   return (
     <section className="alerts-page alerts" aria-label="Alertas da operação">
       <header className="alerts-top">
         <h2>Alertas</h2>
         <Segmented label="Aba" value={analysis ? "analise" : "alertas"} onChange={(value) => onView(value === "alertas" ? "todos" : "resumo")} options={[{ value: "alertas", label: "Alertas do dia" }, { value: "analise", label: "Análise" }]} />
         <div className="alerts-period">
+          <TeamFilter nodes={nodes} groups={scope.groups} shown={chosen.length} total={fleet.length} onToggle={(key) => choose({ ...scope, groups: toggleTeam(scope.groups, key, fleet) })} onClear={() => choose({ ...scope, groups: [] })} />
+          <label className={`alerts-select${scope.base ? " is-filtered" : ""}`}>
+            <span className="sr-only">Base</span>
+            <select value={scope.base ?? ""} onChange={(event) => choose({ ...scope, base: event.target.value || null })}>
+              <option value="">Todas as bases</option>
+              {bases.map((code) => <option key={code} value={code}>{baseLabel(code)}</option>)}
+              {scope.base && !bases.includes(scope.base) ? <option value={scope.base}>{baseLabel(scope.base)}</option> : null}
+            </select>
+          </label>
           {analysis ? <Segmented label="Recorte da análise" value={period.scope} onChange={period.onScope} options={SCOPES} /> : null}
           {!analysis || period.scope === "day" ? (
             <label className="alerts-select">
@@ -111,9 +145,9 @@ export default function AlertsPage({ view, onView, period, inbox, seen, onSeen, 
       {error && !vehicles.length ? null : waiting && (!analysis || period.scope === "day") ? (
         <GateLoader label={period.day ? `Abrindo ${formatDayLabel(period.day)}` : "Buscando a operação ao vivo"} />
       ) : analysis ? (
-        <AlertsAnalysis insights={insights} view={view} onView={onView} live={live && period.scope === "day"} lastDay={newest[0] ?? null} onDay={period.onDay} loading={loading} failed={failed} onRetry={onRetryPeriod} placesReady={placesReady} vehicles={vehicles} onMap={onMap} onTrace={onTrace} />
+        <AlertsAnalysis insights={scopedInsights} scopeText={scopeText} onClearScope={() => choose(ALL_TEAMS)} view={view} onView={onView} live={live && period.scope === "day"} lastDay={newest[0] ?? null} onDay={period.onDay} loading={loading} failed={failed} onRetry={onRetryPeriod} placesReady={placesReady} vehicles={vehicles} onMap={onMap} onTrace={onTrace} />
       ) : (
-        <AlertsInbox inbox={inbox} seen={seen} onSeen={onSeen} live={live} dayLabel={period.day ? `${period.day.slice(8, 10)}/${period.day.slice(5, 7)}` : ""} now={now} onMap={onMap} />
+        <AlertsInbox inbox={scopedInbox} scopeText={scopeText} onClearScope={() => choose(ALL_TEAMS)} seen={seen} onSeen={onSeen} live={live} dayLabel={period.day ? `${period.day.slice(8, 10)}/${period.day.slice(5, 7)}` : ""} now={now} onMap={onMap} />
       )}
     </section>
   );

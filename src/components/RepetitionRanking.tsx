@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { GitCompareArrows, Map as MapIcon, MapPin, Search, X } from "lucide-react";
 import type { Vehicle } from "../types";
 import { BASES } from "../map/bases";
@@ -16,7 +16,8 @@ import {
   readChoices,
   type RepetitionChoices
 } from "../map/repetition-page";
-import { placeParts, rankRepetitions, type RepetitionApiRow, type RepetitionPair, type RepetitionSort } from "../map/repetition-rank";
+import { rankRepetitions, type RepetitionApiRow, type RepetitionPair, type RepetitionSort } from "../map/repetition-rank";
+import { clockOf, dayRows, type SiteDay } from "../map/site-days";
 import type { Theme } from "../theme/theme";
 import { COMPARE_MAX_DAYS, type CompareSelection } from "./DayCompare";
 import { GateLoader } from "./GateLoader";
@@ -76,18 +77,48 @@ function useStoredText(key: string) {
   return [text, update] as const;
 }
 
-/** Um momento da volta. O marcador é o mesmo do mapa: ponto cheio no local, anel na base. */
-function Moment({ label, at, detail, base = false }: { label: string; at: number; detail: string; base?: boolean }) {
-  const { date, time } = moment(at);
+
+/**
+ * Um ponto do dia. O marcador é o do mapa: anel vinho na base, ponto cheio no local, anel cinza em outro lugar.
+ * O rótulo só aparece no celular, onde não há cabeçalho de coluna.
+ */
+function Moment({ label, time, mark, children }: { label: string; time: string; mark: "base" | "site" | "other"; children: ReactNode }) {
   return (
     <div className="repetition__moment">
       <span className="repetition__label">{label}</span>
       <span className="repetition__when">
-        <i className={base ? "is-base" : ""} aria-hidden="true" />
-        <strong>{date}</strong> {time}
+        <i className={`is-${mark}`} aria-hidden="true" />
+        <strong>{time}</strong>
       </span>
-      <small>{detail}</small>
+      <small>{children}</small>
     </div>
+  );
+}
+
+const LEGS: Record<SiteDay["legs"], string> = { both: "ida e volta", back: "só a volta", out: "só a ida" };
+
+/** Um dia da equipe, do começo ao fim da jornada. */
+function DayLine({ row, sameDay }: { row: SiteDay; sameDay: boolean }) {
+  const via = (at: number | null) => (at === null ? null : <em>passou na {row.baseLabel} às {clockOf(row.day, at)}</em>);
+  return (
+    <li className="repetition__return">
+      <strong className={`repetition__day${sameDay ? " is-same" : ""}`}>{row.date}</strong>
+      <Moment label="Começou" time={row.carried ? "00:00" : clockOf(row.day, row.startAt)} mark={row.start.base ? "base" : "other"}>
+        {row.carried ? "já vinha rodando" : row.start.label}
+        {via(row.baseBefore)}
+      </Moment>
+      <Moment label="No local" time={`${clockOf(row.day, row.arriveAt)} às ${clockOf(row.day, row.leaveAt)}`} mark="site">
+        {row.site.label}, ficou {hours(row.minutes)}{(row.leaveAt - row.arriveAt) / 60_000 - row.minutes > 30 ? " no total" : ""}
+      </Moment>
+      <Moment label="Terminou" time={row.continues ? "24:00" : clockOf(row.day, row.endAt)} mark={row.end.base ? "base" : "other"}>
+        {row.continues ? "seguiu depois da meia-noite" : row.end.label}
+        {via(row.baseAfter)}
+      </Moment>
+      <div className="repetition__km" title={row.legs === "both" ? undefined : row.legs === "back" ? "A ida do primeiro dia não entra na conta: ela aconteceria de qualquer jeito" : "A volta do último dia não entra na conta: ela aconteceria de qualquer jeito"}>
+        <strong>{km(row.km)}</strong>
+        <small>{LEGS[row.legs]}</small>
+      </div>
+    </li>
   );
 }
 
@@ -271,17 +302,19 @@ export function RepetitionRanking({ vehicles, theme, onCompare }: Props) {
             {shown.length ? (
               <div className="repetition__table">
                 <div className="repetition__head" aria-hidden="true">
-                  <span>Local</span>
-                  <span>Saiu do local</span>
-                  <span>Esteve na base</span>
-                  <span>Voltou ao local</span>
-                  <span>Ida e volta</span>
+                  <span>Dia</span>
+                  <span>Começou</span>
+                  <span>No local</span>
+                  <span>Terminou</span>
+                  <span>Base e local</span>
                 </div>
                 <ol ref={list} className="repetition__list">
                   {shown.map((entry) => {
                     const { id, plate, name } = entry.row;
                     const vehicle = byPlate.get(plateKey(plate));
                     const team = vehicle?.team;
+                    const rows = dayRows(entry.pairs);
+                    const saving = hotelVerdict([entry], perKm, nightlyCost)?.saving;
                     return (
                       <li key={id} data-id={id} className={`repetition__row${id === chosenId ? " is-chosen" : ""}`} onMouseEnter={() => setHovered(id)} onMouseLeave={() => setHovered(null)}>
                         <div className="repetition__team">
@@ -306,28 +339,11 @@ export function RepetitionRanking({ vehicles, theme, onCompare }: Props) {
                           <div className="repetition__sum">
                             <strong>{km(entry.totalKm)}</strong>
                             <small>{count(entry.pairs.length, "volta", "voltas")}<span> em {entry.days} dias</span></small>
+                            {perKm ? <small>{brl(entry.totalKm * perKm)}{saving ? <span className="repetition__save" title="Quanto dormir perto do local sairia mais barato, nas voltas em que compensa"> hotel −{brl(saving)}</span> : null}</small> : null}
                           </div>
                         </div>
                         <ul className="repetition__returns">
-                          {entry.pairs.map((pair) => {
-                            const place = placeParts(pair.site.label);
-                            const saving = hotelVerdict([{ ...entry, pairs: [pair] }], perKm, nightlyCost)?.saving;
-                            return (
-                              <li key={pair.leftAt} className="repetition__return">
-                                <div className="repetition__place">
-                                  <strong>{place.town}</strong>
-                                  {place.away ? <small>{place.away}</small> : null}
-                                </div>
-                                <Moment label="Saiu do local" at={pair.leftAt} detail={`ficou ${hours(pair.minutes[0])}`} />
-                                <Moment label="Esteve na base" base at={pair.baseAt} detail={pair.base.label.replace("Base ", "")} />
-                                <Moment label="Voltou ao local" at={pair.backAt} detail={`ficou ${hours(pair.minutes[1])}`} />
-                                <div className="repetition__km">
-                                  <strong>{km(pair.shuttleKm)}</strong>
-                                  {saving ? <small className="repetition__save" title="Quanto um hotel perto do local sairia mais barato">hotel −{brl(saving)}</small> : perKm ? <small>{brl(pair.shuttleKm * perKm)}</small> : null}
-                                </div>
-                              </li>
-                            );
-                          })}
+                          {rows.map((row, index) => <DayLine key={row.key} row={row} sameDay={row.day === rows[index - 1]?.day} />)}
                         </ul>
                       </li>
                     );

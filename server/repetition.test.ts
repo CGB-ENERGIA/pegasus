@@ -42,7 +42,12 @@ test("equipe que voltou à base e ao mesmo local em dias seguidos entra, com os 
     expect(pair.shuttleKm).toBeGreaterThan(55);
     expect(pair.shuttleKm).toBeLessThan(65);
   }
-  expect(rows[0].pairs[0]).toMatchObject({ leftAt: at(D[0], "16:00"), baseAt: at(D[0], "17:00"), backAt: at(D[1], "08:00"), minutes: [480, 480] });
+  expect(rows[0].pairs[0]).toMatchObject({ leftAt: at(D[0], "16:00"), baseAt: at(D[0], "17:00"), backAt: at(D[1], "08:00") });
+  expect(rows[0].pairs[0].days).toEqual([
+    { startAt: at(D[0], "07:00"), start: { label: "Base Bacabal", base: true }, arriveAt: at(D[0], "08:00"), leaveAt: at(D[0], "16:00"), endAt: at(D[0], "17:00"), end: { label: "Base Bacabal", base: true }, minutes: 480 },
+    { startAt: at(D[1], "07:00"), start: { label: "Base Bacabal", base: true }, arriveAt: at(D[1], "08:00"), leaveAt: at(D[1], "16:00"), endAt: at(D[1], "17:00"), end: { label: "Base Bacabal", base: true }, minutes: 480 }
+  ]);
+  expect(rows[0].pairs[0].kmBack + rows[0].pairs[0].kmOut).toBeCloseTo(rows[0].pairs[0].shuttleKm, 1);
 });
 
 test("equipe que mudou de região a cada dia não entra", () => {

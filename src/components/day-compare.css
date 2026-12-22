@@ -326,25 +326,33 @@
 
 .compare-day {
   display: flex;
-  align-items: flex-start;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 0 10px;
 }
 
 .compare-day.is-off {
   opacity: 0.5;
 }
 
-.compare-day strong {
-  display: block;
-  font-size: 12px;
+.compare-day__title {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  align-items: baseline;
+  justify-content: space-between;
+  min-height: 28px;
+  margin: 0;
+  line-height: 28px;
+}
+
+.compare-day__title strong {
+  font-size: 13px;
+  font-weight: 650;
 }
 
 .compare-day small {
-  display: block;
-  margin-top: 2px;
   color: var(--chalk-muted);
-  font-size: 11px;
-  line-height: 1.45;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -367,100 +375,233 @@
   color: var(--chalk);
 }
 
-.compare-pair {
-  margin: 2px 0 8px 36px;
-  padding: 8px 10px;
-  font-size: 12px;
-  background: rgb(var(--ink-rgb) / 0.03);
-  border: 1px solid var(--asphalt-700);
-  border-radius: 9px;
-}
-
-.compare-pair.is-returned {
-  border-color: var(--selected-line);
-}
-
-.compare-pair strong {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 12px;
-}
-
-.compare-pair strong small {
-  color: var(--chalk-muted);
-  white-space: nowrap;
-  font-weight: 500;
-}
-
-.compare-pair p {
-  margin: 5px 0 0;
-  color: var(--chalk-muted);
-  line-height: 1.45;
-}
-
-.compare-pair b,
-.compare-panel__summary b {
+.compare-panel__summary b,
+.compare-link b {
   color: var(--chalk);
   font-weight: 650;
   font-variant-numeric: tabular-nums;
 }
 
-/* O trajeto da volta, com os marcadores do mapa: ponto cheio no local, anel na base. */
-.compare-proof {
-  margin: 7px 0 0;
+/* O dia do começo ao fim, com os marcadores do mapa: anel na base, ponto cheio no local, anel cinza em outro lugar. */
+.compare-day__empty,
+.compare-moments {
+  flex-basis: 100%;
+}
+
+.compare-moments {
+  margin: 8px 0 0 4px;
   padding: 0;
-  color: var(--chalk-muted);
-  line-height: 1.35;
+  font-size: 12px;
+  line-height: 1.4;
   list-style: none;
 }
 
-.compare-proof li {
+.compare-moments li {
   position: relative;
   display: grid;
-  grid-template-columns: 78px 1fr;
+  grid-template-columns: 90px 1fr;
   gap: 8px;
   padding: 0 0 7px 17px;
 }
 
-.compare-proof li:last-child {
+.compare-moments li:last-child {
   padding-bottom: 0;
 }
 
-.compare-proof li::before {
+.compare-moments li::before {
   position: absolute;
-  top: 3px;
+  top: 4px;
   left: 0;
   width: 5px;
   height: 5px;
-  background: #b82054;
   border: 2px solid #b82054;
   border-radius: 50%;
   content: "";
 }
 
-.compare-proof li.is-base::before {
-  background: transparent;
+.compare-moments li.is-site::before {
+  background: #b82054;
 }
 
-.compare-proof li:not(:last-child)::after {
+.compare-moments li.is-other::before {
+  border-color: var(--chalk-faint);
+}
+
+.compare-moments li:not(:last-child)::after {
   position: absolute;
-  top: 15px;
-  bottom: -1px;
+  top: 16px;
+  bottom: -2px;
   left: 3.5px;
   width: 2px;
   background: color-mix(in srgb, #b82054 38%, transparent);
   content: "";
 }
 
-.compare-proof li > span:first-child {
+.compare-moments__times {
+  white-space: nowrap;
+}
+
+.compare-moments button {
+  padding: 0;
   color: var(--chalk);
+  font: inherit;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  background: none;
+  border: 0;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+/* A linha inteira leva ao primeiro horário; o segundo fica por cima, com o alvo só dele. */
+.compare-moments button:first-child::after {
+  position: absolute;
+  inset: -2px -6px 5px;
+  border-radius: 6px;
+  content: "";
+}
+
+.compare-moments li:last-child button:first-child::after {
+  bottom: -2px;
+}
+
+.compare-moments button + button,
+.compare-moments button:not(:first-child) {
+  position: relative;
+  z-index: 1;
+}
+
+.compare-moments li:hover button:first-child::after {
+  background: rgb(var(--ink-rgb) / 0.05);
+}
+
+.compare-moments button:hover,
+.compare-moments button[aria-pressed="true"] {
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.compare-moments li.is-shown::before {
+  outline: 3px solid color-mix(in srgb, #b82054 28%, transparent);
+}
+
+.compare-moments span {
+  color: var(--chalk-muted);
+}
+
+/* As paradas do dia, com o mesmo ponto colorido do mapa: cheio no serviço, vazado no almoço. */
+.compare-stops {
+  flex-basis: 100%;
+  margin: 6px 0 0;
+}
+
+.compare-stops__toggle {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  min-height: 26px;
+  padding: 0;
+  color: var(--accent-text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.compare-stops__toggle svg {
+  transition: transform 160ms var(--ease);
+}
+
+.compare-stops__toggle[aria-expanded="false"] svg {
+  transform: rotate(-90deg);
+}
+
+.compare-stops ol {
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.compare-stops li button {
+  display: grid;
+  grid-template-columns: 10px 86px 1fr;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  min-height: 28px;
+  padding: 0 6px 0 4px;
+  color: var(--chalk-muted);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.compare-stops li button::before {
+  width: 6px;
+  height: 6px;
+  background: var(--day-color);
+  border: 2px solid var(--day-color);
+  border-radius: 50%;
+  content: "";
+}
+
+.compare-stops li.is-meal button::before {
+  background: transparent;
+}
+
+.compare-stops li button:hover {
+  background: rgb(var(--ink-rgb) / 0.05);
+}
+
+.compare-stops li button[aria-pressed="true"] {
+  color: var(--selected-text);
+  background: var(--selected-bg);
+}
+
+.compare-stops strong {
+  color: var(--chalk);
+  font-weight: 600;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
-.compare-pair .compare-proof strong {
-  display: inline;
+.compare-stops li button[aria-pressed="true"] strong {
+  color: inherit;
+}
+
+/* Entre um dia e o outro: uma linha, alinhada ao texto do dia. */
+.compare-link {
+  display: flex;
+  gap: 7px;
+  align-items: flex-start;
+  margin: 6px 0 14px;
+  color: var(--chalk-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.compare-link svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+.compare-link.is-returned:not(.is-below) {
+  padding: 7px 10px;
+  color: var(--chalk-muted);
+  background: var(--selected-bg);
+  border: 1px solid var(--selected-line);
+  border-radius: 8px;
+}
+
+.compare-link.is-returned:not(.is-below) svg {
+  color: var(--accent-text);
 }
 
 .time-menu .time-menu-compare {
@@ -472,12 +613,44 @@
 }
 
 @media (max-width: 760px) {
+  /* O painel ocupa a parte de baixo: o aviso do ponto sobe. */
+  .map-area.is-comparing .point-focus {
+    top: 12px;
+    right: 8px;
+    bottom: auto;
+    left: 8px;
+    width: auto;
+    max-width: none;
+    transform: none;
+  }
+
+  .compare-stops__toggle,
+  .compare-stops li button {
+    min-height: 40px;
+  }
+
   .compare-panel {
     top: auto;
     right: 8px;
     bottom: 8px;
     max-height: 46%;
     width: calc(100% - 16px);
+  }
+}
+
+/* O aviso pode ter duas linhas: cortar esconderia o que ele diz sobre o horário. */
+.map-area.is-comparing .point-focus span {
+  flex: 1;
+  line-height: 1.4;
+  white-space: normal;
+}
+
+/* No meio do mapa que sobra ao lado do painel. */
+@media (min-width: 761px) {
+  .map-area.is-comparing .point-focus {
+    left: calc(50% - 196px);
+    width: max-content;
+    max-width: calc(100% - 424px);
   }
 }
 

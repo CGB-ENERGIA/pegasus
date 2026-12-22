@@ -1,16 +1,17 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Eye, EyeOff, Info, X } from "lucide-react";
+import { ArrowDown, ChevronDown, Eye, EyeOff, Info, X } from "lucide-react";
 import type { Coordinate, FuelStation, Hotel, StopPoint } from "../types";
 import { annotateStopsWithBases } from "../map/bases";
-import { compareDays, type DaySummary, type DayTrace, type PairSummary } from "../map/day-compare";
+import { compareDays, type ComparedDay, type DaySummary, type DayTrace, type PairSummary } from "../map/day-compare";
+import { stopsTitle, type MomentPoint } from "../map/day-moments";
 import type { Place } from "../map/day-trace";
 import { annotateStopsWithFuel } from "../map/fuel";
 import { annotateStopsWithHotels } from "../map/hotels";
 import { ruleTrace, type RawDay } from "../map/rule-trace";
 import { formatWorkdayDuration, markWorkday } from "../map/workday";
 import { plateKey } from "../map/checklist";
-import { CHOICES_KEY, MIN_KM_OPTIONS, hours, moment, readChoices, type RepetitionChoices } from "../map/repetition-page";
+import { CHOICES_KEY, MIN_KM_OPTIONS, hours, readChoices, type RepetitionChoices } from "../map/repetition-page";
 import { DayInsightsModal } from "./DayInsightsModal";
 import type { CompareLayer } from "./OperationsMap";
 import "./day-compare.css";
@@ -38,7 +39,6 @@ export interface CompareSelection {
 
 const shortDay = (day: string) => `${day.slice(8, 10)}/${day.slice(5, 7)}`;
 const normalize = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-const clock = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Fortaleza" });
 const km = (value: number) => `${value.toLocaleString("pt-BR", { maximumFractionDigits: 1, minimumFractionDigits: value < 10 ? 1 : 0 })} km`;
 // ---------------------------------------------------------------------------------------------
 // Dados
@@ -83,7 +83,7 @@ export function useDayCompare(selection: CompareSelection | null, hotels: Hotel[
   }, [key]);
 
   return useMemo(() => {
-    if (!selection || !loaded || loaded.key !== key) return { loading: Boolean(selection), traces: [] as DayTrace[], missing: [] as string[], days: [] as DaySummary[], pairs: [] as PairSummary[] };
+    if (!selection || !loaded || loaded.key !== key) return { loading: Boolean(selection), traces: [] as DayTrace[], missing: [] as string[], days: [] as ComparedDay[], pairs: [] as PairSummary[] };
     const traces: DayTrace[] = [];
     const missing: string[] = [];
     for (const raw of loaded.days) {
@@ -105,13 +105,21 @@ export function useDayCompare(selection: CompareSelection | null, hotels: Hotel[
 }
 
 /** O que o mapa desenha: um traçado por dia, com onde acordou, onde dormiu e as paradas de trabalho. */
-export function compareLayers(selectionDays: string[], traces: DayTrace[], days: DaySummary[], hidden: ReadonlySet<string>): CompareLayer[] {
+export function compareLayers(selectionDays: string[], traces: DayTrace[], days: ComparedDay[], hidden: ReadonlySet<string>): CompareLayer[] {
   const sorted = [...selectionDays].sort();
   return sorted.flatMap((day, index): CompareLayer[] => {
     const trace = traces.find((item) => item.day === day);
     const summary = days.find((item) => item.day === day);
     if (!trace || hidden.has(day)) return [];
-    const points: CompareLayer["points"] = (summary?.workStops ?? []).map((stop) => ({ latitude: stop.latitude, longitude: stop.longitude, kind: "stop", label: "" }));
+    const points: CompareLayer["points"] = (summary?.stops ?? []).map((stop) => ({
+      latitude: stop.latitude,
+      longitude: stop.longitude,
+      kind: stop.kind === "meal" ? "meal" : "stop",
+      label: "",
+      at: stop.at,
+      title: stop.kind === "meal" ? "Almoço" : "Parada de serviço",
+      detail: `${shortDay(day)}, ${stop.time} às ${stop.until}, ficou ${hours(stop.minutes)}`
+    }));
     if (summary?.wake) points.push({ ...summary.wake, kind: "wake", label: "" });
     if (summary?.bed) points.push({ ...summary.bed, kind: "bed", label: `${shortDay(day)} dorme` });
     return [{ day, color: COMPARE_COLORS[index % COMPARE_COLORS.length], route: trace.route, points }];
@@ -283,63 +291,44 @@ export function CompareModal({ vehicles, availableDays, initialPlate, initialDay
 interface PanelProps {
   selection: CompareSelection;
   loading: boolean;
-  days: DaySummary[];
+  days: ComparedDay[];
   pairs: PairSummary[];
   missing: string[];
   hidden: ReadonlySet<string>;
   onToggleDay: (day: string) => void;
+  /** Horário mostrado no mapa. */
+  shownAt: number | null;
+  /** null volta ao percurso inteiro. */
+  onShow: (point: MomentPoint | null) => void;
   onClose: () => void;
   onChange: () => void;
   formatDay: (day: string) => string;
 }
 
-const PAIR_TITLE: Record<PairSummary["verdict"], string> = {
-  returned: "Voltou à base e ao mesmo local",
-  same: "Mesmo local, sem volta à base",
-  changed: "Mudou de local",
-  unknown: "Sem dados"
-};
-const SLEPT = { base: "na base", hotel: "em hotel", other: "em outro lugar" } as const;
-
-/** Um momento da volta, com o mesmo marcador da Repetição de região: ponto cheio no local, anel na base. */
-function Step({ at, base = false, children }: { at: number; base?: boolean; children: ReactNode }) {
-  const { date, time } = moment(at);
-  return (
-    <li className={base ? "is-base" : ""}>
-      <span><strong>{date}</strong> {time}</span>
-      <span>{children}</span>
-    </li>
-  );
-}
-
-function PairNote({ pair, minKm }: { pair: PairSummary; minKm: number }) {
-  const { proof, minutes } = pair;
-  if (pair.verdict === "unknown") return <p>Sem trabalho nos dois dias para comparar.</p>;
-  if (proof)
+/** O que aconteceu entre um dia e o seguinte, numa linha. */
+function pairText(pair: PairSummary, minKm: number): ReactNode {
+  if (pair.proof)
     return (
       <>
-        <ol className="compare-proof">
-          <Step at={proof.leftAt}>saiu do local, ficou {hours(proof.minutes[0])}</Step>
-          <Step at={proof.baseAt} base>esteve na Base {proof.base.name}</Step>
-          <Step at={proof.backAt}>voltou ao local, ficou {hours(proof.minutes[1])}</Step>
-        </ol>
-        <p>
-          <b>{km(proof.km)}</b> de ida e volta{proof.km < minKm ? `, abaixo dos ${minKm} km escolhidos` : ""}.
-          {proof.km >= minKm && pair.hotelNear ? ` Hotel mais perto do local: ${pair.hotelNear.name} (${km(pair.hotelNear.km)}).` : ""}
-        </p>
+        <b>Voltou à base e ao mesmo local</b>, {km(pair.proof.km)}{pair.proof.km < minKm ? ` (abaixo de ${minKm} km)` : ""}
       </>
     );
-  if (pair.verdict === "same")
-    return (
-      <p>
-        Ficou {hours(minutes![0])} no primeiro dia e {hours(minutes![1])} no segundo.{" "}
-        {pair.consecutive ? `Não há parada na base entre os dois${pair.slept ? `; dormiu ${SLEPT[pair.slept]}` : ""}.` : "Os dias não são seguidos."}
-      </p>
-    );
-  return <p>{(pair.centerKm ?? 0) < 2 ? "Trabalhou perto do dia anterior, mas com pouco tempo no mesmo local para valer como volta." : `O trabalho ficou a ${km(pair.centerKm ?? 0)} do dia anterior.`}</p>;
+  if (pair.verdict === "same") return pair.consecutive ? "Mesmo local, sem volta à base" : "Mesmo local, em dias não seguidos";
+  if (pair.verdict === "unknown") return "Sem trabalho nos dois dias para comparar";
+  return (pair.centerKm ?? 0) < 2 ? "Perto do dia anterior, com pouco tempo no mesmo local" : `Mudou de local: trabalho a ${km(pair.centerKm ?? 0)} do dia anterior`;
 }
 
-export function ComparePanel({ selection, loading, days, pairs, missing, hidden, onToggleDay, onClose, onChange, formatDay }: PanelProps) {
+const OPEN_DAYS_KEY = "pegasus.compareStops";
+function readOpenDays(): string[] {
+  try {
+    const saved = JSON.parse(localStorage.getItem(OPEN_DAYS_KEY) ?? "[]") as unknown;
+    return Array.isArray(saved) ? saved.filter((day): day is string => typeof day === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+export function ComparePanel({ selection, loading, days, pairs, missing, hidden, onToggleDay, shownAt, onShow, onClose, onChange, formatDay }: PanelProps) {
   const sortedDays = [...selection.days].sort();
   const [infoOpen, setInfoOpen] = useState(false);
   const infoButton = useRef<HTMLButtonElement>(null);
@@ -357,8 +346,20 @@ export function ComparePanel({ selection, loading, days, pairs, missing, hidden,
       // Sem armazenamento: a escolha vale só enquanto o painel está aberto.
     }
   };
+  // Dias com a lista de paradas aberta: volta como ficou.
+  const [openDays, setOpenDays] = useState<string[]>(readOpenDays);
+  const toggleStops = (day: string) => {
+    const next = openDays.includes(day) ? openDays.filter((item) => item !== day) : [...openDays, day].slice(-30);
+    setOpenDays(next);
+    try {
+      localStorage.setItem(OPEN_DAYS_KEY, JSON.stringify(next));
+    } catch {
+      // Sem armazenamento: vale só enquanto o painel está aberto.
+    }
+  };
   const returns = pairs.filter((pair) => pair.proof && pair.proof.km >= minKm);
   const totalKm = returns.reduce((sum, pair) => sum + pair.proof!.km, 0);
+  const hotels = [...new Map(returns.flatMap((pair) => (pair.hotelNear ? [[pair.hotelNear.name, pair.hotelNear] as const] : []))).values()];
 
   return (
     <aside className="compare-panel" aria-label="Comparação de dias">
@@ -388,6 +389,7 @@ export function ComparePanel({ selection, loading, days, pairs, missing, hidden,
       {!loading && returns.length > 0 ? (
         <p className="compare-panel__summary">
           Voltou à base e ao mesmo local no dia seguinte <b>{returns.length} {returns.length === 1 ? "vez" : "vezes"}</b>. Rodou <b>{km(totalKm)}</b> {returns.length === 1 ? "nessa ida e volta" : "nessas idas e voltas"}.
+          {hotels.length ? ` Hotel mais perto do local: ${hotels.map((hotel) => `${hotel.name} (${km(hotel.km)})`).join(", ")}.` : ""}
         </p>
       ) : null}
       {!loading && missing.length > 0 ? <p className="compare-panel__state">Sem percurso em {missing.map(shortDay).join(", ")}.</p> : null}
@@ -400,13 +402,10 @@ export function ComparePanel({ selection, loading, days, pairs, missing, hidden,
           return (
             <li key={day}>
               {pair ? (
-                <div className={`compare-pair is-${pair.verdict}`}>
-                  <strong>
-                    {PAIR_TITLE[pair.verdict]}
-                    <small>{shortDay(pair.from)} → {shortDay(pair.to)}</small>
-                  </strong>
-                  <PairNote pair={pair} minKm={minKm} />
-                </div>
+                <p className={`compare-link is-${pair.verdict}${pair.proof && pair.proof.km < minKm ? " is-below" : ""}`} title={pair.proof ? "Km do local até a base e da base até o local" : undefined}>
+                  <ArrowDown size={14} aria-hidden="true" />
+                  <span>{pairText(pair, minKm)}</span>
+                </p>
               ) : null}
               <div className={`compare-day ${off ? "is-off" : ""}`}>
                 <button
@@ -420,19 +419,68 @@ export function ComparePanel({ selection, loading, days, pairs, missing, hidden,
                   <i aria-hidden="true" />
                   {off ? <EyeOff size={14} aria-hidden="true" /> : <Eye size={14} aria-hidden="true" />}
                 </button>
-                <div>
+                <p className="compare-day__title">
                   <strong>{formatDay(day)}</strong>
-                  {summary ? (
-                    <small>
-                      {km(summary.km)}
-                      {summary.workday ? ` · ${clock.format(summary.workday.start)}${summary.workday.end ? `–${clock.format(summary.workday.end)}` : ""} · ${formatWorkdayDuration(summary.workday.minutes)}` : ""}
-                      <br />
-                      Acordou: {summary.wakeLabel} · Dormiu: {summary.bedLabel}
-                    </small>
-                  ) : (
-                    <small>{loading ? "Carregando…" : "Sem percurso neste dia."}</small>
-                  )}
-                </div>
+                  {summary ? <small>{km(summary.km)}{summary.workday ? ` · ${formatWorkdayDuration(summary.workday.minutes)}` : ""}</small> : null}
+                </p>
+                {summary ? (
+                    <ol className="compare-moments">
+                      {summary.moments.map((moment, step) => (
+                        <li key={step} className={`is-${moment.mark}${moment.points.some((point) => point.at === shownAt) ? " is-shown" : ""}`}>
+                          <span className="compare-moments__times">
+                            {moment.points.map((point, order) => (
+                              <Fragment key={point.at}>
+                                {order ? " às " : null}
+                                <button
+                                  type="button"
+                                  aria-pressed={shownAt === point.at}
+                                  aria-label={`Mostrar no mapa: ${point.label}`}
+                                  title="Mostrar no mapa onde o veículo estava"
+                                  onClick={() => {
+                                    if (off) onToggleDay(day);
+                                    onShow(shownAt === point.at ? null : point);
+                                  }}
+                                >
+                                  {point.time}
+                                </button>
+                              </Fragment>
+                            ))}
+                          </span>
+                          <span>{moment.text}</span>
+                        </li>
+                      ))}
+                    </ol>
+                ) : (
+                  <small className="compare-day__empty">{loading ? "Carregando…" : "Sem percurso neste dia."}</small>
+                )}
+                {summary?.stops.length ? (
+                  <div className="compare-stops">
+                    <button type="button" className="compare-stops__toggle" aria-expanded={openDays.includes(day)} onClick={() => toggleStops(day)}>
+                      <ChevronDown size={14} aria-hidden="true" />
+                      {stopsTitle(summary.stops)}
+                    </button>
+                    {openDays.includes(day) ? (
+                      <ol style={{ "--day-color": color } as React.CSSProperties}>
+                        {summary.stops.map((stop) => (
+                          <li key={stop.at} className={`is-${stop.kind}`}>
+                            <button
+                              type="button"
+                              aria-pressed={shownAt === stop.at}
+                              title="Mostrar no mapa"
+                              onClick={() => {
+                                if (off) onToggleDay(day);
+                                onShow(shownAt === stop.at ? null : stop);
+                              }}
+                            >
+                              <strong>{stop.time} às {stop.until}</strong>
+                              <span>{stop.kind === "meal" ? "almoço" : "ficou"} {hours(stop.minutes)}</span>
+                            </button>
+                          </li>
+                        ))}
+                      </ol>
+                    ) : null}
+                  </div>
+                ) : null}
               </div>
             </li>
           );

@@ -17,10 +17,11 @@ export function selectionPath(vehicle: Selectable): string[] {
   return parts.map((_, index) => parts.slice(0, index + 1).join("/"));
 }
 
-export function filterBySelection<T extends Selectable>(vehicles: T[], selection: readonly string[]): T[] {
+/** `pathOf` troca a árvore: a página de Alertas põe as motos à parte. */
+export function filterBySelection<T extends Selectable>(vehicles: T[], selection: readonly string[], pathOf: (vehicle: T) => string[] = selectionPath): T[] {
   if (!selection.length) return vehicles;
   const selected = new Set(selection);
-  return vehicles.filter((vehicle) => selectionPath(vehicle).some((key) => selected.has(key)));
+  return vehicles.filter((vehicle) => pathOf(vehicle).some((key) => selected.has(key)));
 }
 
 const isInside = (key: string, ancestor: string) => key.startsWith(`${ancestor}/`);
@@ -35,8 +36,8 @@ export function selectionState(key: string, selection: readonly string[]): Selec
  * Marca ou desmarca um nó. Marcar um pai absorve os filhos; marcar o último filho vira o pai;
  * desmarcar um filho de um pai marcado mantém os irmãos. `vehicles` diz quais filhos existem.
  */
-export function toggleSelection(selection: readonly string[], key: string, vehicles: Selectable[]): string[] {
-  const paths = vehicles.map(selectionPath);
+export function toggleSelection<T extends Selectable>(selection: readonly string[], key: string, vehicles: T[], pathOf: (vehicle: T) => string[] = selectionPath): string[] {
+  const paths = vehicles.map((vehicle) => pathOf(vehicle));
   const childrenOf = (parent: string) => [
     ...new Set(
       paths.flatMap((path) => {

@@ -1,6 +1,7 @@
 import type { Hotel } from "../src/types";
 import { baseReturn, usualBeds } from "../src/map/base-return";
 import { summarizeDays } from "../src/map/day-compare";
+import { UNNAMED, pairDay } from "../src/map/day-moments";
 import type { DayTrace, Place } from "../src/map/day-trace";
 import type { RepetitionPair } from "../src/map/repetition-rank";
 import { RULE_HOTELS, ruleTrace, type RawDay } from "../src/map/rule-trace";
@@ -22,7 +23,6 @@ const rounded = ({ latitude, longitude }: { latitude: number; longitude: number 
   latitude: Number(latitude.toFixed(5)),
   longitude: Number(longitude.toFixed(5))
 });
-const UNNAMED = "local sem cidade por perto";
 
 export interface RepetitionRow {
   id: string;
@@ -56,17 +56,20 @@ export function rankRepetition(vehicles: VehicleDays[], hotels: Hotel[]): Repeti
     const pairs = traces.slice(1).flatMap((trace, index): RepetitionPair[] => {
       const proof = baseReturn(traces[index], trace, sleeps);
       if (!proof) return [];
-      const { site, base, leftAt, baseAt, backAt, km, minutes } = proof;
+      const { site, base, leftAt, baseAt, backAt, kmBack, kmOut, minutes, stays } = proof;
+      const [back, out] = [Number(kmBack.toFixed(1)), Number(kmOut.toFixed(1))];
       return [{
         from: traces[index].day,
         to: trace.day,
-        shuttleKm: Number(km.toFixed(1)),
+        shuttleKm: Number((back + out).toFixed(1)),
+        kmBack: back,
+        kmOut: out,
         base: { ...rounded(base), label: `Base ${base.name}` },
         site: { ...rounded(site), label: placeName(site) ?? UNNAMED },
         leftAt,
         baseAt,
         backAt,
-        minutes: [Math.round(minutes[0]), Math.round(minutes[1])]
+        days: [pairDay(traces[index], stays[0], minutes[0], hotels), pairDay(trace, stays[1], minutes[1], hotels)]
       }];
     });
     if (!pairs.length) continue;

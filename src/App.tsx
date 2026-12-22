@@ -42,7 +42,7 @@ import {
 import { buildFuelAudit } from "./map/fuel-audit";
 import { SEEN_KEY, attentionCount, buildInbox, readSeen, type SeenAlert } from "./map/alert-inbox";
 import type { AnalysisViewId } from "./map/analysis-views";
-import { eventFromStop, mergeOutsideField, stayMinutes, type AnalyticsEventRow, type RangeAnalyticsPayload, type StopInsightRow, type StopInsights } from "./map/insights";
+import { eventFromStop, mergeOutsideField, stayMinutes, totalsByPlate, type AnalyticsEventRow, type RangeAnalyticsPayload, type StopInsightRow, type StopInsights } from "./map/insights";
 import { formatDayLabel, formatDurationMinutes, formatEventTime, formatMonthLabel, formatNumber } from "./format";
 import type { AnalysisScope } from "./components/alerts/AlertsPage";
 import { vehicleMoved } from "./map/movement";
@@ -110,6 +110,7 @@ import {
   type CompareSelection,
   type CompareVehicleOption
 } from "./components/DayCompare";
+import type { MomentPoint } from "./map/day-moments";
 import { readViewState, writeViewState } from "./map/view-state";
 import { isAllStatusSelected, type StatusId } from "./map/status-filter";
 import { distanceToRouteMeters } from "./map/plan-deviation";
@@ -326,7 +327,6 @@ export default function App() {
   const [analysisTo, setAnalysisTo] = useState<string | null>(initialView.analysisTo);
   const [analysisMonth, setAnalysisMonth] = useState<string | null>(initialView.analysisMonth);
   const [rangeAnalytics, setRangeAnalytics] = useState<RangeAnalyticsPayload | null>(null);
-  const [rangeLoading, setRangeLoading] = useState(false);
   const [rangeFailed, setRangeFailed] = useState(false);
   const [rangeTry, setRangeTry] = useState(0);
   const [timeRange, setTimeRange] = useState<"today" | "4h" | "1h" | string>(initialView.timeRange);
@@ -470,15 +470,17 @@ export default function App() {
     setTeamPanelOpen(false);
     setActiveSection("operacao");
   };
+  // Sair de um ponto da comparação volta a enquadrar os dias.
+  const [compareFit, setCompareFit] = useState(0);
   const compareMap = useMemo(
     () =>
       compare
         ? {
-            key: `${compare.plate}|${compare.days.join(",")}|${compareData.loading ? "load" : "ok"}`,
+            key: `${compare.plate}|${compare.days.join(",")}|${compareData.loading ? "load" : "ok"}|${compareFit}`,
             days: compareLayers(compare.days, compareData.traces, compareData.days, compareHidden.hidden)
           }
         : null,
-    [compare, compareData.days, compareData.loading, compareData.traces, compareHidden.hidden]
+    [compare, compareData.days, compareData.loading, compareData.traces, compareFit, compareHidden.hidden]
   );
   useEffect(() => {
     let cancelled = false;
@@ -1151,7 +1153,6 @@ export default function App() {
   useEffect(() => {
     if (analysisScope === "day") {
       setRangeAnalytics((current) => (current ? null : current));
-      setRangeLoading(false);
       return;
     }
 
@@ -1161,8 +1162,9 @@ export default function App() {
     const to = analysisScope === "month" ? month?.to ?? analysisTo : analysisTo;
     if (!from || !to) return;
 
+    // Outro período: o que está na tela não é dele. O mesmo, relido a cada atualização, troca sem apagar nada.
+    setRangeAnalytics((current) => (current?.from === from && current.to === to ? current : null));
     const controller = new AbortController();
-    setRangeLoading(true);
     setRangeFailed(false);
 
     const loadAnalytics = async () => {
@@ -1179,7 +1181,6 @@ export default function App() {
         let payload = await loadAnalytics();
         if (controller.signal.aborted) return;
         setRangeAnalytics(payload);
-        setRangeLoading(false);
 
         for (let attempt = 0; attempt < 20 && payload.placesReady === false; attempt += 1) {
           await new Promise((resolve) => window.setTimeout(resolve, 2000));
@@ -1190,8 +1191,7 @@ export default function App() {
         }
       } catch {
         if (!controller.signal.aborted) {
-          setRangeAnalytics(null);
-          setRangeLoading(false);
+          // Falha ao reler mantém os números que já estavam na tela.
           setRangeFailed(true);
         }
       }
@@ -1371,6 +1371,7 @@ export default function App() {
             fleetKmPerLiter: rangeAnalytics.audit?.fleetKmPerLiter ?? 0,
             gpsUntil: rangeAnalytics.audit?.gpsUntil ?? 0
           },
+          perVehicle: rangeAnalytics.perVehicle ?? [],
           totals: rangeAnalytics.totals,
           meta: {
             teamCount: rangeAnalytics.teamCount,
@@ -1399,6 +1400,7 @@ export default function App() {
           fleetKmPerLiter: 0,
           gpsUntil: 0
         },
+        perVehicle: [],
         totals: {
           movingMinutes: 0,
           fuelMinutes: 0,
@@ -1438,6 +1440,7 @@ export default function App() {
     let hotelMinutes = 0;
     let fieldMinutes = 0;
     let distanceKm = 0;
+    const perVehicle = totalsByPlate();
 
     for (const vehicle of data.vehicles) {
       const baseStops = vehicle.stops ?? [];
@@ -1479,6 +1482,7 @@ export default function App() {
       hotelMinutes += vehicleHotelMinutes;
       fieldMinutes += vehicleFieldMinutes;
       distanceKm += vehicle.distanceTodayKm || 0;
+      perVehicle.add(vehicle.plate, { movingMinutes: vehicleMoving, fuelMinutes: vehicleFuelMinutes, hotelMinutes: vehicleHotelMinutes, fieldMinutes: vehicleFieldMinutes, distanceKm: vehicle.distanceTodayKm });
 
       if (vehicleMoving > 0) {
         const dayStamp = dayKey ? Date.parse(`${dayKey}T12:00:00-03:00`) : Date.now();
@@ -1585,6 +1589,7 @@ export default function App() {
     }
 
     const liters = fuelRefills.reduce((sum, refill) => sum + (refill.liters || 0), 0);
+    for (const refill of fuelRefills) perVehicle.add(refill.plate, { liters: refill.liters, spend: refill.totalValue ?? 0, refills: 1 });
     const spend = fuelRefills.reduce((sum, refill) => sum + (refill.totalValue || 0), 0);
     const totalMinutes = movingMinutes + fuelMinutes + hotelMinutes + fieldMinutes;
 
@@ -1617,7 +1622,6 @@ export default function App() {
             events: field?.events ?? []
           };
         })
-        
         .sort((a, b) => {
           const idleA = a.metricLabel === "Não trabalhou" ? 0 : 1;
           const idleB = b.metricLabel === "Não trabalhou" ? 0 : 1;
@@ -1627,24 +1631,8 @@ export default function App() {
         withEvents([...fuelRows.values()]),
         withEvents(hotelRows)
       ),
-      audit: (() => {
-        const built = buildFuelAudit([
-          {
-            day: dayKey,
-            vehicles: data.vehicles,
-            refills: fuelRefills,
-            stations: fuelStations
-          }
-        ]);
-        return {
-          ...built,
-          semParada: built.semParada,
-          postoSemCartao: built.postoSemCartao,
-          consumo: built.consumo,
-          hodometro: built.hodometro,
-          jornada: built.jornada
-        };
-      })(),
+      audit: buildFuelAudit([{ day: dayKey, vehicles: data.vehicles, refills: fuelRefills, stations: fuelStations }]),
+      perVehicle: perVehicle.list(),
       totals: {
         movingMinutes,
         fuelMinutes,
@@ -1867,11 +1855,15 @@ export default function App() {
   // Obra da programação escolhida na lista: marca o local no mapa e mede a distância até o trajeto.
   const [focusWorkId, setFocusWorkId] = useState<number | null>(null);
   // Ponto do histórico escolhido para ver no mapa. `key` muda a cada clique, para reenquadrar o mesmo ponto.
-  const [focusPoint, setFocusPoint] = useState<{ latitude: number; longitude: number; label: string; key: number } | null>(null);
+  const [focusPoint, setFocusPoint] = useState<{ latitude: number; longitude: number; label: string; key: number; at?: number; time?: string } | null>(null);
   useEffect(() => {
     setFocusWorkId(null);
     setFocusPoint(null);
-  }, [selectedId]);
+  }, [compare, selectedId]);
+  const showMoment = (point: MomentPoint | null) => {
+    setFocusPoint(point && { latitude: point.latitude, longitude: point.longitude, label: point.label, at: point.at, time: point.time, key: Date.now() });
+    if (!point) setCompareFit((count) => count + 1);
+  };
   const showHistoryPoint = (latitude: number, longitude: number, label: string) => {
     setFocusWorkId(null);
     setFocusPoint({ latitude, longitude, label, key: Date.now() });
@@ -1889,11 +1881,11 @@ export default function App() {
   const focusTarget = useMemo(
     () =>
       focusPoint
-        ? { ...focusPoint, close: true }
+        ? { ...focusPoint, close: true, beside: compare !== null }
         : focusWork
           ? { latitude: focusWork.latitude!, longitude: focusWork.longitude!, label: focusWork.city ?? "Obra" }
           : null,
-    [focusPoint, focusWork]
+    [compare, focusPoint, focusWork]
   );
   const focusDistanceKm = useMemo(() => {
     if (!focusWork || !selectedVehicle) return null;
@@ -2163,8 +2155,8 @@ export default function App() {
                 error={error}
                 onRetry={() => void loadDashboard()}
                 waiting={!data.vehicles.length || ((loading || refreshing) && (selectedDay === null ? data.source === "import" && trackceoLive : data.selectedDay !== selectedDay))}
-                loading={analysisScope !== "day" && (rangeLoading || !rangeAnalytics)}
-                failed={analysisScope !== "day" && rangeFailed}
+                loading={analysisScope !== "day" && !rangeAnalytics}
+                failed={analysisScope !== "day" && rangeFailed && !rangeAnalytics}
                 onRetryPeriod={() => setRangeTry((count) => count + 1)}
                 placesReady={rangeAnalytics?.placesReady !== false}
                 vehicles={data.vehicles}
@@ -2342,6 +2334,15 @@ export default function App() {
             </div>
 
           <div className={`map-area${compare ? " is-comparing" : ""}`}>
+            {/* Fora da área dos filtros, que some durante a comparação. */}
+            {compare && focusPoint ? (
+              <div className="point-focus" role="status">
+                <span>{focusPoint.label}</span>
+                <button type="button" className="point-focus__back" onClick={() => showMoment(null)}>
+                  Ver o percurso todo
+                </button>
+              </div>
+            ) : null}
             {compare ? (
               <ComparePanel
                 selection={compare}
@@ -2351,6 +2352,8 @@ export default function App() {
                 missing={compareData.missing}
                 hidden={compareHidden.hidden}
                 onToggleDay={compareHidden.toggle}
+                shownAt={focusPoint?.at ?? null}
+                onShow={showMoment}
                 onClose={() => {
                   setCompare(null);
                   compareHidden.reset();
@@ -2380,6 +2383,7 @@ export default function App() {
                   bases={showBases || compare ? BASES : NO_BASES}
                   plan={showPlan && !compare ? (planDay?.teams ?? []) : []}
                   compare={compareMap}
+                  onCompareStop={(stopDay, at) => showMoment(compareData.days.find((item) => item.day === stopDay)?.stops.find((stop) => stop.at === at) ?? null)}
                   highlightIds={highlightIds}
                   lunchTrips={lunchLayerTrips}
                   fitKey={`${JSON.stringify(filters)}|${groupSelection.join("|")}|${selectedDay ?? data.selectedDay ?? "ao-vivo"}|${counterFocus ?? "todos"}`}

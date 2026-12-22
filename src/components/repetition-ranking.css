@@ -218,7 +218,7 @@
 .repetition__head,
 .repetition__return {
   display: grid;
-  grid-template-columns: minmax(120px, 1.25fr) repeat(3, minmax(118px, 1fr)) 88px;
+  grid-template-columns: 50px minmax(118px, 1fr) minmax(170px, 1.35fr) minmax(118px, 1fr) 84px;
   gap: 0 10px;
   padding-inline: 12px;
 }
@@ -313,7 +313,6 @@
   border-top: 1px solid var(--asphalt-700);
 }
 
-.repetition__place,
 .repetition__moment,
 .repetition__km {
   display: grid;
@@ -323,9 +322,15 @@
   line-height: 1.4;
 }
 
-.repetition__place strong {
-  font-weight: 600;
-  overflow-wrap: anywhere;
+.repetition__day {
+  font-size: 14px;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Segundo local no mesmo dia: a data repetida recua. */
+.repetition__day.is-same {
+  color: var(--chalk-muted);
 }
 
 .repetition__moment {
@@ -351,8 +356,19 @@
   border-radius: 50%;
 }
 
-.repetition__when i.is-base {
+.repetition__when i.is-base,
+.repetition__when i.is-other {
   background: transparent;
+}
+
+.repetition__when i.is-other {
+  border-color: var(--chalk-faint);
+}
+
+.repetition__moment em {
+  display: block;
+  color: var(--chalk);
+  font-style: normal;
 }
 
 .repetition__moment:not(:nth-child(4)) .repetition__when::after {
@@ -365,6 +381,7 @@
 
 .repetition__moment small {
   padding-left: 16px;
+  overflow-wrap: anywhere;
 }
 
 .repetition__label {
@@ -446,8 +463,14 @@
     padding-block: 9px;
   }
 
+  /* O nome ocupa a linha toda; botões e total ficam embaixo. */
+  .repetition__team {
+    flex-wrap: wrap;
+  }
+
   .repetition__who {
     display: grid;
+    flex-basis: 100%;
   }
 
   .repetition__who strong {
@@ -458,19 +481,25 @@
 
   .repetition__sum {
     min-width: 0;
+    margin-left: auto;
   }
 
-  .repetition__sum span {
+  /* Embaixo do custo, e não ao lado: o nome da equipe precisa do espaço. */
+  .repetition__sum .repetition__save {
+    display: block;
+  }
+
+  .repetition__sum span:not(.repetition__save) {
     display: none;
   }
 
   .repetition__return {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.25fr) minmax(0, 0.85fr);
     gap: 8px 6px;
     padding-block: 11px;
   }
 
-  .repetition__place {
+  .repetition__day {
     grid-column: 1 / 3;
   }
 

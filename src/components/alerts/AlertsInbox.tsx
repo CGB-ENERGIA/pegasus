@@ -14,8 +14,8 @@ import {
   type InboxTeam,
   type SeenAlert
 } from "../../map/alert-inbox";
-import { BASES } from "../../map/bases";
 import { placeName } from "../../map/place-name";
+import { baseLabel, groupOf } from "../../map/team-scope";
 import { Segmented } from "../controls";
 import { Orientation } from "./Orientation";
 
@@ -25,24 +25,26 @@ const ICONS: Record<AlertKind, typeof Clock3> = {
 const CHOICES_KEY = "pegasus.alerts";
 interface Choices {
   kind: AlertKind | null;
-  base: string | null;
   seen: boolean;
 }
 function readChoices(): Choices {
   try {
     const saved = JSON.parse(localStorage.getItem(CHOICES_KEY) ?? "{}") as Partial<Choices>;
-    return { kind: saved.kind && saved.kind in KIND_TEXT ? saved.kind : null, base: typeof saved.base === "string" && saved.base ? saved.base : null, seen: saved.seen === true };
+    return { kind: saved.kind && saved.kind in KIND_TEXT ? saved.kind : null, seen: saved.seen === true };
   } catch {
-    return { kind: null, base: null, seen: false };
+    return { kind: null, seen: false };
   }
 }
 
 const teamName = ({ vehicle }: InboxTeam) => vehicle.team?.prefix || vehicle.name;
 const plural = (count: number, one: string, many: string) => `${formatNumber(count)} ${count === 1 ? one : many}`;
-const baseName = (code: string) => BASES.find((base) => base.code === code)?.name ?? code;
 
 interface Props {
+  /** Já recortada pelas equipes escolhidas. */
   inbox: InboxTeam[];
+  /** As equipes escolhidas, em palavras; vazio = todas. */
+  scopeText: string;
+  onClearScope: () => void;
   seen: SeenAlert[];
   onSeen: (seen: SeenAlert[]) => void;
   /** Ao vivo ou um dia fechado, já em palavras. */
@@ -53,11 +55,11 @@ interface Props {
 }
 
 /** A lista de trabalho: uma linha por equipe, da mais importante à menos, com o detalhe ao lado. */
-export function AlertsInbox({ inbox, seen, onSeen, live, dayLabel, now, onMap }: Props) {
+export function AlertsInbox({ inbox, scopeText, onClearScope, seen, onSeen, live, dayLabel, now, onMap }: Props) {
   const [choices, setChoices] = useState(readChoices);
   const [query, setQuery] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
-  const { kind, base } = choices;
+  const { kind } = choices;
 
   const choose = (change: Partial<Choices>) => {
     const next = { ...choices, ...change };
@@ -70,18 +72,13 @@ export function AlertsInbox({ inbox, seen, onSeen, live, dayLabel, now, onMap }:
     }
   };
 
-  const bases = useMemo(
-    () => [...new Set(inbox.flatMap((team) => team.vehicle.team?.base || []))].sort((a, b) => baseName(a).localeCompare(baseName(b), "pt-BR")),
-    [inbox]
-  );
-  const inBase = useMemo(() => (base ? inbox.filter((team) => team.vehicle.team?.base === base) : inbox), [base, inbox]);
-  const counts = useMemo(() => countKinds(inBase), [inBase]);
-  const attention = useMemo(() => teamsFor(inBase, null), [inBase]);
-  const listed = useMemo(() => (kind ? teamsFor(inBase, kind) : attention), [attention, inBase, kind]);
+  const counts = useMemo(() => countKinds(inbox), [inbox]);
+  const attention = useMemo(() => teamsFor(inbox, null), [inbox]);
+  const listed = useMemo(() => (kind ? teamsFor(inbox, kind) : attention), [attention, inbox, kind]);
   const pending = listed.filter((team) => !isSeen(team, seen));
   const done = listed.filter((team) => isSeen(team, seen));
   const waiting = attention.filter((team) => !isSeen(team, seen)).length;
-  const places = useMemo(() => new Map(inBase.map((team) => [team.vehicle.id, team.main.place ? placeName(team.main.place) : null])), [inBase]);
+  const places = useMemo(() => new Map(inbox.map((team) => [team.vehicle.id, team.main.place ? placeName(team.main.place) : null])), [inbox]);
 
   const term = query.trim().toLocaleLowerCase("pt-BR");
   const shown = (choices.seen ? done : pending).filter(
@@ -102,11 +99,11 @@ export function AlertsInbox({ inbox, seen, onSeen, live, dayLabel, now, onMap }:
 
   const exportCsv = () =>
     downloadCsv("pegasus-alertas.csv", [
-      ["Equipe", "Placa", "Supervisor", "Base", "Alerta", "O que", "Quando", "Local", "Visto"],
+      ["Equipe", "Placa", "Supervisor", "Grupo", "Base", "Alerta", "O que", "Quando", "Local", "Visto"],
       ...shown.flatMap((team) =>
         team.alerts.map((alert) => {
           const text = alertText(alert, now);
-          return [teamName(team), team.vehicle.plate, team.vehicle.team?.supervisor ?? "", team.vehicle.team?.base ?? "", KIND_TEXT[alert.kind].title, text.what, text.when, alert.place ? (placeName(alert.place) ?? "") : "", isSeen(team, seen) ? "Sim" : "Não"];
+          return [teamName(team), team.vehicle.plate, team.vehicle.team?.supervisor ?? "", groupOf(team.vehicle), team.vehicle.team?.base ?? "", KIND_TEXT[alert.kind].title, text.what, text.when, alert.place ? (placeName(alert.place) ?? "") : "", isSeen(team, seen) ? "Sim" : "Não"];
         })
       )
     ]);
@@ -117,12 +114,12 @@ export function AlertsInbox({ inbox, seen, onSeen, live, dayLabel, now, onMap }:
         {waiting ? (
           <>
             <strong>{plural(waiting, "equipe pede", "equipes pedem")} atenção</strong> {live ? "agora" : `em ${dayLabel}`}
-            {base ? ` na base ${baseName(base)}` : ""}.
+            {scopeText ? <> em <b>{scopeText}</b></> : null}.
           </>
         ) : attention.length ? (
           <><strong>Tudo visto.</strong> {plural(attention.length, "equipe pedia", "equipes pediam")} atenção {live ? "hoje" : `em ${dayLabel}`}.</>
         ) : (
-          <><strong>Nenhuma equipe pede atenção</strong> {live ? "agora" : `em ${dayLabel}`}.</>
+          <><strong>Nenhuma equipe pede atenção</strong> {live ? "agora" : `em ${dayLabel}`}{scopeText ? <> em <b>{scopeText}</b></> : null}.</>
         )}
       </p>
 
@@ -158,14 +155,6 @@ export function AlertsInbox({ inbox, seen, onSeen, live, dayLabel, now, onMap }:
           onChange={(value) => choose({ seen: value === "seen" })}
           options={[{ value: "pending", label: `Para ver ${pending.length}` }, { value: "seen", label: `Vistos ${done.length}` }]}
         />
-        <label className="alerts-select">
-          <span className="sr-only">Base</span>
-          <select value={base ?? ""} onChange={(event) => choose({ base: event.target.value || null })}>
-            <option value="">Todas as bases</option>
-            {bases.map((code) => <option key={code} value={code}>{baseName(code)}</option>)}
-            {base && !bases.includes(base) ? <option value={base}>{baseName(base)}</option> : null}
-          </select>
-        </label>
         <label className="search-field alerts-find">
           <Search size={16} aria-hidden="true" />
           <input type="search" placeholder="Buscar equipe, placa, supervisor ou cidade" value={query} onChange={(event) => setQuery(event.target.value)} />
@@ -194,7 +183,7 @@ export function AlertsInbox({ inbox, seen, onSeen, live, dayLabel, now, onMap }:
                       </span>
                       <span className="alerts-item__where">
                         <span>{team.main.kind === "speeding" ? "No percurso do dia" : (place ?? "Local sem cidade por perto")}</span>
-                        <small>{others ? `mais ${plural(others, "alerta", "alertas")}` : (team.vehicle.team?.base ? `base ${baseName(team.vehicle.team.base)}` : "sem equipe no cadastro")}</small>
+                        <small>{others ? `mais ${plural(others, "alerta", "alertas")}` : (team.vehicle.team?.base ? `base ${baseLabel(team.vehicle.team.base)}` : "sem equipe no cadastro")}</small>
                       </span>
                       <span className="alerts-item__what">
                         <strong>{text.what}</strong>
@@ -215,8 +204,8 @@ export function AlertsInbox({ inbox, seen, onSeen, live, dayLabel, now, onMap }:
         </div>
       ) : (
         <p className="alerts-none">
-          {term || base ? "Nenhuma equipe com esse filtro." : choices.seen ? "Nada marcado como visto ainda." : kind ? "Nada deste tipo para ver." : "Nada para ver. Os tipos em \u201cSó para acompanhar\u201d continuam disponíveis acima."}{" "}
-          {term || base || kind ? <button type="button" onClick={() => { setQuery(""); choose({ kind: null, base: null }); }}>Limpar filtros</button> : null}
+          {term ? "Nenhuma equipe com essa busca." : scopeText && !attention.length && !kind ? `Nada para ver em ${scopeText}.` : choices.seen ? "Nada marcado como visto ainda." : kind ? "Nada deste tipo para ver." : "Nada para ver. Os tipos em \u201cSó para acompanhar\u201d continuam disponíveis acima."}{" "}
+          {term || scopeText || kind ? <button type="button" onClick={() => { setQuery(""); choose({ kind: null }); onClearScope(); }}>Limpar filtros</button> : null}
         </p>
       )}
     </>
@@ -229,7 +218,7 @@ function TeamDetail({ team, seen, chosen, now, live, onMap, onSeen, onClose }: {
   const { vehicle, alerts } = team;
   const facts: Array<[string, string]> = [
     ["Supervisor", vehicle.team?.supervisor || "—"],
-    ["Base", vehicle.team?.base ? baseName(vehicle.team.base) : "—"],
+    ["Base", vehicle.team?.base ? baseLabel(vehicle.team.base) : "—"],
     [live ? "Rodou hoje" : "Rodou no dia", `${formatNumber(vehicle.distanceTodayKm, vehicle.distanceTodayKm < 10 ? 1 : 0)} km`],
     ...(live ? [["Agora", STATUS[vehicle.status]] as [string, string]] : [["Veículo", vehicle.vehicleType || "—"] as [string, string]])
   ];
