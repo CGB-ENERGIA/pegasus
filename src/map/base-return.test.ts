@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Coordinate, StopPoint } from "../types";
-import { baseReturn } from "./base-return";
+import { baseReturn, usualBeds } from "./base-return";
 import type { DayTrace } from "./day-compare";
 
 type P = [number, number];
@@ -31,7 +31,7 @@ const work: Visit = [SITE, "08:00", "16:00"];
 test("trabalhou no local, parou na base e voltou ao mesmo local: a prova traz os horários e os km", () => {
   const proof = baseReturn(day(D1, [work, [BASE, "17:00", "17:30", base], [HOUSE, "18:30", "23:00", { rest: true }]]), day(D2, [[HOUSE, "00:00", "07:00", { rest: true }], [NEAR, "08:30", "15:00"]]))!;
   expect(proof).toMatchObject({ leftAt: at(D1, "16:00"), baseAt: at(D1, "17:00"), backAt: at(D2, "08:30"), base: { name: "Bacabal" }, minutes: [480, 390] });
-  expect(proof.site.latitude).toBeCloseTo(NEAR[0], 3);
+  expect(proof.site.latitude).toBeCloseTo(SITE[0], 2);
   expect(proof.km).toBeGreaterThan(58);
   expect(proof.km).toBeLessThan(80);
 });
@@ -75,4 +75,43 @@ test("casa ou alojamento da equipe não é local de trabalho", () => {
 
 test("só vale entre dias seguidos", () => {
   expect(baseReturn(day(D1, [work, [BASE, "17:00", "18:00", base]]), day("2026-12-17", [work]))).toBeNull();
+});
+
+test("a obra anda ao longo da rede: a até 1 km continua sendo o mesmo local, e a saída é a do último ponto dela", () => {
+  const north = (meters: number): P => [SITE[0] + meters / 111_320, SITE[1]];
+  // MA-BCB-O006M, 16 e 17/12: pontos a 400, 500 e 1.000 m uns dos outros, dormindo na base.
+  const proof = baseReturn(
+    day(D1, [[north(0), "09:16", "11:10"], [north(400), "11:55", "12:23"], [north(0), "12:26", "16:51"], [north(980), "16:59", "17:19"], [BASE, "18:49", "23:59", { ...base, rest: true }]]),
+    day(D2, [[BASE, "00:00", "08:00", { ...base, rest: true }], [north(420), "09:21", "10:30"], [north(520), "10:51", "14:56"], [north(1050), "17:29", "17:46"]])
+  );
+  expect(proof).toMatchObject({ leftAt: at(D1, "17:19"), baseAt: at(D1, "18:49"), backAt: at(D2, "09:21") });
+});
+
+test("almoço na própria obra e silêncio do rastreador não tiram a equipe do local", () => {
+  // MA-STI-O001M, 09/12: a parada acaba às 11:48, mas o carro só saiu da obra às 17:38.
+  const second = day(D2, [[BASE, "00:00", "08:00", { ...base, rest: true }], [SITE, "10:41", "11:48", { meal: true }]]);
+  second.route.push({ latitude: SITE[0], longitude: SITE[1], timestamp: at(D2, "17:38"), speed: 0 });
+  second.workday!.end = at(D2, "17:38");
+  const proof = baseReturn(day(D1, [work, [BASE, "17:00", "23:00", { ...base, rest: true }]]), second);
+  expect(proof).toMatchObject({ backAt: at(D2, "10:41"), minutes: [480, 417] });
+});
+
+test("passar pelo local na estrada não é voltar a ele", () => {
+  const second = day(D2, [[BASE, "00:00", "07:00", { ...base, rest: true }], [SITE, "08:00", "08:03", { anchor: true }], [FAR, "09:00", "16:00"]]);
+  expect(baseReturn(day(D1, [work, [BASE, "17:00", "23:00", { ...base, rest: true }]]), second)).toBeNull();
+});
+
+test("ficar alguns minutos na base vale mesmo sem parada registrada; cruzar a frente dela, não", () => {
+  const through = (until: string) => {
+    const first = day(D1, [work, [HOUSE, "18:30", "23:00", { rest: true }]]);
+    first.route.splice(2, 0, ...["17:00", until].map((time) => ({ latitude: BASE[0], longitude: BASE[1], timestamp: at(D1, time), speed: 0 })));
+    return baseReturn(first, day(D2, [[HOUSE, "00:00", "07:00", { rest: true }], work]));
+  };
+  expect(through("17:08")?.baseAt).toBe(at(D1, "17:00"));
+  expect(through("17:01")).toBeNull();
+});
+
+test("alojamento é onde se dorme mais de uma noite; uma virada na obra não a transforma em casa", () => {
+  const spot = ([latitude, longitude]: P) => ({ latitude, longitude });
+  expect(usualBeds([spot(HOUSE), spot(SITE), spot(HOUSE)])).toEqual([spot(HOUSE), spot(HOUSE)]);
 });

@@ -305,7 +305,7 @@ export function RepetitionRanking({ vehicles, theme, onCompare }: Props) {
                           </div>
                           <div className="repetition__sum">
                             <strong>{km(entry.totalKm)}</strong>
-                            <small>{count(entry.pairs.length, "volta", "voltas")}</small>
+                            <small>{count(entry.pairs.length, "volta", "voltas")}<span> em {entry.days} dias</span></small>
                           </div>
                         </div>
                         <ul className="repetition__returns">

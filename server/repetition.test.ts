@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Coordinate, Hotel, StopPoint } from "../src/types";
-import { rankRepetition, type VehicleDays } from "./repetition";
+import { inPeriod, rankRepetition, type VehicleDays } from "./repetition";
 
 type P = [number, number];
 const BASE: P = [-4.22169, -44.77613]; // Base Bacabal
@@ -83,4 +83,11 @@ test("cada volta diz a base e a cidade do local", () => {
   expect(pair.base.latitude).toBeCloseTo(BASE[0], 2);
   expect(pair.site.latitude).toBeCloseTo(AREA[0], 2);
   expect(pair.site.label).toMatch(/km de|^[A-Z]/);
+});
+
+test("a volta conta no dia em que a equipe voltou, mesmo tendo saído do local na véspera do período", () => {
+  const rows = rankRepetition([vehicle("FFF6F66", D.map((d) => raw(d, BASE, AREA, BASE)))], []);
+  expect(inPeriod(rows, [D[1], D[2]])[0].pairs.map((pair) => pair.to)).toEqual([D[1], D[2]]);
+  expect(inPeriod(rows, [D[2]])[0].pairs.map((pair) => pair.to)).toEqual([D[2]]);
+  expect(inPeriod(rows, ["2026-12-20"])).toEqual([]);
 });

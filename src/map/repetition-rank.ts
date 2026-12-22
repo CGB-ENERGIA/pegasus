@@ -46,6 +46,8 @@ export interface RepetitionEntry {
   row: RepetitionApiRow;
   /** O local com mais dias primeiro. */
   regions: RepetitionRegion[];
+  /** Dias em que esteve num local repetido. */
+  days: number;
   /** Voltas que contam (andou pelo menos o mínimo), em ordem. */
   pairs: RepetitionPair[];
   totalKm: number;
@@ -55,8 +57,8 @@ export interface RepetitionEntry {
 
 const DAY_MS = 86_400_000;
 
-/** Voltas com o ponto a até essa distância são do mesmo local: a obra anda alguns metros de um dia para o outro. */
-const SITE_GROUP_M = 600;
+/** Voltas com o ponto a até essa distância são da mesma obra, que anda ao longo da rede de um dia para o outro. */
+const SITE_GROUP_M = 2_000;
 /** "a 21 km de Fernando Falcão": a cidade e, à parte, a distância dela. */
 export function placeParts(label: string): { town: string; away: string | null } {
   const match = /^a (\d+ km) de (.+)$/.exec(label);
@@ -65,7 +67,7 @@ export function placeParts(label: string): { town: string; away: string | null }
 
 function regionsOf(pairs: RepetitionPair[]): RepetitionRegion[] {
   const groups: RepetitionPair[][] = [];
-  for (const pair of [...pairs].sort((a, b) => a.from.localeCompare(b.from))) {
+  for (const pair of pairs) {
     const group = groups.find((other) => other.some(({ site }) => distanceMeters(site.latitude, site.longitude, pair.site.latitude, pair.site.longitude) <= SITE_GROUP_M));
     if (group) group.push(pair);
     else groups.push([pair]);
@@ -73,6 +75,8 @@ function regionsOf(pairs: RepetitionPair[]): RepetitionRegion[] {
   return groups
     .map((returns): RepetitionRegion => {
       const { base, site } = returns[0];
+      // Um nome só para a mesma obra: a cidade mais próxima pode mudar de um dia para o outro.
+      for (const pair of returns) pair.site = site;
       return {
         from: base.label,
         to: placeParts(site.label).town,
@@ -103,13 +107,15 @@ export type RepetitionSort = "returns" | "run" | "km";
 export function rankRepetitions(rows: RepetitionApiRow[], minKm: number, sort: RepetitionSort = "returns"): RepetitionEntry[] {
   const entries: RepetitionEntry[] = [];
   for (const row of rows) {
-    const pairs = row.pairs.filter((pair) => pair.shuttleKm >= minKm).sort((a, b) => a.leftAt - b.leftAt);
+    const pairs = row.pairs.filter((pair) => pair.shuttleKm >= minKm).sort((a, b) => a.leftAt - b.leftAt)
+      .map((pair) => ({ ...pair }));
     if (!pairs.length) continue;
     const totalKm = pairs.reduce((sum, pair) => sum + pair.shuttleKm, 0);
     const regions = regionsOf(pairs);
     entries.push({
       row,
       regions,
+      days: new Set(pairs.flatMap((pair) => [pair.from, pair.to])).size,
       pairs,
       totalKm,
       run: regions.map((region) => longestStreak(region.days)).sort((a, b) => b.length - a.length)[0]

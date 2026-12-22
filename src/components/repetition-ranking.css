@@ -286,7 +286,7 @@
 
 .repetition__sum {
   display: grid;
-  min-width: 64px;
+  min-width: 100px;
   line-height: 1.25;
   text-align: right;
   font-variant-numeric: tabular-nums;
@@ -458,6 +458,10 @@
 
   .repetition__sum {
     min-width: 0;
+  }
+
+  .repetition__sum span {
+    display: none;
   }
 
   .repetition__return {

@@ -295,7 +295,7 @@ The panel shares the login's world at working volume: same night, same wine, sam
 
 ## Repetição de região
 
-- A row is a proven return: the team worked at a place, was at one of the CGB bases, and came back to the same place the next day (`src/map/base-return.ts`). Same place = 300 m; at least 30 min there on both days and 1 h on one of them; a place where the vehicle sleeps is never a workplace. Passing by the base does not count.
+- A row is a proven return: the team worked at a place, was at one of the CGB bases, and came back to the same place the next day (`src/map/base-return.ts`). Same place = 1 km, because line work moves along the grid from one day to the next; at least 30 min there on both days and 1 h on one of them, measured from GPS points, not from the stop list (a silent tracker or a lunch on site cuts stops short); a place where the vehicle sleeps two or more nights is never a workplace. A return belongs to the day the team came back, so leaving on the eve of the period still counts. Passing by the base does not count.
 - One block per team: a tinted band with name, plate, supervisor, actions and total, then one line per return at full width: place, left the place, was at the base, came back, km. No empty columns beside a team with many returns. Columns line up across teams and the total sits over the km it sums.
 - The three moments are a path: filled dot = place, ring = base, joined by a line, same marks as the map. Dates are "15/12 15:32", never weekdays. Say each fact once: no day blocks, no sentence repeating the columns.
 - The map draws base → place in one color. Test this page with the side menu open: the table drops to about 750px.

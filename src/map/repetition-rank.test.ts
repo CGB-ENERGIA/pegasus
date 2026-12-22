@@ -51,3 +51,10 @@ test("a cidade e a distância dela ficam separadas", () => {
   expect(placeParts("a 21 km de Fernando Falcão")).toEqual({ town: "Fernando Falcão", away: "a 21 km da cidade" });
   expect(placeParts("Bom Jardim")).toEqual({ town: "Bom Jardim", away: null });
 });
+
+test("a mesma obra tem um nome só, mesmo quando a cidade mais próxima muda de um dia para o outro", () => {
+  const [entry] = rankRepetitions([row("A", [pair(D14, D15, 158, "a 13 km de Peritoró"), pair(D15, D16, 155, "a 12 km de Lima Campos", 0.009)])], 50);
+  expect(new Set(entry.pairs.map((item) => item.site.label)).size).toBe(1);
+  expect(entry.run).toEqual([D14, D15, D16]);
+  expect(entry.days).toBe(3);
+});
