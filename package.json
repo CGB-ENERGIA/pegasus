@@ -13,10 +13,13 @@
     "test": "bun test"
   },
   "dependencies": {
+    "@mapbox/vector-tile": "^2.0.4",
     "@vercel/blob": "^2.9.0",
     "lucide-react": "^0.468.0",
     "maplibre-gl": "^5.0.0",
+    "pbf": "^4.0.1",
     "playwright": "^1.66.0",
+    "pmtiles": "^4.5.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "three": "^0.188.0",

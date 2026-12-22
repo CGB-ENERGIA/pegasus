@@ -57,6 +57,8 @@ interface OperationsMapProps {
   fitKey?: string;
   /** Local programado escolhido na lista: destaque no mapa e enquadramento junto com o veículo. */
   focus?: { latitude: number; longitude: number; label: string; close?: boolean; key?: number } | null;
+  /** Dia do histórico mostrado; null no ao vivo. */
+  day?: string | null;
 }
 
 function validCoordinate(latitude: number, longitude: number) {
@@ -1394,7 +1396,8 @@ export function OperationsMap({
   lunchTrips = [],
   compare = null,
   fitKey,
-  focus = null
+  focus = null,
+  day = null
 }: OperationsMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<Map | null>(null);
@@ -2656,6 +2659,7 @@ export function OperationsMap({
             vehicles={vehicles}
             plan={plan}
             glider={gliderRef.current}
+            day={day}
             onClose={() => setPreviewSpot(null)}
             onSelect={(id) => {
               setPreviewSpot(null);

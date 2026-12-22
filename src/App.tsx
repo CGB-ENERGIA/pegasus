@@ -3708,6 +3708,7 @@ export default function App() {
                   lunchTrips={lunchLayerTrips}
                   fitKey={`${JSON.stringify(filters)}|${groupSelection.join("|")}|${selectedDay ?? data.selectedDay ?? "ao-vivo"}|${counterFocus ?? "todos"}`}
                   focus={focusTarget}
+                  day={selectedDay}
                 />
               </Suspense>
             ) : (
