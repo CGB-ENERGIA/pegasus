@@ -2714,7 +2714,7 @@ export default function App() {
                   </h2>
                   <p>
                     {alertsView === "repeticao"
-                      ? "Para onde cada equipe foi em dias seguidos, e em quais dias."
+                      ? "Equipes que trabalharam num local, voltaram à base e foram ao mesmo local no dia seguinte."
                       : "Tempo, combustível, cartão contra o GPS e atividade em campo · "}
                     {alertsView === "repeticao" ? null : (<>
                     {formatNumber(stopInsights.meta.teamCount)} equipes

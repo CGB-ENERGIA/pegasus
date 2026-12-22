@@ -20,7 +20,7 @@ export interface DayTrace {
 }
 
 export type SleepKind = "base" | "hotel" | "other";
-interface Place {
+export interface Place {
   latitude: number;
   longitude: number;
 }
@@ -71,7 +71,8 @@ const HOTEL_NEAR_MAX_KM = 15;
 const WORK_MIN = 15;
 const DAY_MS = 86_400_000;
 
-const isWork = (stop: StopPoint) =>
+/** Parada de serviço em campo. */
+export const isWork = (stop: StopPoint) =>
   stop.kind === "stop" &&
   !stop.anchor &&
   !stop.rest &&
@@ -82,7 +83,7 @@ const isWork = (stop: StopPoint) =>
   !stop.isHotelStop &&
   stop.durationMinutes >= WORK_MIN;
 
-function placeAt(route: Coordinate[], timestamp: number): Place | null {
+export function placeAt(route: Coordinate[], timestamp: number): Place | null {
   let best: Coordinate | null = null;
   for (const point of route) {
     if (!best || Math.abs(point.timestamp - timestamp) < Math.abs(best.timestamp - timestamp)) best = point;
@@ -91,7 +92,7 @@ function placeAt(route: Coordinate[], timestamp: number): Place | null {
 }
 
 /** Km percorridos entre dois instantes, somando os trechos do trajeto (salto de GPS não conta). */
-function pathKm(route: Coordinate[], from: number, to: number): number {
+export function pathKm(route: Coordinate[], from: number, to: number): number {
   let meters = 0;
   for (let i = 1; i < route.length; i++) {
     const a = route[i - 1];
@@ -110,7 +111,7 @@ const ROAD_SLACK_KM = 3;
  * Km de um trecho entre dormir e trabalhar. O que passa do caminho razoável é desvio (ir à base, buscar material), que um
  * hotel perto da área não evitaria. Com falha de sinal, vale ao menos a linha reta: a equipe esteve nas duas pontas.
  */
-function commuteKm(driven: number, from: Place | null | undefined, to: Place | null | undefined): number {
+export function commuteKm(driven: number, from: Place | null | undefined, to: Place | null | undefined): number {
   if (!from || !to) return driven;
   const straight = distanceMeters(from.latitude, from.longitude, to.latitude, to.longitude) / 1000;
   return Math.max(straight, Math.min(driven, straight * ROAD_FACTOR + ROAD_SLACK_KM));
