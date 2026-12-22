@@ -48,6 +48,11 @@ export function look(eye: Eye, { turn, tilt, lift = 1 }: { turn: number; tilt: n
   };
 }
 
+/** Graus que a vista gira e inclina a cada pixel arrastado. A vista vai para onde o mouse vai, nos dois modos. */
+export const dragView = (mode: "orbit" | "walk", dx: number, dy: number) =>
+  // Em volta do lugar, subir o mouse sobe a câmera: ela passa a ver mais de cima, com menos inclinação.
+  mode === "walk" ? { turn: dx * 0.2, tilt: -dy * 0.16 } : { turn: dx * 0.3, tilt: dy * 0.22 };
+
 /** Abertura vertical da câmera do MapLibre, em graus. */
 const FIELD_OF_VIEW = 36.87;
 const EARTH_M = DEGREE_M * 360;

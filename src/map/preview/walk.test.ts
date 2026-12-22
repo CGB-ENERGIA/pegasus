@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { cameraFor, look, step, type Eye } from "./walk";
+import { cameraFor, dragView, look, step, type Eye } from "./walk";
 
 const eye: Eye = { longitude: -44, latitude: -4, height: 6, bearing: 0, pitch: 80 };
 
@@ -39,4 +39,14 @@ test("a câmera olha para um ponto logo adiante dos olhos, na direção e na alt
   // Distância na tela e no chão batem: 60 m à frente ocupam a distância focal da vista.
   const pixelsPerMeter = (512 * 2 ** zoom) / (40_030_174 * Math.cos((center[1] * Math.PI) / 180));
   expect(pixelsPerMeter * Math.hypot(ahead, 50 - elevation)).toBeCloseTo(700 / 2 / Math.tan(((36.87 / 2) * Math.PI) / 180), 0);
+});
+
+test("a vista vai para onde o mouse vai: direita gira para a direita, para cima sobe", () => {
+  // Andando: olha para o lado do arraste.
+  expect(dragView("walk", 100, 0).turn).toBeGreaterThan(0);
+  expect(dragView("walk", 0, -100).tilt).toBeGreaterThan(0);
+  // Em volta: para cima a câmera sobe, olhando mais de cima (menos inclinada).
+  expect(dragView("orbit", 100, 0).turn).toBeGreaterThan(0);
+  expect(dragView("orbit", 0, -100).tilt).toBeLessThan(0);
+  expect(dragView("orbit", -100, 100)).toEqual({ turn: -dragView("orbit", 100, 0).turn, tilt: -dragView("orbit", 0, -100).tilt });
 });
