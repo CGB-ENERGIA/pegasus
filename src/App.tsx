@@ -3795,6 +3795,7 @@ export default function App() {
               <article
                 className={`vehicle-summary ${summaryMinimized ? "is-minimized" : ""}`}
               >
+                <div className="summary-top">
                 <div className="summary-heading">
                   <span
                     className={`status-mark ${selectedIdle ? "idle" : selectedVehicle.status}`}
@@ -3866,6 +3867,10 @@ export default function App() {
                       slices={selectedTimeSlices}
                       centerLabel={selectedIdle ? "Não trabalhou" : workday ? "Jornada" : "Dia"}
                     />
+                  </div>
+                )}
+                </div>
+                {!summaryMinimized && page.kind === "resumo" && (
                     <div className="summary-stats">
                       <span>
                         <small>Status</small>
@@ -3899,7 +3904,6 @@ export default function App() {
                         ) : null}
                       </span>
                     </div>
-                  </div>
                 )}
                 {onSummary && (
                 <div className="playback-controls">
