@@ -50,6 +50,8 @@ import { annotateStopsWithBases, BASES, nearestBase } from "./map/bases";
 import { nearestHotel } from "./map/hotels";
 import { hasPosition } from "./map/position";
 import { formatWorkdayDuration, markWorkday } from "./map/workday";
+import { ThemeToggle } from "./components/ThemeToggle";
+import { useTheme } from "./theme/useTheme";
 import { annotateStopsWithPlan } from "./map/plan-stops";
 import { syncErrorDetail } from "./map/sync-detail";
 import { summaryPages } from "./map/summary-pages";
@@ -565,6 +567,7 @@ export default function App() {
     setSummaryPage(0);
   }, [selectedId]);
   const [basemap, setBasemap] = useState<BasemapId>(initialView.basemap);
+  const { theme, toggle: toggleTheme } = useTheme();
   const [fuelStations, setFuelStations] = useState<FuelStation[]>([]);
   const [showFuelStations, setShowFuelStations] = useState(initialView.showFuelStations);
   const [hotels, setHotels] = useState<Hotel[]>([]);
@@ -2621,6 +2624,7 @@ export default function App() {
               <Bell size={18} />
               {data.alerts.length > 0 && <span>{data.alerts.length}</span>}
             </button>
+            <ThemeToggle theme={theme} onToggle={toggleTheme} />
           </div>
         </header>
 
@@ -3686,6 +3690,7 @@ export default function App() {
                   playbackProgressRef={playbackProgressRef}
                   playing={playing}
                   basemap={basemap}
+                  theme={theme}
                   fuelStations={showFuelStations ? fuelStations : []}
                   hotels={showHotels || compare ? hotels : []}
                   bases={showBases || compare ? BASES : NO_BASES}

@@ -57,7 +57,7 @@
   color: var(--chalk);
   font: inherit;
   font-size: 13px;
-  background: var(--asphalt-900, #121010);
+  background: var(--asphalt-900, var(--asphalt-950));
   border: 1px solid var(--asphalt-700);
   border-radius: 9px;
 }
@@ -117,7 +117,7 @@
   font-size: 12px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  background: rgba(255, 255, 255, 0.04);
+  background: rgb(var(--ink-rgb) / 0.04);
   border-radius: 50%;
 }
 

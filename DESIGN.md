@@ -233,6 +233,12 @@ Corners are contained and practical: 6px for controls, menus, and compact summar
 - **Form:** Right-edge surfaces, 390–420px wide, with a directional cast shadow and dark backdrop.
 - **Motion:** Enter over 220–230ms using `cubic-bezier(0.16, 1, 0.3, 1)`; all motion collapses under reduced-motion preference.
 
+### Theme (dark and light)
+- **Tokens:** Every surface color is a CSS variable in `src/styles.css`; the light theme only overrides them under `:root[data-theme="light"]` (warm paper `#f1ecec` to `#ffffff` in place of asphalt, ink `#1d1819`, wine unchanged, data colors deepened for contrast). Translucent uses go through the `-rgb` triplets (`rgb(var(--asphalt-900-rgb) / 0.9)`), never hard-coded rgba.
+- **Choice:** Dark is the default (brand identity). The choice is stored in `localStorage` (`pegasus-theme`) and applied before first paint by a small script in `index.html`.
+- **Map:** Dark uses the CARTO dark vector style; light swaps in the Esri Light Gray raster (with labels) under the operational layers, no `setStyle`. Pegasus labels flip to dark text with white halo; the disc behind each vehicle turns white.
+- **Switch (exception to "no pills"):** The theme switch is deliberately a distinct pill: a piece of sky where the moon with twinkling stars becomes a wine sun with rays and clouds. The orb crosses with a spring and stretches; the new theme opens as a circle from the switch (View Transitions). It is the one expressive control in an otherwise restrained interface; under reduced motion everything is instant.
+
 ## Do's and Don'ts
 
 ### Do:
