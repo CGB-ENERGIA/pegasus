@@ -30,7 +30,7 @@ import type { Ride, RidePose } from "./ride";
 import { sceneStyle } from "./scene-style";
 import { sharpestZoom } from "./satellite";
 import { createTown } from "./town";
-import { EYE_HEIGHT, cameraFor, look, step, type Eye } from "./walk";
+import { EYE_HEIGHT, cameraFor, dragView, look, step, type Eye } from "./walk";
 
 /** Vista 3D de um lugar: relevo, ruas e casas, com a frota em volume. Dá para girar em volta, andar e rever a rota. */
 
@@ -269,6 +269,8 @@ export async function openPreview(options: PreviewOptions, signal: AbortSignal) 
   let stroll: { longitude: number; latitude: number; startedAt: number; from: Eye } | null = null;
   const keys = new Set<string>();
   const drift = { turn: 0, tilt: 0 };
+  /** Embalo por quadro, em graus: um puxão rápido não pode levar a vista muito além de onde a mão parou. */
+  const coast = (degrees: number) => Math.max(-1.2, Math.min(1.2, degrees));
 
   const setAway = (value: boolean) => {
     if (away === value) return;
@@ -419,7 +421,8 @@ export async function openPreview(options: PreviewOptions, signal: AbortSignal) 
   const orbitFrame = (now: number, passed: number) => {
     if (flying) return;
     const turn = Number(pressed("arrowright", "d", "right")) - Number(pressed("arrowleft", "a", "left"));
-    const tilt = Number(pressed("arrowup", "w", "go")) - Number(pressed("arrowdown", "s", "back"));
+    // Como no mouse: para cima, a câmera sobe.
+    const tilt = Number(pressed("arrowdown", "s", "back")) - Number(pressed("arrowup", "w", "go"));
     if (turn || tilt) grabbed();
     let bearing = map.getBearing() + (turn * 70 * passed) / 1000 + drift.turn;
     const pitch = Math.min(84, Math.max(0, map.getPitch() + (tilt * 40 * passed) / 1000 + drift.tilt));
@@ -454,7 +457,7 @@ export async function openPreview(options: PreviewOptions, signal: AbortSignal) 
     if (mode === "walk") walkFrame(now, passed);
     else orbitFrame(now, passed);
     // O embalo do arraste morre aos poucos.
-    const fade = motionless ? 0 : Math.exp(-passed / 160);
+    const fade = motionless ? 0 : Math.exp(-passed / 110);
     drift.turn = Math.abs(drift.turn) > 0.01 ? drift.turn * fade : 0;
     drift.tilt = Math.abs(drift.tilt) > 0.01 ? drift.tilt * fade : 0;
     map.triggerRepaint();
@@ -500,17 +503,17 @@ export async function openPreview(options: PreviewOptions, signal: AbortSignal) 
     const since = Math.max(8, performance.now() - drag.at);
     drag.at = performance.now();
     const push = Math.min(1, 16 / since);
+    const { turn, tilt } = dragView(mode, dx, dy);
     if (mode === "walk") {
-      // Arrastar a paisagem: puxar para a direita olha para a esquerda.
-      eye = look(eye, { turn: -dx * 0.2, tilt: dy * 0.16 });
-      [drift.turn, drift.tilt] = [-dx * 0.2 * push, dy * 0.16 * push];
+      eye = look(eye, { turn, tilt });
+      [drift.turn, drift.tilt] = [coast(turn * push), coast(tilt * push)];
     } else if (drag.pan) {
       following = false;
       setAway(true);
       map.panBy([-dx, -dy], { animate: false });
     } else {
-      map.jumpTo({ bearing: map.getBearing() - dx * 0.3, pitch: Math.min(84, Math.max(0, map.getPitch() - dy * 0.22)) });
-      [drift.turn, drift.tilt] = [-dx * 0.3 * push, -dy * 0.22 * push];
+      map.jumpTo({ bearing: map.getBearing() + turn, pitch: Math.min(84, Math.max(0, map.getPitch() + tilt)) });
+      [drift.turn, drift.tilt] = [coast(turn * push), coast(tilt * push)];
     }
   });
   const release = (event: PointerEvent) => {
