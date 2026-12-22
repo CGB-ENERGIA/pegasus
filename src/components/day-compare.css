@@ -490,6 +490,92 @@
   color: var(--chalk-muted);
 }
 
+/* As paradas do dia, com o mesmo ponto colorido do mapa: cheio no serviço, vazado no almoço. */
+.compare-stops {
+  flex-basis: 100%;
+  margin: 6px 0 0;
+}
+
+.compare-stops__toggle {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  min-height: 26px;
+  padding: 0;
+  color: var(--accent-text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.compare-stops__toggle svg {
+  transition: transform 160ms var(--ease);
+}
+
+.compare-stops__toggle[aria-expanded="false"] svg {
+  transform: rotate(-90deg);
+}
+
+.compare-stops ol {
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.compare-stops li button {
+  display: grid;
+  grid-template-columns: 10px 86px 1fr;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  min-height: 28px;
+  padding: 0 6px 0 4px;
+  color: var(--chalk-muted);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.compare-stops li button::before {
+  width: 6px;
+  height: 6px;
+  background: var(--day-color);
+  border: 2px solid var(--day-color);
+  border-radius: 50%;
+  content: "";
+}
+
+.compare-stops li.is-meal button::before {
+  background: transparent;
+}
+
+.compare-stops li button:hover {
+  background: rgb(var(--ink-rgb) / 0.05);
+}
+
+.compare-stops li button[aria-pressed="true"] {
+  color: var(--selected-text);
+  background: var(--selected-bg);
+}
+
+.compare-stops strong {
+  color: var(--chalk);
+  font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.compare-stops li button[aria-pressed="true"] strong {
+  color: inherit;
+}
+
 /* Entre um dia e o outro: uma linha, alinhada ao texto do dia. */
 .compare-link {
   display: flex;
@@ -536,6 +622,11 @@
     width: auto;
     max-width: none;
     transform: none;
+  }
+
+  .compare-stops__toggle,
+  .compare-stops li button {
+    min-height: 40px;
   }
 
   .compare-panel {

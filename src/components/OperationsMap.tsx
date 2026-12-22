@@ -28,7 +28,8 @@ export interface CompareLayer {
   day: string;
   color: string;
   route: Coordinate[];
-  points: Array<{ latitude: number; longitude: number; kind: "wake" | "bed" | "stop"; label: string }>;
+  /** `at`, `title` e `detail` só nas paradas: são o que o balão mostra e o que o clique devolve. */
+  points: Array<{ latitude: number; longitude: number; kind: "wake" | "bed" | "stop" | "meal"; label: string; at?: number; title?: string; detail?: string }>;
 }
 
 interface OperationsMapProps {
@@ -56,6 +57,8 @@ interface OperationsMapProps {
   lunchTrips?: Coordinate[][];
   /** Comparação de dias: um traçado por dia, cada um na sua cor. `key` muda quando a escolha muda. */
   compare?: { key: string; days: CompareLayer[] } | null;
+  /** Clique numa parada da comparação: o dia e o começo dela. */
+  onCompareStop?: (day: string, at: number) => void;
   /** Quando muda, o mapa se ajusta aos veículos com coordenadas válidas. */
   fitKey?: string;
   /** Local programado escolhido na lista: destaque no mapa e enquadramento junto com o veículo. */
@@ -733,11 +736,27 @@ async function installOperationalLayers(map: Map) {
       "circle-stroke-width": 1.2
     }
   });
+  // Almoço: o mesmo ponto, vazado.
+  add({
+    id: "compare-meals",
+    type: "circle",
+    source: "compare-points",
+    filter: ["==", ["get", "kind"], "meal"],
+    paint: { "circle-radius": 4.5, "circle-color": "#ffffff", "circle-stroke-color": ["get", "color"], "circle-stroke-width": 2.6 }
+  });
+  // Alvo do mouse e do dedo, maior que o desenho.
+  add({
+    id: "compare-stop-hit",
+    type: "circle",
+    source: "compare-points",
+    filter: ["in", ["get", "kind"], ["literal", ["stop", "meal"]]],
+    paint: { "circle-radius": 13, "circle-color": "#000000", "circle-opacity": 0.001 }
+  });
   add({
     id: "compare-ends",
     type: "circle",
     source: "compare-points",
-    filter: ["!=", ["get", "kind"], "stop"],
+    filter: ["in", ["get", "kind"], ["literal", ["wake", "bed"]]],
     paint: {
       "circle-radius": ["match", ["get", "kind"], "bed", 8, 6],
       "circle-color": ["match", ["get", "kind"], "bed", ["get", "color"], "#121010"],
@@ -1419,6 +1438,7 @@ export function OperationsMap({
   highlightIds = null,
   lunchTrips = [],
   compare = null,
+  onCompareStop,
   fitKey,
   focus = null,
   day = null
@@ -1426,6 +1446,7 @@ export function OperationsMap({
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<Map | null>(null);
   const onSelectRef = useRef(onSelect);
+  const onCompareStopRef = useRef(onCompareStop);
   const fittedAllRef = useRef(false);
   const lastExternalFit = useRef<string | undefined>(undefined);
   const vehiclesRef = useRef(vehicles);
@@ -1536,6 +1557,7 @@ export function OperationsMap({
     });
   };
   onSelectRef.current = onSelect;
+  onCompareStopRef.current = onCompareStop;
 
   const markLayersReady = () => {
     refreshDataRef.current();
@@ -1771,6 +1793,24 @@ export function OperationsMap({
         hoverPopup.remove();
       });
       // Triângulo de alerta do veículo sem sinal: clicar seleciona o veículo; passar o mouse mostra "Sem sinal".
+      map.on("mousemove", "compare-stop-hit", (event) => {
+        const feature = event.features?.[0];
+        if (feature?.geometry.type !== "Point") return;
+        map.getCanvas().style.cursor = "pointer";
+        const { title, detail } = feature.properties;
+        hoverPopup
+          .setLngLat(feature.geometry.coordinates as [number, number])
+          .setHTML(`<div class="vehicle-hover-card"><strong>${escapeHtml(String(title))}</strong><span>${escapeHtml(String(detail))}</span></div>`)
+          .addTo(map);
+      });
+      map.on("mouseleave", "compare-stop-hit", () => {
+        map.getCanvas().style.cursor = "";
+        hoverPopup.remove();
+      });
+      map.on("click", "compare-stop-hit", (event) => {
+        const { day: stopDay, at } = event.features?.[0]?.properties ?? {};
+        if (typeof stopDay === "string" && typeof at === "number") onCompareStopRef.current?.(stopDay, at);
+      });
       map.on("click", "vehicle-alert", (event) => {
         const id = event.features?.[0]?.properties?.id;
         if (typeof id === "string") onSelectRef.current(id);
@@ -2356,7 +2396,7 @@ export function OperationsMap({
           .filter((point) => validCoordinate(point.latitude, point.longitude))
           .map((point) => ({
             type: "Feature" as const,
-            properties: { color: layer.color, kind: point.kind, label: point.label, day: layer.day },
+            properties: { color: layer.color, kind: point.kind, label: point.label, day: layer.day, at: point.at ?? 0, title: point.title ?? "", detail: point.detail ?? "" },
             geometry: { type: "Point" as const, coordinates: [point.longitude, point.latitude] as [number, number] }
           }))
       )

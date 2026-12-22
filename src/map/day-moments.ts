@@ -54,6 +54,40 @@ export interface MomentPoint {
   label: string;
 }
 
+/** Uma parada da jornada: serviço em campo ou o almoço. São os pontos coloridos do mapa. */
+export interface DayStop extends MomentPoint {
+  kind: "service" | "meal";
+  until: string;
+  minutes: number;
+}
+
+export function dayStops({ day, stops }: Pick<DayTrace, "day" | "stops">): DayStop[] {
+  return stops
+    .filter((stop) => isWork(stop) || (stop.kind === "stop" && stop.meal))
+    .sort((a, b) => a.timestamp - b.timestamp)
+    .map((stop) => {
+      const [time, until] = [clockOf(day, stop.timestamp), clockOf(day, stop.timestamp + stop.durationMinutes * 60_000)];
+      return {
+        kind: stop.meal ? "meal" : "service",
+        time,
+        until,
+        minutes: Math.round(stop.durationMinutes),
+        at: stop.timestamp,
+        latitude: stop.latitude,
+        longitude: stop.longitude,
+        label: `${dateOf(day)} às ${time}, ${stop.meal ? "almoço" : "parada de serviço"} até ${until}`
+      };
+    });
+}
+
+/** "5 paradas de serviço e almoço". */
+export function stopsTitle(stops: readonly DayStop[]): string {
+  const service = stops.filter((stop) => stop.kind === "service").length;
+  const meal = stops.length > service;
+  if (!service) return meal ? "Almoço" : "";
+  return `${service} ${service === 1 ? "parada" : "paradas"} de serviço${meal ? " e almoço" : ""}`;
+}
+
 /** Permanência num local repetido, já com nome. */
 export interface NamedStay extends Visit {
   label: string;

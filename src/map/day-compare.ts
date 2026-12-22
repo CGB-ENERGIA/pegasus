@@ -3,7 +3,7 @@ import { baseReturn, sameSite, usualBeds, type BaseReturn, type Visit } from "./
 import { nearestBase } from "./bases";
 import { distanceMeters } from "./fuel";
 import { insightOfDay, type DayInsight } from "./day-insights";
-import { UNNAMED, dayMoments, type DayMoment, type NamedStay } from "./day-moments";
+import { UNNAMED, dayMoments, dayStops, type DayMoment, type DayStop, type NamedStay } from "./day-moments";
 import { isWork, pathKm, placeAt, type DayTrace, type Place } from "./day-trace";
 import { nearestHotel } from "./hotels";
 import { placeName } from "./place-name";
@@ -41,6 +41,7 @@ export interface DaySummary {
 /** O dia com os momentos dele, do começo ao fim, como na lista da Repetição de região. */
 export interface ComparedDay extends DaySummary {
   moments: DayMoment[];
+  stops: DayStop[];
 }
 
 export interface PairSummary {
@@ -191,7 +192,7 @@ export function compareDays(traces: DayTrace[], hotels: Hotel[], sleeps?: readon
   return {
     days: days.map((day, index) => {
       const visits = [pairs[index - 1], pairs[index]].flatMap((item) => (item?.proof ? [{ at: item.proof.baseAt, base: `Base ${item.proof.base.name}` }] : []));
-      return { ...day, moments: dayMoments(proofs[index], [...staysOfDay[index].values()], visits, RULE_HOTELS) };
+      return { ...day, moments: dayMoments(proofs[index], [...staysOfDay[index].values()], visits, RULE_HOTELS), stops: dayStops(sorted[index]) };
     }),
     pairs
   };

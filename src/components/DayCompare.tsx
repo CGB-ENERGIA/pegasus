@@ -1,17 +1,17 @@
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ArrowDown, Eye, EyeOff, Info, X } from "lucide-react";
+import { ArrowDown, ChevronDown, Eye, EyeOff, Info, X } from "lucide-react";
 import type { Coordinate, FuelStation, Hotel, StopPoint } from "../types";
 import { annotateStopsWithBases } from "../map/bases";
 import { compareDays, type ComparedDay, type DaySummary, type DayTrace, type PairSummary } from "../map/day-compare";
-import type { MomentPoint } from "../map/day-moments";
+import { stopsTitle, type MomentPoint } from "../map/day-moments";
 import type { Place } from "../map/day-trace";
 import { annotateStopsWithFuel } from "../map/fuel";
 import { annotateStopsWithHotels } from "../map/hotels";
 import { ruleTrace, type RawDay } from "../map/rule-trace";
 import { formatWorkdayDuration, markWorkday } from "../map/workday";
 import { plateKey } from "../map/checklist";
-import { CHOICES_KEY, MIN_KM_OPTIONS, readChoices, type RepetitionChoices } from "../map/repetition-page";
+import { CHOICES_KEY, MIN_KM_OPTIONS, hours, readChoices, type RepetitionChoices } from "../map/repetition-page";
 import { DayInsightsModal } from "./DayInsightsModal";
 import type { CompareLayer } from "./OperationsMap";
 import "./day-compare.css";
@@ -105,13 +105,21 @@ export function useDayCompare(selection: CompareSelection | null, hotels: Hotel[
 }
 
 /** O que o mapa desenha: um traçado por dia, com onde acordou, onde dormiu e as paradas de trabalho. */
-export function compareLayers(selectionDays: string[], traces: DayTrace[], days: DaySummary[], hidden: ReadonlySet<string>): CompareLayer[] {
+export function compareLayers(selectionDays: string[], traces: DayTrace[], days: ComparedDay[], hidden: ReadonlySet<string>): CompareLayer[] {
   const sorted = [...selectionDays].sort();
   return sorted.flatMap((day, index): CompareLayer[] => {
     const trace = traces.find((item) => item.day === day);
     const summary = days.find((item) => item.day === day);
     if (!trace || hidden.has(day)) return [];
-    const points: CompareLayer["points"] = (summary?.workStops ?? []).map((stop) => ({ latitude: stop.latitude, longitude: stop.longitude, kind: "stop", label: "" }));
+    const points: CompareLayer["points"] = (summary?.stops ?? []).map((stop) => ({
+      latitude: stop.latitude,
+      longitude: stop.longitude,
+      kind: stop.kind === "meal" ? "meal" : "stop",
+      label: "",
+      at: stop.at,
+      title: stop.kind === "meal" ? "Almoço" : "Parada de serviço",
+      detail: `${shortDay(day)}, ${stop.time} às ${stop.until}, ficou ${hours(stop.minutes)}`
+    }));
     if (summary?.wake) points.push({ ...summary.wake, kind: "wake", label: "" });
     if (summary?.bed) points.push({ ...summary.bed, kind: "bed", label: `${shortDay(day)} dorme` });
     return [{ day, color: COMPARE_COLORS[index % COMPARE_COLORS.length], route: trace.route, points }];
@@ -310,6 +318,16 @@ function pairText(pair: PairSummary, minKm: number): ReactNode {
   return (pair.centerKm ?? 0) < 2 ? "Perto do dia anterior, com pouco tempo no mesmo local" : `Mudou de local: trabalho a ${km(pair.centerKm ?? 0)} do dia anterior`;
 }
 
+const OPEN_DAYS_KEY = "pegasus.compareStops";
+function readOpenDays(): string[] {
+  try {
+    const saved = JSON.parse(localStorage.getItem(OPEN_DAYS_KEY) ?? "[]") as unknown;
+    return Array.isArray(saved) ? saved.filter((day): day is string => typeof day === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
 export function ComparePanel({ selection, loading, days, pairs, missing, hidden, onToggleDay, shownAt, onShow, onClose, onChange, formatDay }: PanelProps) {
   const sortedDays = [...selection.days].sort();
   const [infoOpen, setInfoOpen] = useState(false);
@@ -326,6 +344,17 @@ export function ComparePanel({ selection, loading, days, pairs, missing, hidden,
       localStorage.setItem(CHOICES_KEY, JSON.stringify({ ...readChoices(window.localStorage), minKm: value }));
     } catch {
       // Sem armazenamento: a escolha vale só enquanto o painel está aberto.
+    }
+  };
+  // Dias com a lista de paradas aberta: volta como ficou.
+  const [openDays, setOpenDays] = useState<string[]>(readOpenDays);
+  const toggleStops = (day: string) => {
+    const next = openDays.includes(day) ? openDays.filter((item) => item !== day) : [...openDays, day].slice(-30);
+    setOpenDays(next);
+    try {
+      localStorage.setItem(OPEN_DAYS_KEY, JSON.stringify(next));
+    } catch {
+      // Sem armazenamento: vale só enquanto o painel está aberto.
     }
   };
   const returns = pairs.filter((pair) => pair.proof && pair.proof.km >= minKm);
@@ -424,6 +453,34 @@ export function ComparePanel({ selection, loading, days, pairs, missing, hidden,
                 ) : (
                   <small className="compare-day__empty">{loading ? "Carregando…" : "Sem percurso neste dia."}</small>
                 )}
+                {summary?.stops.length ? (
+                  <div className="compare-stops">
+                    <button type="button" className="compare-stops__toggle" aria-expanded={openDays.includes(day)} onClick={() => toggleStops(day)}>
+                      <ChevronDown size={14} aria-hidden="true" />
+                      {stopsTitle(summary.stops)}
+                    </button>
+                    {openDays.includes(day) ? (
+                      <ol style={{ "--day-color": color } as React.CSSProperties}>
+                        {summary.stops.map((stop) => (
+                          <li key={stop.at} className={`is-${stop.kind}`}>
+                            <button
+                              type="button"
+                              aria-pressed={shownAt === stop.at}
+                              title="Mostrar no mapa"
+                              onClick={() => {
+                                if (off) onToggleDay(day);
+                                onShow(shownAt === stop.at ? null : stop);
+                              }}
+                            >
+                              <strong>{stop.time} às {stop.until}</strong>
+                              <span>{stop.kind === "meal" ? "almoço" : "ficou"} {hours(stop.minutes)}</span>
+                            </button>
+                          </li>
+                        ))}
+                      </ol>
+                    ) : null}
+                  </div>
+                ) : null}
               </div>
             </li>
           );

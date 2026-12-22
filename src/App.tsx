@@ -2383,6 +2383,7 @@ export default function App() {
                   bases={showBases || compare ? BASES : NO_BASES}
                   plan={showPlan && !compare ? (planDay?.teams ?? []) : []}
                   compare={compareMap}
+                  onCompareStop={(stopDay, at) => showMoment(compareData.days.find((item) => item.day === stopDay)?.stops.find((stop) => stop.at === at) ?? null)}
                   highlightIds={highlightIds}
                   lunchTrips={lunchLayerTrips}
                   fitKey={`${JSON.stringify(filters)}|${groupSelection.join("|")}|${selectedDay ?? data.selectedDay ?? "ao-vivo"}|${counterFocus ?? "todos"}`}

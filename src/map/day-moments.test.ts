@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { Coordinate, StopPoint } from "../types";
 import { compareDays } from "./day-compare";
-import { positionAt, type DayMoment } from "./day-moments";
+import { dayStops, positionAt, stopsTitle, type DayMoment } from "./day-moments";
 import type { DayTrace } from "./day-trace";
 
 type P = [number, number];
@@ -88,4 +88,18 @@ test("com o rastreador mudo, a posição é a da parada; sem parada, diz de que 
   // Uma parada longe do ponto mais próximo vale mais do que ele.
   const late = { ...parked, route: parked.route.filter((point) => point.latitude === BASE[0]) };
   expect(positionAt(late, at(D1, "15:30"))).toMatchObject({ latitude: SITE[0], knownAt: null });
+});
+
+test("as paradas do dia: as de serviço e o almoço, na ordem, com até quando ficou", () => {
+  const trace = day(D1, [
+    atBase("07:00"), [SITE, "10:08", "10:35"], [SITE, "10:52", "12:22", { meal: true }], [SITE, "13:05", "14:32"],
+    [BASE, "16:00", "16:40", { baseName: "Base Bacabal" }], [SITE, "16:50", "16:58"], atBase("17:00")
+  ]);
+  const stops = dayStops(trace);
+  expect(stops.map((stop) => [stop.kind, stop.time, stop.until, stop.minutes])).toEqual([["service", "10:08", "10:35", 27], ["meal", "10:52", "12:22", 90], ["service", "13:05", "14:32", 87]]);
+  expect(stops[2]).toMatchObject({ at: at(D1, "13:05"), latitude: SITE[0], label: "14/12 às 13:05, parada de serviço até 14:32" });
+  expect(stops[1].label).toBe("14/12 às 10:52, almoço até 12:22");
+  expect(stopsTitle(stops)).toBe("2 paradas de serviço e almoço");
+  expect(stopsTitle(stops.slice(0, 1))).toBe("1 parada de serviço");
+  expect(stopsTitle(stops.slice(1, 2))).toBe("Almoço");
 });
