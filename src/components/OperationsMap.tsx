@@ -1567,8 +1567,9 @@ export function OperationsMap({
     // Só em desenvolvimento: permite inspecionar o mapa no console e nos testes no navegador.
     if (import.meta.env.DEV) (window as unknown as { __pegasusMap?: Map }).__pegasusMap = map;
 
-    const markUserMove = () => {
-      userMovedMap.current = true;
+    // Enquadramento automático também dispara estes eventos, mas sem gesto: não pode travar o próximo enquadramento.
+    const markUserMove = (event: { originalEvent?: unknown }) => {
+      if (event.originalEvent) userMovedMap.current = true;
     };
     map.on("dragstart", markUserMove);
     map.on("zoomstart", markUserMove);
@@ -1681,6 +1682,7 @@ export function OperationsMap({
         new LngLatBounds([first.longitude, first.latitude], [first.longitude, first.latitude])
       );
       const fit = map.cameraForBounds(bounds, { padding: 90, maxZoom: 16 });
+      userMovedMap.current = true;
       map.easeTo({
         center: bounds.getCenter(),
         zoom: Math.max(split, fit?.zoom ?? split),
@@ -2169,10 +2171,11 @@ export function OperationsMap({
           const panelWide = window.innerWidth >= 900;
           map.fitBounds(bounds, {
             padding: {
-              top: 96,
-              right: 80,
-              bottom: 120,
-              left: panelWide ? 360 : 48
+              // O cartão do veículo fica à direita: a rota inteira cabe ao lado dele.
+              top: 140,
+              right: panelWide ? 500 : 60,
+              bottom: 80,
+              left: panelWide ? 80 : 48
             },
             maxZoom: 12.2,
             duration: reducedMotion ? 0 : 650
@@ -2332,6 +2335,8 @@ export function OperationsMap({
     );
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     map.fitBounds(bounds, { padding: 90, maxZoom: focus.close ? 14.5 : 12.5, duration: reducedMotion ? 0 : 600 });
+    // Ponto escolhido por alguém: o mapa fica nele.
+    userMovedMap.current = true;
   }, [focus?.latitude, focus?.longitude, focus?.label, focus?.close, focus?.key, selectedId, layersEpoch]);
 
   useEffect(() => {
