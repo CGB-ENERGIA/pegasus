@@ -1,10 +1,11 @@
-import type { Coordinate, DashboardData } from "../src/types";
+import type { Coordinate, DashboardData, Vehicle } from "../src/types";
+import { chooseKm } from "../src/map/travel";
 import { getJson, putJson } from "./storage";
 import { getLiveVehicleDay, isApiOwner } from "./trackceo";
 
 /**
- * Km de hoje dos veículos ao vivo. O `todaymileage` da TrackCEO vem zerado em muitos aparelhos,
- * mesmo com o carro rodando; para esses o km é calculado pelo percurso do dia e guardado aqui.
+ * Km de hoje dos veículos ao vivo. O `todaymileage` da TrackCEO vem zerado ou muito baixo em vários
+ * aparelhos, mesmo com o carro rodando; o km pelo percurso do dia é calculado e guardado aqui para conferir.
  */
 
 interface Entry {
@@ -24,25 +25,34 @@ const KEY = "cache/trackceo-today.json";
 const BRT_OFFSET_MS = 3 * 3600_000;
 const RECHECK_IDLE_MS = 5 * 60_000;
 const RECHECK_MOVED_MS = 15 * 60_000;
+/** Hodômetro que conferiu com o percurso: basta uma olhada de vez em quando, para poupar a API. */
+const RECHECK_TRUSTED_MS = 60 * 60_000;
 const READER_REFRESH_MS = 20_000;
 const SAVE_EVERY = 15;
 
 const dayOf = (now: number) => new Date(now - BRT_OFFSET_MS).toISOString().slice(0, 10);
 
-/** Preenche o km de quem veio zerado com o calculado hoje. */
+/** Troca pelo km do percurso o hodômetro que veio zerado ou bem abaixo dele. */
 export function applyToday(dashboard: DashboardData, cache: TodayCache, now: number): DashboardData {
   if (dashboard.source !== "trackceo" || cache.day !== dayOf(now)) return dashboard;
   return {
     ...dashboard,
     vehicles: dashboard.vehicles.map((vehicle) => {
       const entry = cache.vehicles[vehicle.imei];
-      if (!entry || entry.km <= 0 || vehicle.distanceTodayKm > 0) return vehicle;
-      return { ...vehicle, distanceTodayKm: entry.km, movingMinutes: entry.movingMinutes };
+      if (!entry || !chooseKm(vehicle.distanceTodayKm, entry.km).byGps) return vehicle;
+      return { ...vehicle, distanceTodayKm: entry.km, distanceByGps: true, movingMinutes: entry.movingMinutes };
     })
   };
 }
 
-/** Aparelhos a consultar agora, por ordem: nunca consultados hoje, depois os consultados há mais tempo. */
+/** O hodômetro do aparelho anda coerente: o painel mostra o km dele, não o do percurso. */
+const trusted = (vehicle: Vehicle, entry: Entry | undefined) =>
+  vehicle.distanceTodayKm > 0 && !(entry && (vehicle.distanceTodayKm === entry.km || chooseKm(vehicle.distanceTodayKm, entry.km).byGps));
+
+/**
+ * Aparelhos a consultar agora, por ordem: primeiro os que dependem do percurso (nunca consultados hoje, depois os
+ * consultados há mais tempo); por último, os de hodômetro coerente, só para conferir.
+ */
 export function pickCandidates(dashboard: DashboardData, cache: TodayCache, now: number): string[] {
   const day = dayOf(now);
   const startOfDay = Date.parse(`${day}T00:00:00-03:00`);
@@ -51,12 +61,17 @@ export function pickCandidates(dashboard: DashboardData, cache: TodayCache, now:
     .filter((vehicle) => {
       if (!vehicle.imei || vehicle.lastUpdate < startOfDay) return false;
       const entry = entries[vehicle.imei];
-      if (!entry) return !(vehicle.distanceTodayKm > 0);
+      if (!entry) return true;
       if (vehicle.lastUpdate <= entry.gpsAt) return false;
-      return now - entry.checkedAt > (entry.km > 0 ? RECHECK_MOVED_MS : RECHECK_IDLE_MS);
+      const wait = trusted(vehicle, entry) ? RECHECK_TRUSTED_MS : entry.km > 0 ? RECHECK_MOVED_MS : RECHECK_IDLE_MS;
+      return now - entry.checkedAt > wait;
     })
-    .map((vehicle) => vehicle.imei)
-    .sort((a, b) => (entries[a]?.checkedAt ?? 0) - (entries[b]?.checkedAt ?? 0));
+    .sort(
+      (a, b) =>
+        Number(trusted(a, entries[a.imei])) - Number(trusted(b, entries[b.imei])) ||
+        (entries[a.imei]?.checkedAt ?? 0) - (entries[b.imei]?.checkedAt ?? 0)
+    )
+    .map((vehicle) => vehicle.imei);
 }
 
 /** Parado com o GPS oscilando soma metros; só conta se algum ponto teve velocidade de deslocamento. */

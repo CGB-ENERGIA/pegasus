@@ -10,7 +10,9 @@ import { mergeSplitParks } from "./split-stops";
 import { historyStopAlerts } from "./stop-alerts";
 import { lastKnownBefore, markMorningArrival } from "./morning-arrival";
 import { loadHistoryReport } from "./history";
-import { ensureMileageDays, makeMileageLookup } from "./trackceo";
+import { segmentKm } from "./segment-km";
+import { chooseKm } from "../src/map/travel";
+import { ensureMileageDays, makeMileageLookup, plateKey } from "./trackceo";
 
 interface RouteSegment {
   state: "drive" | "park";
@@ -436,7 +438,7 @@ export function routeReportToDashboard(
     const last = daySegments[daySegments.length - 1];
     const position = positionFrom(last);
     const lastTs = parseDateTime(last.endTime || last.startTime);
-    const distanceTodayKm = daySegments.reduce((sum, segment) => sum + segment.distanceKm, 0);
+    const distanceTodayKm = daySegments.reduce((sum, segment) => sum + segmentKm(segment), 0);
     const movingMinutes = Math.round(
       daySegments
         .filter((segment) => segment.state === "drive")
@@ -511,8 +513,12 @@ async function applyApiMileage(dashboard: DashboardData, day: string) {
   const covered = await ensureMileageDays([day]);
   const lookup = makeMileageLookup(day);
   for (const vehicle of dashboard.vehicles) {
-    const km = lookup(vehicle.plate);
-    if (typeof km === "number") vehicle.distanceTodayKm = Number(km.toFixed(1));
+    // O painel chega aqui com o km do GPS; o hodômetro entra no lugar dele, a não ser que tenha falhado.
+    const odometer = lookup(vehicle.plate);
+    if (typeof odometer !== "number") continue;
+    const { km, byGps } = chooseKm(odometer, vehicle.distanceTodayKm);
+    vehicle.distanceTodayKm = Number(km.toFixed(1));
+    if (byGps) vehicle.distanceByGps = true;
   }
   return covered;
 }
@@ -530,11 +536,28 @@ export async function loadRouteDashboard(selectedDay: string | null = null) {
   if (hit) return hit;
 
   const dashboard = routeReportToDashboard(parsed, selectedDay);
-  // Distância pela quilometragem da Open API (o relatório subestima); sem dado, mantém o relatório.
+  // Distância pelo hodômetro da Open API, conferido com o GPS; sem hodômetro, fica o GPS.
   const covered = await applyApiMileage(dashboard, day);
   // Resultado parcial (API fora do ar) não vai para o cache: a próxima chamada tenta de novo.
   if (covered) cached?.byDay.set(day, dashboard);
   return dashboard;
+}
+
+/** Km medido pelo GPS em cada dia pedido, por placa. */
+export async function gpsKmByPlate(days: string[]) {
+  const parsed = await getParsed();
+  const result = new Map<string, Map<string, number>>();
+  for (const item of parsed?.vehicles ?? []) {
+    const byDay = new Map<string, number>();
+    for (const day of days) {
+      const km = item.segments
+        .filter((segment) => segmentTouchesDay(segment, day))
+        .reduce((sum, segment) => sum + segmentKm(segment), 0);
+      if (km > 0) byDay.set(day, km);
+    }
+    result.set(plateKey(item.plate), byDay);
+  }
+  return result;
 }
 
 /** Dias disponíveis no relatório importado, sem montar o painel inteiro. */
@@ -568,13 +591,13 @@ export async function getVehicleDayTrace(imei: string, selectedDay: string | nul
   );
 
   const reportKm = Number(
-    daySegments.reduce((sum, segment) => sum + segment.distanceKm, 0).toFixed(1)
+    daySegments.reduce((sum, segment) => sum + segmentKm(segment), 0).toFixed(1)
   );
   let distanceKm = reportKm;
   if (day) {
     await ensureMileageDays([day]);
     const apiKm = makeMileageLookup(day)(item.plate);
-    if (typeof apiKm === "number") distanceKm = Number(apiKm.toFixed(1));
+    if (typeof apiKm === "number") distanceKm = Number(chooseKm(apiKm, reportKm).km.toFixed(1));
   }
 
   return {
@@ -609,7 +632,7 @@ export async function loadVehicleDays(count: number) {
         day,
         route: buildRoute(daySegments, day, true),
         stops: markMorningArrival(buildStops(daySegments, day, 40), day, lastKnownBefore(item.segments, day)),
-        distanceKm: Number(daySegments.reduce((sum, segment) => sum + segment.distanceKm, 0).toFixed(1))
+        distanceKm: Number(daySegments.reduce((sum, segment) => sum + segmentKm(segment), 0).toFixed(1))
       }];
     })
   }));

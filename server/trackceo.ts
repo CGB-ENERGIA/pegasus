@@ -1,4 +1,5 @@
 import { liveStopAlertable } from "./stop-alerts";
+import { routeKm } from "../src/map/travel";
 import { MANEUVER_MAX_M, SAME_SPOT_M } from "./split-stops";
 import { getJson, onVercel, putJson } from "./storage";
 import type { Coordinate, DashboardData, StopPoint, Vehicle } from "../src/types";
@@ -593,12 +594,9 @@ export async function getLiveVehicleDay(imei: string) {
     Math.floor(now / 1000)
   );
 
-  let distanceM = 0;
   let movingMs = 0;
   for (let index = 1; index < route.length; index += 1) {
     const gapMs = route[index].timestamp - route[index - 1].timestamp;
-    const meters = distanceMeters(route[index - 1], route[index]);
-    if (meters < 5000) distanceM += meters;
     if (route[index].speed > 0 && gapMs <= MAX_GAP_MIN * 60_000) movingMs += gapMs;
   }
 
@@ -607,7 +605,7 @@ export async function getLiveVehicleDay(imei: string) {
     route,
     stops: detectStops(route),
     movingMinutes: Math.round(movingMs / 60_000),
-    distanceKm: Number((distanceM / 1000).toFixed(1))
+    distanceKm: Number(routeKm(route).toFixed(1))
   };
 }
 
@@ -698,7 +696,7 @@ export async function ensureMileageDays(days: string[]): Promise<boolean> {
   return wanted.every((day) => Boolean(mileageCache[day]));
 }
 
-function plateKey(value: string) {
+export function plateKey(value: string) {
   return value.toUpperCase().replace(/[^A-Z0-9]/g, "");
 }
 

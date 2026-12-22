@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { Coordinate, StopPoint } from "../types";
 import type { TimelineItem } from "./history-timeline";
-import { lastSignal, markLastSignal, timelineEntries } from "./last-signal";
+import { lastSignal, markLastSignal, splitSilence, timelineEntries } from "./last-signal";
 
 const MIN = 60_000;
 const at = (minute: number, latitude: number, extra: Partial<Coordinate> = {}): Coordinate => ({
@@ -38,6 +38,14 @@ describe("último sinal", () => {
   });
 });
 
+test("o tempo mudo sai do deslocamento, sem passar do que sobrou da jornada", () => {
+  const signal = { latitude: -3, longitude: -46, timestamp: 71 * MIN, speed: 40, silent: true };
+  expect(splitSilence(164, signal, 169 * MIN)).toEqual({ moving: 66, silent: 98 });
+  expect(splitSilence(40, signal, 169 * MIN)).toEqual({ moving: 0, silent: 40 });
+  expect(splitSilence(164, { ...signal, silent: false }, 169 * MIN)).toEqual({ moving: 164, silent: 0 });
+  expect(splitSilence(164, null, 169 * MIN)).toEqual({ moving: 164, silent: 0 });
+});
+
 describe("linhas do histórico", () => {
   const kinds = (entries: ReturnType<typeof timelineEntries>) => entries.map((entry) => entry.kind);
 
@@ -58,10 +66,10 @@ describe("linhas do histórico", () => {
     expect(entries[3]).toMatchObject({ from: 50 * MIN, to: 80 * MIN, onlyLeg: false });
   });
 
-  test("salto acima de 5 km entre dois pontos fica fora da conta, como na distância do dia", () => {
-    const route = [at(0, -3.5), at(10, -3.48), at(17, -3.4), at(30, -3.38)];
+  test("salto impossível fica fora da conta; falha de sinal na estrada entra, como na distância do dia", () => {
+    const route = [at(0, -3.5), at(10, -3.48), at(11, -4.4), at(12, -3.48), at(19, -3.4), at(30, -3.38)];
     const items = [item("start", point("start", 0)), item("end", point("end", 30))];
-    expect((timelineEntries(items, route, null)[1] as { km: number }).km).toBeCloseTo(4.4, 1);
+    expect((timelineEntries(items, route, null)[1] as { km: number }).km).toBeCloseTo(13.3, 1);
   });
 
   test("não inventa trajeto no descanso, em salto de GPS nem em manobra curta", () => {

@@ -102,6 +102,8 @@ export interface Vehicle {
   stoppedMinutes: number;
   movingMinutes?: number;
   distanceTodayKm: number;
+  /** O hodômetro da TrackCEO falhou neste dia: o km foi medido pelo GPS. */
+  distanceByGps?: boolean;
   route: Coordinate[];
   stops: StopPoint[];
   repeatedSegments: number;
