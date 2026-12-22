@@ -14,7 +14,6 @@ import {
   Download,
   Fuel,
   GitCompareArrows,
-  History,
   LocateFixed,
   Map,
   Maximize2,
@@ -2452,7 +2451,7 @@ export default function App() {
         <nav aria-label="Navegação principal">
           <button
             type="button"
-            className={`nav-item ${activeSection === "operacao" ? "active" : ""}`}
+            className={`nav-item ${activeSection === "operacao" || activeSection === "historico" ? "active" : ""}`}
             onClick={() => goToSection("operacao")}
           >
             <Map size={19} />
@@ -2465,14 +2464,6 @@ export default function App() {
           >
             <UserCog size={19} />
             <span>Controle de equipes</span>
-          </button>
-          <button
-            type="button"
-            className={`nav-item ${activeSection === "historico" ? "active" : ""}`}
-            onClick={() => goToSection("historico")}
-          >
-            <History size={19} />
-            <span>Histórico de rotas</span>
           </button>
           <button
             type="button"
