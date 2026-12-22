@@ -1,5 +1,6 @@
 import type { Map } from "maplibre-gl";
 import type { Theme } from "../theme/theme";
+import type { MapSurface } from "./basemaps";
 
 /**
  * Cores do mapa que dependem do tema. Os rótulos do Pegasus (bases, postos, hotéis, programação…) foram desenhados
@@ -16,6 +17,12 @@ const LIGHT_TEXT: Record<string, string> = {
   "#d9d1ff": "#4a3aa8"
 };
 const DEFAULT_LIGHT_TEXT = "#1d1819";
+
+/**
+ * Qual conjunto de cores usar para o que o Pegasus desenha sobre o mapa. Depende do fundo que está no mapa, não do tema
+ * da página: o claro só vale sobre o mapa claro; o satélite é escuro nos dois temas.
+ */
+export const paintThemeFor = (surface: MapSurface): Theme => (surface === "light" ? "light" : "dark");
 
 /** Cores originais (escuro) de cada camada, guardadas na primeira vez para poder voltar. */
 const originals = new WeakMap<Map, Record<string, { text: string; halo: string }>>();

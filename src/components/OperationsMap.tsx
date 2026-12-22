@@ -3,7 +3,7 @@ import maplibregl, { LngLatBounds, type ExpressionSpecification, type GeoJSONSou
 import { MapRuler } from "./MapRuler";
 import { ALERT_BLINK_MS, ALERT_BLINK_LEVELS, ALERT_RED, ALERT_RING, alertOpacityExpression, blinkLevel, hasLostSignal } from "../map/vehicle-alert";
 import { applyBasemap, BASEMAPS, mapSurface, type BasemapId, type MapSurface } from "../map/basemaps";
-import { applyMapTheme } from "../map/map-theme";
+import { applyMapTheme, paintThemeFor } from "../map/map-theme";
 import type { Theme } from "../theme/theme";
 import { distanceMeters } from "../map/fuel";
 import { vehicleMoved } from "../map/movement";
@@ -1372,7 +1372,6 @@ export function OperationsMap({
   const lastPlanFit = useRef<string | null>(null);
   const surface = mapSurface(basemap, theme);
   const basemapRef = useRef<MapSurface>(surface);
-  const themeRef = useRef<Theme>(theme);
   const refreshDataRef = useRef<() => void>(() => undefined);
   const refreshPlaybackRef = useRef<() => void>(() => undefined);
   const playingRef = useRef(playing);
@@ -1606,7 +1605,7 @@ export function OperationsMap({
       void installOperationalLayers(map).then(() => {
         bindInteractions();
         applyBasemap(map, basemapRef.current);
-        applyMapTheme(map, themeRef.current);
+        applyMapTheme(map, paintThemeFor(basemapRef.current));
         // installOperationalLayers é async: os dados só podem ir para o mapa depois das sources.
         markLayersReady();
       });
@@ -1641,12 +1640,11 @@ export function OperationsMap({
     map.resize();
   }, [surface]);
 
-  // Cores do mapa que dependem do tema (rótulos e disco dos veículos).
+  // Cores do mapa que dependem do fundo (rótulos e disco dos veículos): claras só sobre o mapa claro, nunca sobre o satélite.
   useEffect(() => {
-    themeRef.current = theme;
     const map = mapRef.current;
-    if (map && map.isStyleLoaded() && map.getSource("vehicles")) applyMapTheme(map, theme);
-  }, [theme]);
+    if (map && map.isStyleLoaded() && map.getSource("vehicles")) applyMapTheme(map, paintThemeFor(surface));
+  }, [surface]);
 
   useEffect(() => {
     userMovedMap.current = false;

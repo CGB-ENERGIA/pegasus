@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Map as MapLibre } from "maplibre-gl";
-import { applyMapTheme } from "./map-theme";
+import { applyMapTheme, paintThemeFor } from "./map-theme";
 
 function fakeMap() {
   const layers: Array<{ id: string; type: string; source: string; paint: Record<string, unknown> }> = [
@@ -47,4 +47,10 @@ test("o halo dos veículos fica branco no claro e escuro no escuro", () => {
   expect(paint("vehicle-halo")["circle-color"]).toBe("#ffffff");
   applyMapTheme(map, "dark");
   expect(paint("vehicle-halo")["circle-color"]).toBe("#121010");
+});
+
+test("as cores do mapa seguem o fundo que está no mapa, não o tema da página: o satélite é escuro mesmo no tema claro", () => {
+  expect(paintThemeFor("light")).toBe("light");
+  expect(paintThemeFor("dark")).toBe("dark");
+  expect(paintThemeFor("satellite")).toBe("dark");
 });
