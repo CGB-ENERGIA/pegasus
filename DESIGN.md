@@ -295,9 +295,9 @@ The panel shares the login's world at working volume: same night, same wine, sam
 
 ## Repetição de região
 
-- Answers who came back to the same region, where, and whether a hotel was worth it. Rows are a dense list, not cards: team, "slept → worked" with town names, one block per night, km, actions.
-- **Night blocks**: wine = slept at a base, gray = a place Pegasus does not recognize, green = hotel (never counted), faint = below the chosen km. Same colors on the map arcs.
-- **Km between sleeping and working** leave detours out (`commuteKm` in `src/map/day-compare.ts`): a hotel near the work would not avoid a trip to the base. The hotel comparison is night by night and only shows with both costs filled in.
+- Answers one question the way people say it: "foi para essa região na segunda, na terça e na quarta". Rows are a dense list, not cards: team, "from → region" with town names and the days in words, one block per **day**, km, actions. Never count nights on screen, except in the hotel comparison.
+- **Day blocks**: solid wine = went to the region, outlined wine = went to another region that also repeated, empty = neither. A day counts even when that night is outside the filter; the km count only what the filter keeps. The map draws the same regions, in one color.
+- **Km between sleeping and working** leave detours out (`commuteKm` in `src/map/day-compare.ts`): a hotel near the work would not avoid a trip to the base. The hotel comparison is trip by trip and only shows with both costs filled in.
 - Bases are filters with a bar for their share. Every choice is remembered (`pegasus.repetition`).
 
 ## Controls

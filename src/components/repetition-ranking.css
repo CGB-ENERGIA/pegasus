@@ -1,7 +1,5 @@
 .repetition {
-  --night-base: #b82054;
-  --night-other: var(--chalk-faint);
-  --night-hotel: var(--field-green);
+  --went: #b82054;
   container: repetition / inline-size;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -189,7 +187,7 @@
   bottom: 0;
   left: 0;
   height: 4px;
-  background: var(--night-base);
+  background: var(--went);
 }
 
 .repetition__bases button[aria-pressed="true"] {
@@ -212,7 +210,7 @@
 }
 
 .repetition__table {
-  --night: min(24px, calc(190px / var(--nights)));
+  --day: min(30px, calc(266px / var(--days)));
   container: repetition-table / inline-size;
   min-width: 0;
 }
@@ -220,7 +218,7 @@
 .repetition__head,
 .repetition__row {
   display: grid;
-  grid-template-columns: 24px minmax(118px, 0.85fr) minmax(150px, 1.35fr) calc(var(--night) * var(--nights)) 108px auto;
+  grid-template-columns: 24px minmax(118px, 0.85fr) minmax(150px, 1.35fr) calc(var(--day) * var(--days)) 108px auto;
   gap: 4px 14px;
   align-items: center;
 }
@@ -254,11 +252,19 @@
 .repetition__days,
 .repetition__strip {
   display: grid;
-  grid-template-columns: repeat(var(--nights), var(--night));
+  grid-template-columns: repeat(var(--days), var(--day));
 }
 
 .repetition__days span {
+  display: grid;
+  line-height: 1.25;
   text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.repetition__days b {
+  color: var(--chalk);
+  font-weight: 600;
 }
 
 .repetition__list {
@@ -299,8 +305,7 @@
 }
 
 .repetition__who strong,
-.repetition__who small,
-.repetition__where small {
+.repetition__who small {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -330,21 +335,14 @@
   border-radius: 2px;
 }
 
-.repetition i.is-base {
-  background: var(--night-base);
+.repetition i.is-main {
+  background: var(--went);
 }
 
-.repetition i.is-other {
-  background: var(--night-other);
-}
-
-.repetition i.is-hotel {
-  background: var(--night-hotel);
-}
-
-/* Repetiu, mas o filtro não conta esta noite. */
-.repetition i.is-out {
-  opacity: 0.32;
+/* Segunda região: contorno, para não depender só do tom. */
+.repetition i.is-second {
+  background: color-mix(in srgb, var(--went) 22%, transparent);
+  box-shadow: inset 0 0 0 1.5px var(--went);
 }
 
 .repetition__km {

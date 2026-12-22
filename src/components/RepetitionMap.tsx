@@ -6,9 +6,9 @@ import type { Flow } from "../map/repetition-page";
 import { paintStreets } from "../map/street-map";
 import type { Theme } from "../theme/theme";
 
-const COLORS: Record<Theme, { base: string; other: string; text: string; halo: string }> = {
-  dark: { base: "#e0627f", other: "#b9aeb1", text: "#f5f4f4", halo: "#121010" },
-  light: { base: "#a0183c", other: "#6d6265", text: "#1d1819", halo: "#ffffff" }
+const COLORS: Record<Theme, { line: string; text: string; halo: string }> = {
+  dark: { line: "#e0627f", text: "#f5f4f4", halo: "#121010" },
+  light: { line: "#a0183c", text: "#1d1819", halo: "#ffffff" }
 };
 const empty = { type: "FeatureCollection" as const, features: [] };
 
@@ -64,9 +64,9 @@ export default function RepetitionMap({ flows, activeId, chosenId, theme, onChoo
         type: "line",
         source: "flows",
         layout: { "line-cap": "round" },
-        paint: { "line-width": ["interpolate", ["linear"], ["get", "nights"], 1, 1.8, 6, 6.5] }
+        paint: { "line-width": ["interpolate", ["linear"], ["get", "days"], 2, 1.8, 7, 6.5] }
       });
-      created.addLayer({ id: "areas", type: "circle", source: "ends", paint: { "circle-radius": ["interpolate", ["linear"], ["get", "nights"], 1, 3.5, 6, 8], "circle-stroke-width": 1.5 } });
+      created.addLayer({ id: "areas", type: "circle", source: "ends", paint: { "circle-radius": ["interpolate", ["linear"], ["get", "days"], 2, 3.5, 7, 8], "circle-stroke-width": 1.5 } });
       created.addLayer({ id: "bases", type: "circle", source: "bases", paint: { "circle-radius": 5.5, "circle-stroke-width": 2 } });
       created.addLayer({
         id: "names",
@@ -112,16 +112,15 @@ export default function RepetitionMap({ flows, activeId, chosenId, theme, onChoo
     if (!current || !ready) return;
     const colors = COLORS[theme];
     paintStreets(current, theme);
-    const color: ExpressionSpecification = ["match", ["get", "slept"], "base", colors.base, colors.other];
     const strength: ExpressionSpecification = ["match", ["get", "id"], activeId ?? "", 1, activeId ? 0.12 : 0.72];
-    current.setPaintProperty("flows", "line-color", color);
+    current.setPaintProperty("flows", "line-color", colors.line);
     current.setPaintProperty("flows", "line-opacity", strength);
-    current.setPaintProperty("areas", "circle-color", color);
+    current.setPaintProperty("areas", "circle-color", colors.line);
     current.setPaintProperty("areas", "circle-opacity", strength);
     current.setPaintProperty("areas", "circle-stroke-color", colors.halo);
     current.setPaintProperty("areas", "circle-stroke-opacity", strength);
     current.setPaintProperty("bases", "circle-color", colors.halo);
-    current.setPaintProperty("bases", "circle-stroke-color", colors.base);
+    current.setPaintProperty("bases", "circle-stroke-color", colors.line);
     current.setPaintProperty("names", "text-color", colors.text);
     current.setPaintProperty("names", "text-halo-color", colors.halo);
   }, [activeId, ready, theme]);
@@ -133,7 +132,7 @@ export default function RepetitionMap({ flows, activeId, chosenId, theme, onChoo
       type: "FeatureCollection",
       features: flows.map(({ line, ...flow }) => ({
         type: "Feature",
-        properties: { ...flow, title: `${flow.from} → ${flow.to}`, detail: `${flow.nights} ${flow.nights === 1 ? "noite" : "noites"} · ${Math.round(flow.km)} km` },
+        properties: { ...flow, title: flow.from ? `${flow.from} → ${flow.to}` : flow.to, detail: `Foi em ${flow.days} dias · ${Math.round(flow.km)} km` },
         geometry: { type: "LineString", coordinates: line }
       }))
     });
@@ -141,7 +140,7 @@ export default function RepetitionMap({ flows, activeId, chosenId, theme, onChoo
       type: "FeatureCollection",
       features: flows.map((flow) => ({
         type: "Feature",
-        properties: { id: flow.id, slept: flow.slept, nights: flow.nights, name: flow.id === chosenId ? flow.to : "" },
+        properties: { id: flow.id, days: flow.days, name: flow.id === chosenId ? flow.to : "" },
         geometry: { type: "Point", coordinates: flow.line[flow.line.length - 1] }
       }))
     });

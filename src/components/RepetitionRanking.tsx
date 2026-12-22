@@ -8,13 +8,13 @@ import {
   MIN_KM_OPTIONS,
   PERIODS,
   baseTotals,
+  dayList,
+  dayMarks,
   flowsOf,
   hotelVerdict,
-  nightKey,
-  nightStrip,
   parseMoney,
   readChoices,
-  routeOf,
+  weekday,
   type RepetitionChoices
 } from "../map/repetition-page";
 import { rankRepetitions, type RepetitionApiRow, type RepetitionSort, type SleptFilter } from "../map/repetition-rank";
@@ -31,21 +31,19 @@ const NIGHTLY_KEY = "pegasus.hotelNightly";
 /** O servidor guarda o ranking por 10 minutos; buscar com mais frequência só devolveria o mesmo. */
 export const REFRESH_MS = 10 * 60_000;
 const SORTS: Array<{ value: RepetitionSort; label: string }> = [
-  { value: "nights", label: "Mais noites" },
-  { value: "run", label: "Maior sequência" },
+  { value: "days", label: "Mais dias" },
+  { value: "run", label: "Mais dias seguidos" },
   { value: "km", label: "Mais km" }
 ];
 const NIGHTS: Array<{ value: SleptFilter; label: string }> = [
-  { value: "all", label: "Todas fora de hotel" },
-  { value: "base", label: "Na base" },
-  { value: "other", label: "Lugar não reconhecido" }
+  { value: "all", label: "Dormiu fora de hotel" },
+  { value: "base", label: "Dormiu na base" },
+  { value: "other", label: "Dormiu em lugar não reconhecido" }
 ];
-const SLEPT_TEXT = { base: "dormiu na base", other: "dormiu em lugar não reconhecido", hotel: "dormiu em hotel" } as const;
 const km = (value: number) => `${Math.round(value).toLocaleString("pt-BR")} km`;
 const brl = (value: number) => value.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
 const count = (value: number, one: string, many: string) => `${value.toLocaleString("pt-BR")} ${value === 1 ? one : many}`;
 const shortDay = (day: string) => `${day.slice(8, 10)}/${day.slice(5, 7)}`;
-const weekDay = (day: string) => ["D", "S", "T", "Q", "Q", "S", "S"][new Date(`${day}T12:00:00Z`).getUTCDay()];
 const baseName = (code: string) => BASES.find((base) => base.code === code)?.name ?? code;
 
 /** Quem rola a página: o cartão dela no computador, a janela no celular. */
@@ -90,7 +88,7 @@ interface Props {
   onCompare: (selection: CompareSelection) => void;
 }
 
-/** Equipes que dormiram fora de hotel e voltaram à mesma região em dias seguidos: onde, quanto andaram e se valia um hotel. */
+/** Para onde cada equipe foi em dias seguidos, em quais dias, quanto andou e se valia um hotel. */
 export function RepetitionRanking({ vehicles, theme, onCompare }: Props) {
   const [choices, setChoices] = useState(() => readChoices(typeof window === "undefined" ? undefined : window.localStorage));
   const { period, sort, slept, minKm, base, showMap } = choices;
@@ -168,7 +166,6 @@ export function RepetitionRanking({ vehicles, theme, onCompare }: Props) {
   const nightlyCost = parseMoney(nightly);
   const verdict = hotelVerdict(shown, perKm, nightlyCost);
   const totalKm = shown.reduce((sum, entry) => sum + entry.totalKm, 0);
-  const nights = shown.reduce((sum, entry) => sum + entry.nights, 0);
   const widest = bases[0]?.km ?? 1;
   const chosenId = shown.some((entry) => entry.row.id === chosen) ? chosen : null;
 
@@ -185,15 +182,15 @@ export function RepetitionRanking({ vehicles, theme, onCompare }: Props) {
       <div className="repetition__controls">
         <Segmented label="Período" value={String(period)} onChange={(value) => choose({ period: Number(value) as RepetitionChoices["period"] })} options={PERIODS.map((value) => ({ value: String(value), label: `${value} dias` }))} />
         <label className="repetition__select">
-          <span className="sr-only">Noites que contam</span>
+          <span className="sr-only">Onde a equipe dormiu</span>
           <select value={slept} onChange={(event) => choose({ slept: event.target.value as SleptFilter })}>
             {NIGHTS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
           </select>
         </label>
         <label className="repetition__select">
-          <span className="sr-only">Km mínimo por noite</span>
+          <span className="sr-only">Km mínimo de ida e volta</span>
           <select value={minKm} onChange={(event) => choose({ minKm: Number(event.target.value) as RepetitionChoices["minKm"] })}>
-            {MIN_KM_OPTIONS.map((value) => <option key={value} value={value}>{value} km ou mais por noite</option>)}
+            {MIN_KM_OPTIONS.map((value) => <option key={value} value={value}>{value} km ou mais de ida e volta</option>)}
           </select>
         </label>
         <label className="repetition__select">
@@ -218,17 +215,17 @@ export function RepetitionRanking({ vehicles, theme, onCompare }: Props) {
           <div className="repetition__summary">
             <div className="repetition__total">
               <p>
-                <strong>{count(nights, "noite", "noites")}</strong> de {count(shown.length, "equipe", "equipes")}, <strong>{km(totalKm)}</strong> entre dormir e trabalhar, de {shortDay(loaded.days[0])} a{" "}
-                {shortDay(loaded.days[loaded.days.length - 1])}
+                <strong>{count(shown.length, "equipe foi", "equipes foram")}</strong> para a mesma região em dias seguidos, de {shortDay(loaded.days[0])} a {shortDay(loaded.days[loaded.days.length - 1])}. Rodaram{" "}
+                <strong>{km(totalKm)}</strong> de ida e volta.
               </p>
               <p className="repetition__verdict">
                 {verdict ? (
                   verdict.nights ? (
                     <>
-                      Em <b>{count(verdict.nights, "noite", "noites")}</b> um hotel perto sairia mais barato: <b>{brl(verdict.saving)}</b> a menos. Os km custaram {brl(verdict.kmCost)}; a diária compensa acima de {km(verdict.breakEvenKm)} por noite.
+                      Em <b>{count(verdict.nights, "noite", "noites")}</b> um hotel perto sairia mais barato: <b>{brl(verdict.saving)}</b> a menos. Os km custaram {brl(verdict.kmCost)}; a diária compensa acima de {km(verdict.breakEvenKm)} de ida e volta.
                     </>
                   ) : (
-                    <>Voltar saiu mais barato em todas as noites. A diária só compensa acima de {km(verdict.breakEvenKm)} por noite. Os km custaram {brl(verdict.kmCost)}.</>
+                    <>Voltar saiu mais barato em todas as noites. A diária só compensa acima de {km(verdict.breakEvenKm)} de ida e volta. Os km custaram {brl(verdict.kmCost)}.</>
                   )
                 ) : perKm ? (
                   <>Os km custaram cerca de <b>{brl(totalKm * perKm)}</b>. Informe a diária para comparar com hotel.</>
@@ -253,7 +250,7 @@ export function RepetitionRanking({ vehicles, theme, onCompare }: Props) {
                 <button key={item.base} type="button" aria-pressed={item.base === base} onClick={() => choose({ base: item.base === base ? null : item.base })}>
                   <span>{baseName(item.base)}{item.base === base ? <X size={13} aria-hidden="true" /> : null}</span>
                   <strong>{km(item.km)}</strong>
-                  <small>{count(item.nights, "noite", "noites")}</small>
+                  <small>{count(item.teams, "equipe", "equipes")}</small>
                   <i aria-hidden="true" style={{ width: `${(item.km / widest) * 100}%` }} />
                 </button>
               ))}
@@ -268,16 +265,14 @@ export function RepetitionRanking({ vehicles, theme, onCompare }: Props) {
 
           <div className={`repetition__body${showMap ? " has-map" : ""}`}>
             {shown.length ? (
-              <div className="repetition__table" style={{ "--nights": loaded.days.length - 1 } as CSSProperties}>
+              <div className="repetition__table" style={{ "--days": loaded.days.length } as CSSProperties}>
                 <div className="repetition__head" aria-hidden="true">
                   <span className="repetition__key">
-                    <span><i className="is-base" />na base</span>
-                    <span><i className="is-other" />não reconhecido</span>
-                    <span><i className="is-hotel" />hotel</span>
-                    <span><i className="is-other is-out" />menos de {minKm} km</span>
+                    <span><i className="is-main" />foi para a região</span>
+                    {shown.some((entry) => entry.regions.length > 1) ? <span><i className="is-second" />foi para outra que também repetiu</span> : null}
                   </span>
                   <span className="repetition__days">
-                    {loaded.days.slice(1).map((day, index) => <span key={day} title={`Noite de ${shortDay(loaded.days[index])} para ${shortDay(day)}`}>{weekDay(loaded.days[index])}</span>)}
+                    {loaded.days.map((day) => <span key={day} title={`${weekday(day)}, ${shortDay(day)}`}>{loaded.days.length <= 7 ? <b>{weekday(day).slice(0, 3)}</b> : null}{Number(day.slice(8, 10))}</span>)}
                   </span>
                 </div>
                 <ol ref={list} className="repetition__list">
@@ -285,9 +280,8 @@ export function RepetitionRanking({ vehicles, theme, onCompare }: Props) {
                     const { id, plate, name } = entry.row;
                     const vehicle = byPlate.get(plateKey(plate));
                     const team = vehicle?.team;
-                    const route = routeOf(entry);
+                    const [main, ...others] = entry.regions;
                     const own = hotelVerdict([entry], perKm, nightlyCost);
-                    const strip = nightStrip(loaded.days, entry.row.pairs, new Set(entry.pairs.map(nightKey)));
                     return (
                       <li key={id} data-id={id} className={`repetition__row${id === chosenId ? " is-chosen" : ""}`} onMouseEnter={() => setHovered(id)} onMouseLeave={() => setHovered(null)}>
                         <span className="repetition__rank">{index + 1}</span>
@@ -296,26 +290,19 @@ export function RepetitionRanking({ vehicles, theme, onCompare }: Props) {
                           <small>{[plate, team?.supervisor].filter(Boolean).join(" · ")}</small>
                         </div>
                         <div className="repetition__where">
-                          <span>{route ? <>{route.from} <b aria-hidden="true">→</b><span className="sr-only"> para </span> {route.to}</> : "Lugar sem posição"}</span>
-                          <small>
-                            {count(entry.nights, "noite", "noites")}
-                            {entry.run.length > 2 ? `, ${entry.run.length} dias seguidos` : ""}
-                            {route?.others ? ` · mais ${count(route.others, "trajeto", "trajetos")}` : ""}
-                          </small>
+                          <span>{main.to ? <>{main.from ? <>{main.from} <b aria-hidden="true">→</b><span className="sr-only"> para </span> </> : null}{main.to}</> : "Lugar sem posição"}</span>
+                          <small>{dayList(main.days, loaded.days)}</small>
+                          {others.map((region) => <small key={region.days[0]}>{region.to ?? "Outro lugar"}: {dayList(region.days, loaded.days)}</small>)}
                         </div>
-                        <div className="repetition__strip" role="img" aria-label={entry.pairs.map((pair) => `${shortDay(pair.from)}: ${SLEPT_TEXT[pair.slept ?? "other"]}, ${km(pair.shuttleKm)}`).join("; ")}>
-                          {strip.map((night) => (
-                            <i
-                              key={night.from}
-                              className={night.slept ? `is-${night.slept}${night.counted ? "" : " is-out"}` : ""}
-                              title={night.slept ? `${shortDay(night.from)} para ${shortDay(night.to)}: ${SLEPT_TEXT[night.slept]}, ${km(night.km)}` : undefined}
-                            />
+                        <div className="repetition__strip" aria-hidden="true">
+                          {dayMarks(loaded.days, entry.regions).map(({ day, rank, region }) => (
+                            <i key={day} className={rank === 0 ? "is-main" : rank > 0 ? "is-second" : ""} title={region ? `${weekday(day)}, ${shortDay(day)}: ${region.to ?? "lugar sem posição"}` : undefined} />
                           ))}
                         </div>
                         <div className="repetition__km">
                           <strong>{km(entry.totalKm)}</strong>
                           <small>
-                            {own?.nights ? <span className="repetition__save" title={`Um hotel perto da área sairia ${brl(own.saving)} mais barato`}>hotel −{brl(own.saving)}</span> : perKm ? brl(entry.totalKm * perKm) : `${km(entry.averageKm)} por noite`}
+                            {own?.nights ? <span className="repetition__save" title={`Um hotel perto da área sairia ${brl(own.saving)} mais barato`}>hotel −{brl(own.saving)}</span> : perKm ? brl(entry.totalKm * perKm) : entry.nights > 1 ? `${km(entry.averageKm)} por vez` : "ida e volta"}
                           </small>
                         </div>
                         <div className="repetition__actions">
