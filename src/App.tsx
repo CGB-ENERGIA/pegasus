@@ -60,6 +60,7 @@ import { summaryPages } from "./map/summary-pages";
 import { historyTimeline, numberStops, stopPeriod, type TimelineItem } from "./map/history-timeline";
 import { lastSignal, markLastSignal, splitSilence, timelineEntries } from "./map/last-signal";
 import { chooseKm } from "./map/travel";
+import { IDLE_TRACE, loadTrace, traceNotice, type DayTrace, type TraceState } from "./map/trace-load";
 import { OdometerSuspects, type OdometerSuspect } from "./components/OdometerSuspects";
 import { describeSelection, filterBySelection, toggleSelection } from "./map/group-selection";
 import { liveAvailableFrom, nextSelection, vehicleTitle } from "./map/live-state";
@@ -574,7 +575,9 @@ export default function App() {
   const [playbackProgress, setPlaybackProgress] = useState(1);
   const playbackProgressRef = useRef(1);
   const [playing, setPlaying] = useState(false);
-  const [traceLoading, setTraceLoading] = useState(false);
+  const [traceState, setTraceState] = useState<TraceState>(IDLE_TRACE);
+  /** Aumenta a cada "Tentar de novo". */
+  const [traceAttempt, setTraceAttempt] = useState(0);
   const [mapMaximized, setMapMaximized] = useState(initialView.mapMaximized);
   const [summaryMinimized, setSummaryMinimized] = useState(initialView.summaryMinimized);
   const [summaryPage, setSummaryPage] = useState(0);
@@ -596,8 +599,8 @@ export default function App() {
     Array<{ vehicleId: string; name: string; far: number; checked: number; maxMeters: number | null }>
   >([]);
   const [fuelRefills, setFuelRefills] = useState<FuelRefill[]>([]);
-  const requestedRoutes = useRef(new Set<string>());
-  const loadedTraceKey = useRef<string | null>(null);
+  /** Percursos já carregados nesta sessão, por aparelho e dia. */
+  const knownTraces = useRef(new globalThis.Map<string, DayTrace>());
   const previousFuelRunning = useRef(false);
   const otpPrompted = useRef(false);
 
@@ -856,56 +859,46 @@ export default function App() {
     return () => query.removeEventListener("change", update);
   }, []);
 
+  const tracedImei = data.vehicles.find((item) => item.id === selectedId)?.imei ?? null;
+  const traceDay = selectedDay ?? data.selectedDay ?? null;
   useEffect(() => {
     const vehicle = data.vehicles.find((item) => item.id === selectedId);
-    if (!vehicle) {
-      loadedTraceKey.current = null;
-      setPlaybackRoute([]);
-      setPlaybackStops([]);
-      commitPlaybackProgress(1);
-      setPlaying(false);
-      return;
-    }
-
-    const cacheKey = `${vehicle.imei}:${selectedDay ?? data.selectedDay ?? "day"}`;
-    // Atualização do painel não pode zerar a reprodução em andamento.
-    if (loadedTraceKey.current === cacheKey) return;
-    if (requestedRoutes.current.has(cacheKey)) {
-      loadedTraceKey.current = cacheKey;
-      // Cache já buscou o dia — reaproveita a rota no veículo sem deixar o play morto.
-      setPlaybackRoute(vehicle.route.length >= 2 ? vehicle.route : []);
-      setPlaybackStops(vehicle.stops ?? []);
-      commitPlaybackProgress(vehicle.route.length >= 2 ? 1 : 0);
-      setPlaying(false);
-      setTraceLoading(false);
-      return;
-    }
-    requestedRoutes.current.add(cacheKey);
-
-    const dayQuery = selectedDay ? `&day=${encodeURIComponent(selectedDay)}` : "";
-    setTraceLoading(true);
     setPlaying(false);
-    commitPlaybackProgress(0);
+    setPlaybackRoute([]);
+    setPlaybackStops([]);
+    commitPlaybackProgress(vehicle ? 0 : 1);
+    if (!vehicle) {
+      setTraceState(IDLE_TRACE);
+      return;
+    }
 
-    void fetch(`/api/vehicle-day?imei=${encodeURIComponent(vehicle.imei)}${dayQuery}`)
-      .then(async (response) => {
-        if (!response.ok) throw new Error();
-        return (await response.json()) as {
-          route: Coordinate[];
-          stops: StopPoint[];
-          movingMinutes?: number;
-          distanceKm?: number;
-        };
-      })
-      .then(({ route, stops, movingMinutes, distanceKm }) => {
-        loadedTraceKey.current = cacheKey;
+    const cacheKey = `${vehicle.imei}:${traceDay ?? "day"}`;
+    const controller = new AbortController();
+    let shown = false;
+    void loadTrace({
+      imei: vehicle.imei,
+      day: selectedDay,
+      lastUpdate: vehicle.lastUpdate,
+      known: knownTraces.current.get(cacheKey) ?? null,
+      signal: controller.signal,
+      onState: (state) => {
+        setTraceState(state);
+        // Falhou sem nada carregado: ainda vale o que o painel do dia trouxe.
+        if (state.phase === "failed" && !state.hasRoute && vehicle.route.length >= 2) {
+          setPlaybackRoute(vehicle.route);
+          setPlaybackStops(vehicle.stops ?? []);
+          commitPlaybackProgress(1);
+        }
+      },
+      onTrace: (trace) => {
+        const { route, stops, movingMinutes, distanceKm } = trace;
+        knownTraces.current.set(cacheKey, trace);
         setPlaybackRoute(route);
         setPlaybackStops(stops);
-        commitPlaybackProgress(route.length >= 2 ? 1 : 0);
-        const longestParked = stops.reduce(
-          (max, stop) => Math.max(max, stop.durationMinutes || 0),
-          0
-        );
+        // Uma versão mais nova do percurso não tira a reprodução do lugar.
+        if (!shown) commitPlaybackProgress(route.length >= 2 ? 1 : 0);
+        shown = true;
+        const longestParked = stops.reduce((max, stop) => Math.max(max, stop.durationMinutes || 0), 0);
         setData((current) => ({
           ...current,
           vehicles: current.vehicles.map((item) =>
@@ -914,8 +907,7 @@ export default function App() {
                   ...item,
                   route: route.length ? route : item.route,
                   stops: stops.length ? stops : item.stops ?? [],
-                  movingMinutes:
-                    typeof movingMinutes === "number" ? movingMinutes : item.movingMinutes,
+                  movingMinutes: typeof movingMinutes === "number" ? movingMinutes : item.movingMinutes,
                   distanceTodayKm:
                     typeof distanceKm !== "number"
                       ? item.distanceTodayKm
@@ -927,15 +919,11 @@ export default function App() {
               : item
           )
         }));
-      })
-      .catch(() => {
-        requestedRoutes.current.delete(cacheKey);
-        setPlaybackRoute(vehicle.route);
-        setPlaybackStops(vehicle.stops ?? []);
-        commitPlaybackProgress(vehicle.route.length >= 2 ? 1 : 0);
-      })
-      .finally(() => setTraceLoading(false));
-  }, [data.selectedDay, data.vehicles, selectedDay, selectedId]);
+      }
+    });
+    return () => controller.abort();
+    // Só recarrega ao trocar de veículo ou de dia, ou ao pedir de novo: a atualização do painel não mexe na reprodução.
+  }, [selectedId, tracedImei, selectedDay, traceDay, traceAttempt]);
 
   useEffect(() => {
     if (!playing || playbackRoute.length < 2) return;
@@ -2322,8 +2310,7 @@ export default function App() {
   /** Troca o mapa entre o ao vivo (day = null) e um dia do histórico importado. */
   const switchMapDay = (day: string | null) => {
     setCompare(null);
-    requestedRoutes.current.clear();
-    loadedTraceKey.current = null;
+    knownTraces.current.clear();
     setPlaybackRoute([]);
     setPlaybackStops([]);
     setPlaying(false);
@@ -2346,8 +2333,7 @@ export default function App() {
     if (!vehicle) return;
     const currentDay = selectedDay ?? data.selectedDay;
     if (day && day !== currentDay) {
-      requestedRoutes.current.clear();
-      loadedTraceKey.current = null;
+      knownTraces.current.clear();
       setPlaybackRoute([]);
       setPlaybackStops([]);
       setPlaying(false);
@@ -3803,6 +3789,7 @@ export default function App() {
               const pageIndex = Math.min(summaryPage, pages.length - 1);
               const page = pages[pageIndex];
               const onSummary = summaryMinimized || page.kind === "resumo";
+              const traceMessage = traceNotice(traceState, Date.now());
               return (
               <article
                 className={`vehicle-summary ${summaryMinimized ? "is-minimized" : ""}`}
@@ -3860,6 +3847,16 @@ export default function App() {
                     </button>
                   </div>
                 </div>
+                {traceMessage ? (
+                  <p className="trace-note" role="status">
+                    <span>{traceMessage.text}</span>
+                    {traceMessage.retry ? (
+                      <button type="button" onClick={() => setTraceAttempt((value) => value + 1)}>
+                        Tentar de novo
+                      </button>
+                    ) : null}
+                  </p>
+                ) : null}
                 {!summaryMinimized && page.kind === "resumo" && (
                   <div className="summary-analytics">
                     <TimeAllocationDonut
@@ -3907,12 +3904,12 @@ export default function App() {
                 <div className="playback-controls">
                   <button
                     className="playback-toggle"
-                    disabled={traceLoading || playbackRoute.length < 2}
+                    disabled={playbackRoute.length < 2}
                     onClick={togglePlayback}
                     aria-label={playing ? "Pausar reprodução" : "Reproduzir percurso"}
                   >
                     {playing ? <Pause size={15} /> : <Play size={15} />}
-                    {playing ? "Pausar" : traceLoading ? "Carregando…" : "Reproduzir"}
+                    {playing ? "Pausar" : traceState.phase === "loading" ? "Carregando…" : "Reproduzir"}
                   </button>
                   <label className="playback-scrub">
                     <span className="sr-only">Progresso do percurso</span>

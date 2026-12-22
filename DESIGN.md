@@ -282,6 +282,7 @@ The panel shares the login's world at working volume: same night, same wine, sam
 - **Click** zooms until the group splits; when everyone is in the same spot it opens the list instead.
 - **Legend** always names the colors on screen, with counts. The filter counter and the framing follow the "Rodaram / Não rodaram" choice.
 - **Light trail** (`src/map/trail.ts`): the real path of the last 30 minutes behind each moving vehicle, never a decorative tail. Cyan, the color of "moving", transparent at the oldest end and lit at the vehicle, with a short pulse running toward it every few seconds. It restarts after a signal gap instead of inventing a path. Vehicles without signal step back: smaller and slightly faded.
+- **Opening a vehicle** (`src/map/trace-load.ts`): the stored path of the day shows at once and is replaced when a newer one arrives. One line under the card heading says the age of the path, a slow answer or a failure (with "Tentar de novo"); it is silent when the path is current.
 - **Framing** (`src/map/fleet-frame.ts`) follows the operation; a few far-away vehicles do not set the zoom.
 
 ## Controls

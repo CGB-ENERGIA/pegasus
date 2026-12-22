@@ -1,6 +1,7 @@
 import type { Coordinate, DashboardData, Vehicle } from "../src/types";
 import { chooseKm } from "../src/map/travel";
-import { getJson, putJson } from "./storage";
+import { getJson, putJson, store } from "./storage";
+import { packRoute, readTrace, saveTraces, type PackedPoint, type TraceIo, type TraceRef } from "./today-traces";
 import { getLiveVehicleDay, isApiOwner } from "./trackceo";
 
 /**
@@ -14,11 +15,15 @@ interface Entry {
   checkedAt: number;
   /** Último sinal de GPS do aparelho quando foi consultado: sem sinal novo, não há o que recalcular. */
   gpsAt: number;
+  /** Último percurso baixado, guardado para quem abrir o veículo. */
+  trace?: TraceRef;
 }
 
 export interface TodayCache {
   day: string;
   vehicles: Record<string, Entry>;
+  /** Lotes de percursos gravados, para apagar os que ninguém mais usa. */
+  files?: string[];
 }
 
 const KEY = "cache/trackceo-today.json";
@@ -90,6 +95,9 @@ export function summarizeDay(day: {
 let cache: TodayCache = { day: "", vehicles: {} };
 let checkedAt = 0;
 let inflight: Promise<void> | null = null;
+/** Percursos baixados desde a última gravação. */
+let batch: Record<string, PackedPoint[]> = {};
+const traceIo: TraceIo = { get: getJson, put: putJson, del: (key) => store.del(key) };
 
 async function load() {
   // O dono escreve e já tem a versão atual; quem só lê relê de tempos em tempos.
@@ -101,6 +109,10 @@ async function load() {
 }
 
 async function save() {
+  // O lote antes do índice: quem lê o índice novo já encontra o percurso.
+  const saving = batch;
+  batch = {};
+  await saveTraces(cache, saving, traceIo, Date.now());
   try {
     await putJson(KEY, cache);
   } catch {
@@ -111,6 +123,11 @@ async function save() {
 /** O painel ao vivo com o km de hoje já calculado. */
 export async function withTodayKm(dashboard: DashboardData): Promise<DashboardData> {
   return applyToday(dashboard, await load(), Date.now());
+}
+
+/** Percurso de hoje já baixado pela tarefa agendada, sem consultar a TrackCEO; null se não há. */
+export async function storedTodayTrace(imei: string) {
+  return readTrace(await load(), imei, traceIo, Date.now());
 }
 
 /**
@@ -128,14 +145,25 @@ export function refreshTodayKm(
     for (const imei of pickCandidates(dashboard, cache, Date.now())) {
       if (options.deadlineAt && Date.now() >= options.deadlineAt) break;
       const day = dayOf(Date.now());
-      if (cache.day !== day) cache = { day, vehicles: {} };
+      if (cache.day !== day) {
+        cache = { day, vehicles: {}, files: cache.files };
+        batch = {};
+      }
       const gpsAt = dashboard.vehicles.find((vehicle) => vehicle.imei === imei)?.lastUpdate ?? Date.now();
       const previous = cache.vehicles[imei];
       try {
-        cache.vehicles[imei] = { ...summarizeDay(await getLiveVehicleDay(imei)), checkedAt: Date.now(), gpsAt };
+        const live = await getLiveVehicleDay(imei);
+        cache.vehicles[imei] = { ...summarizeDay(live), checkedAt: Date.now(), gpsAt, trace: previous?.trace };
+        if (live.route.length >= 2) batch[imei] = packRoute(live.route);
       } catch {
         // Aparelho que falhou espera o intervalo antes de tentar de novo, sem perder o km anterior.
-        cache.vehicles[imei] = { km: previous?.km ?? 0, movingMinutes: previous?.movingMinutes ?? 0, checkedAt: Date.now(), gpsAt: previous?.gpsAt ?? 0 };
+        cache.vehicles[imei] = {
+          km: previous?.km ?? 0,
+          movingMinutes: previous?.movingMinutes ?? 0,
+          checkedAt: Date.now(),
+          gpsAt: previous?.gpsAt ?? 0,
+          trace: previous?.trace
+        };
       }
       sinceSave += 1;
       if (sinceSave >= SAVE_EVERY) {

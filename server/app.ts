@@ -41,7 +41,8 @@ import { repetitionRanking } from "./repetition";
 import { alertsWithPlan } from "./stop-alerts";
 import { buildRows, loadOverrides, saveChanges, withOverrides, type Changes } from "./team-overrides";
 import { getReconciledMileage } from "./mileage";
-import { getLiveVehicleDay, getPlayback, isTrackceoConfigured } from "./trackceo";
+import { storedTodayTrace } from "./today-movement";
+import { describeDay, getLiveVehicleDay, getPlayback, isTrackceoConfigured } from "./trackceo";
 import { readTrackceoSyncStatus, runSyncSlice, startTrackceoSync } from "./trackceo-sync";
 import {
   readTicketlogSyncStatus,
@@ -132,6 +133,9 @@ async function getRawDashboard(selectedDay: string | null = null): Promise<Dashb
 
   return demoDashboard;
 }
+
+/** Quanto quem abriu um veículo espera pela TrackCEO antes de receber um aviso. */
+const OPEN_VEHICLE_MS = 12_000;
 
 const lastNightCache = new Map<string, Promise<Array<{ imei: string; segments: Parameters<typeof lastKnownBefore>[0] }>>>();
 
@@ -479,13 +483,20 @@ export async function handle(request: Request): Promise<Response | null> {
     const imei = url.searchParams.get("imei");
     if (!imei) return json({ error: "Informe o IMEI." }, 400);
     const day = url.searchParams.get("day");
-    // Veículo ao vivo (IMEI completo) sem dia escolhido: percurso de hoje direto da Open API.
+    // Veículo ao vivo (IMEI completo) sem dia escolhido: percurso de hoje. Com `stored=1`, só o que a tarefa
+    // agendada já baixou; sem ele, direto da Open API, com prazo, porque há alguém esperando na tela.
     if (!day && isTrackceoConfigured() && /^\d{14,16}$/.test(imei)) {
+      const answer = async (live: ReturnType<typeof describeDay>, savedAt: number, gpsAt: number) =>
+        json({ ...live, stops: markMorningArrival(live.stops, live.day, await lastNightOf(imei, live.day)), savedAt, gpsAt });
+      if (url.searchParams.get("stored")) {
+        const stored = await storedTodayTrace(imei);
+        return stored ? answer(describeDay(stored.day, stored.route), stored.savedAt, stored.gpsAt) : json(null);
+      }
       try {
-        const live = await getLiveVehicleDay(imei);
-        return json({ ...live, stops: markMorningArrival(live.stops, live.day, await lastNightOf(imei, live.day)) });
-      } catch {
-        // Sem histórico na Open API: tenta o histórico montado.
+        const live = await getLiveVehicleDay(imei, Date.now() + OPEN_VEHICLE_MS);
+        return await answer(live, Date.now(), live.route[live.route.length - 1]?.timestamp ?? 0);
+      } catch (error) {
+        return failure(error, "A TrackCEO não respondeu a tempo.", 503);
       }
     }
     const trace = await getVehicleDayTrace(imei, day);
