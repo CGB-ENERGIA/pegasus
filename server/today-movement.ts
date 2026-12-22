@@ -27,6 +27,8 @@ const RECHECK_IDLE_MS = 5 * 60_000;
 const RECHECK_MOVED_MS = 15 * 60_000;
 /** Hodômetro que conferiu com o percurso: basta uma olhada de vez em quando, para poupar a API. */
 const RECHECK_TRUSTED_MS = 60 * 60_000;
+/** Quantos desses por rodada (uma por minuto): a API aguenta ~1 chamada/s e quem abre um veículo também precisa dela. */
+export const TRUSTED_PER_ROUND = 8;
 const READER_REFRESH_MS = 20_000;
 const SAVE_EVERY = 15;
 
@@ -57,7 +59,7 @@ export function pickCandidates(dashboard: DashboardData, cache: TodayCache, now:
   const day = dayOf(now);
   const startOfDay = Date.parse(`${day}T00:00:00-03:00`);
   const entries = cache.day === day ? cache.vehicles : {};
-  return dashboard.vehicles
+  const due = dashboard.vehicles
     .filter((vehicle) => {
       if (!vehicle.imei || vehicle.lastUpdate < startOfDay) return false;
       const entry = entries[vehicle.imei];
@@ -70,8 +72,9 @@ export function pickCandidates(dashboard: DashboardData, cache: TodayCache, now:
       (a, b) =>
         Number(trusted(a, entries[a.imei])) - Number(trusted(b, entries[b.imei])) ||
         (entries[a.imei]?.checkedAt ?? 0) - (entries[b.imei]?.checkedAt ?? 0)
-    )
-    .map((vehicle) => vehicle.imei);
+    );
+  const firstTrusted = due.findIndex((vehicle) => trusted(vehicle, entries[vehicle.imei]));
+  return (firstTrusted < 0 ? due : due.slice(0, firstTrusted + TRUSTED_PER_ROUND)).map((vehicle) => vehicle.imei);
 }
 
 /** Parado com o GPS oscilando soma metros; só conta se algum ponto teve velocidade de deslocamento. */

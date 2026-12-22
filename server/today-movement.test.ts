@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { DashboardData, Vehicle } from "../src/types";
-import { applyToday, pickCandidates, summarizeDay, type TodayCache } from "./today-movement";
+import { TRUSTED_PER_ROUND, applyToday, pickCandidates, summarizeDay, type TodayCache } from "./today-movement";
 
 const now = Date.parse("2026-12-16T18:00:00-03:00");
 const min = 60_000;
@@ -58,6 +58,13 @@ test("hodômetro que confere com o percurso só é conferido de novo depois de u
   const list = [vehicle("bom", 29)];
   expect(pickCandidates(dash(list), cache({ bom: entry(28.3, 40) }), now)).toEqual([]);
   expect(pickCandidates(dash(list), cache({ bom: entry(28.3, 61) }), now)).toEqual(["bom"]);
+});
+
+test("confere poucos hodômetros bons por rodada, para sobrar API a quem abre um veículo", () => {
+  const good = Array.from({ length: 40 }, (_, index) => vehicle(`bom${index}`, 50));
+  const picked = pickCandidates(dash([...good, vehicle("zerado", 0)]), cache({}), now);
+  expect(picked[0]).toBe("zerado");
+  expect(picked).toHaveLength(1 + TRUSTED_PER_ROUND);
 });
 
 test("percurso só conta como rodado se houve velocidade de deslocamento (oscilação do GPS parado não)", () => {
