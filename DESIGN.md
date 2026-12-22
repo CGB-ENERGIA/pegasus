@@ -281,6 +281,7 @@ The panel shares the login's world at working volume: same night, same wine, sam
 - **Bases** collect whoever is beside them; the tooltip separates "na base" from "por perto". Pins are asphalt with a wine ring: violet is no longer used on the map.
 - **Click** zooms until the group splits; when everyone is in the same spot it opens the list instead.
 - **Legend** always names the colors on screen, with counts. The filter counter and the framing follow the "Rodaram / Não rodaram" choice.
+- **Light trail** (`src/map/trail.ts`): the real path of the last 30 minutes behind each moving vehicle, never a decorative tail. Cyan, the color of "moving", transparent at the oldest end and lit at the vehicle, with a short pulse running toward it every few seconds. It restarts after a signal gap instead of inventing a path. Vehicles without signal step back: smaller and slightly faded.
 - **Framing** (`src/map/fleet-frame.ts`) follows the operation; a few far-away vehicles do not set the zoom.
 
 ## Controls
