@@ -257,7 +257,8 @@ function loadTeamFilters(): TeamFilters {
     return {
       gerencia: text(raw.gerencia),
       coordenador: text(raw.coordenador),
-      supervisor: text(raw.supervisor)
+      supervisor: text(raw.supervisor),
+      tipoVeiculo: text(raw.tipoVeiculo)
     };
   } catch {
     return NO_FILTERS;

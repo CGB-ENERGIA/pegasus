@@ -21,7 +21,8 @@ export interface FilterBarProps {
 const LABELS: Record<keyof TeamFilters, string> = {
   gerencia: "Gerência",
   coordenador: "Coordenador",
-  supervisor: "Supervisor"
+  supervisor: "Supervisor",
+  tipoVeiculo: "Tipo de veículo"
 };
 
 function Select({
@@ -104,14 +105,27 @@ export function FilterBar({
 
       <div id={bodyId} className="op-filters__body">
         {!registryReady ? (
-          <p className="op-filters__notice" role="status">
-            <span>Envie a planilha de equipes para filtrar por gerência, coordenador e supervisor.</span>
-            {onOpenSettings && (
-              <button type="button" onClick={onOpenSettings}>
-                <Settings size={13} aria-hidden="true" /> Abrir Configurações
-              </button>
+          <>
+            <p className="op-filters__notice" role="status">
+              <span>Envie a planilha de equipes para filtrar por gerência, coordenador e supervisor.</span>
+              {onOpenSettings && (
+                <button type="button" onClick={onOpenSettings}>
+                  <Settings size={13} aria-hidden="true" /> Abrir Configurações
+                </button>
+              )}
+            </p>
+            {options.tipos.length > 0 && (
+              <div className="op-field">
+                <Select
+                  label="Tipo de veículo"
+                  value={filters.tipoVeiculo}
+                  placeholder="Todos os tipos"
+                  values={options.tipos}
+                  onPick={(value) => onChange({ ...filters, tipoVeiculo: value })}
+                />
+              </div>
             )}
-          </p>
+          </>
         ) : (
           <>
             <div className="op-filters__fields">
@@ -140,6 +154,17 @@ export function FilterBar({
                   placeholder="Todos os supervisores"
                   values={options.supervisores}
                   onPick={(value) => onChange({ ...filters, supervisor: value })}
+                />
+              </div>
+
+              <div className="op-field">
+                <Select
+                  label="Tipo de veículo"
+                  value={filters.tipoVeiculo}
+                  placeholder="Todos os tipos"
+                  values={options.tipos}
+                  disabled={options.tipos.length === 0}
+                  onPick={(value) => onChange({ ...filters, tipoVeiculo: value })}
                 />
               </div>
 

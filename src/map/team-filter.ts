@@ -1,26 +1,42 @@
 import type { Vehicle, VehicleTeam } from "../types";
 import { vehicleMoved } from "./movement";
 
-/** Filtros da tela principal. Gerência → Coordenador → Supervisor; Tipo = Processo. */
+/**
+ * Filtros da tela principal. Gerência → Coordenador → Supervisor formam a hierarquia da equipe; o tipo de veículo
+ * (MOTO, MUNCK, PICAPE LEVE…, da planilha de frota) é independente dela.
+ */
 export interface TeamFilters {
   gerencia: string | null;
   coordenador: string | null;
   supervisor: string | null;
+  tipoVeiculo: string | null;
 }
 
-export const NO_FILTERS: TeamFilters = { gerencia: null, coordenador: null, supervisor: null };
+export const NO_FILTERS: TeamFilters = { gerencia: null, coordenador: null, supervisor: null, tipoVeiculo: null };
 
-/** Só os filtros que existem hoje: um valor antigo salvo (como o Tipo, que saiu) não conta. */
+const hasTeamFilter = (filters: Pick<TeamFilters, "gerencia" | "coordenador" | "supervisor">) =>
+  Boolean(filters.gerencia || filters.coordenador || filters.supervisor);
+
+/** Só os filtros que existem hoje: um valor antigo salvo (como o Tipo = Processo, que saiu) não conta. */
 export function hasActiveFilters(filters: TeamFilters) {
-  return Boolean(filters.gerencia || filters.coordenador || filters.supervisor);
+  return hasTeamFilter(filters) || Boolean(filters.tipoVeiculo);
 }
 
-type WithTeam = { team?: VehicleTeam };
+type WithTeam = { team?: VehicleTeam; vehicleType?: string };
 
-/** Sem filtro: todos (inclusive sem equipe). Com filtro: só quem tem equipe igual em todos os campos. */
+/** O tipo como se compara: sem espaços nas pontas e em maiúsculas (a planilha de frota não é uniforme). */
+const typeOf = (vehicle: WithTeam) => (vehicle.vehicleType ?? "").trim().toUpperCase();
+
+/**
+ * Sem filtro: todos (inclusive sem equipe). Com filtro de equipe: só quem tem equipe igual em todos os campos.
+ * Com filtro de tipo: só quem é do tipo (tenha equipe cadastrada ou não).
+ */
 export function applyTeamFilters<T extends WithTeam>(vehicles: T[], filters: TeamFilters): T[] {
   if (!hasActiveFilters(filters)) return vehicles;
+  const byTeam = hasTeamFilter(filters);
   return vehicles.filter((vehicle) => {
+    if (filters.tipoVeiculo && typeOf(vehicle) !== filters.tipoVeiculo) return false;
+    if (!byTeam) return true;
     const team = vehicle.team;
     if (!team) return false;
     return (
@@ -35,6 +51,7 @@ export interface FilterOptions {
   gerencias: string[];
   coordenadores: string[];
   supervisores: string[];
+  tipos: string[];
 }
 
 const sorted = (values: Iterable<string>) =>
@@ -80,7 +97,9 @@ export function filterOptions(vehicles: WithTeam[], filters: TeamFilters): Filte
       under((f) => ({ gerencia: f.gerencia, coordenador: f.coordenador }))
         .map((team) => team.supervisor)
         .filter((name) => !leading.has(name))
-    )
+    ),
+    // Tipos que existem sob a equipe escolhida; não dependem do próprio tipo escolhido, senão as outras opções sumiriam.
+    tipos: sorted(applyTeamFilters(vehicles, { ...filters, tipoVeiculo: null }).map(typeOf))
   };
 }
 
@@ -89,7 +108,7 @@ export function filterOptions(vehicles: WithTeam[], filters: TeamFilters): Filte
  * os de baixo também. Evita deixar o mapa vazio por causa de um filtro salvo que sumiu.
  */
 export function normalizeFilters(filters: TeamFilters, options: FilterOptions): TeamFilters {
-  const levels: Array<[keyof TeamFilters, string[]]> = [
+  const levels: Array<[Exclude<keyof TeamFilters, "tipoVeiculo">, string[]]> = [
     ["gerencia", options.gerencias],
     ["coordenador", options.coordenadores],
     ["supervisor", options.supervisores]
@@ -100,6 +119,8 @@ export function normalizeFilters(filters: TeamFilters, options: FilterOptions): 
     if (value && allowed.includes(value)) result[key] = value;
     else if (value) break; // este nível caiu: limpa também os de baixo
   }
+  // O tipo é independente da hierarquia: vale se ainda existe sob o que sobrou dela.
+  if (filters.tipoVeiculo && options.tipos.includes(filters.tipoVeiculo)) result.tipoVeiculo = filters.tipoVeiculo;
   return result;
 }
 
@@ -112,7 +133,8 @@ export function countRodaram(vehicles: Vehicle[]) {
 const FILTER_LABELS: Record<keyof TeamFilters, string> = {
   gerencia: "Gerência",
   coordenador: "Coordenador",
-  supervisor: "Supervisor"
+  supervisor: "Supervisor",
+  tipoVeiculo: "Tipo"
 };
 
 /** Texto curto da seleção de equipe, na ordem da tela ("Gerência: X · Supervisor: Y"). Vazio = sem filtro. */
