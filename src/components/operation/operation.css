@@ -511,8 +511,8 @@
 .summary-top {
   display: contents;
 }
-/* Com altura de sobra, cabeçalho e rosca ficam presos juntos e o resto rola por baixo. */
-@media (min-height: 700px) {
+/* Cabeçalho e rosca presos juntos; o resto rola por baixo. Só em janela baixíssima a rosca solta. */
+@media (min-height: 560px) {
   @container map-panel (min-width: 640px) {
     .op-stage > .vehicle-summary .summary-top {
       display: block;
@@ -528,6 +528,43 @@
       position: static;
       margin-top: 0;
       padding-top: 0;
+    }
+  }
+}
+
+/* Janela baixa (notebook com escala de 125%): o cartão encolhe para sobrar espaço abaixo da parte presa. */
+@media (max-height: 760px) {
+  @container map-panel (min-width: 640px) {
+    .op-stage > .vehicle-summary .summary-heading small {
+      margin-top: 1px;
+    }
+
+    .op-stage > .vehicle-summary .summary-analytics {
+      --donut-size: 104px;
+      margin-top: 6px;
+      padding-top: 6px;
+    }
+
+    .op-stage > .vehicle-summary .summary-stats {
+      margin-top: 6px;
+    }
+
+    .map-panel .op-stage > .vehicle-summary .playback-controls {
+      margin-top: 4px;
+    }
+
+    .map-panel .op-stage > .vehicle-summary .route-action {
+      margin-top: 2px;
+    }
+
+    .map-panel .op-stage > .vehicle-summary .summary-pager {
+      margin-top: 4px;
+      padding-top: 4px;
+    }
+
+    .map-panel .op-stage > .vehicle-summary .summary-pager button {
+      height: 28px;
+      min-height: 28px;
     }
   }
 }
