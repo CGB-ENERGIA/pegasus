@@ -38,7 +38,7 @@ typography:
     lineHeight: 1.45
   label:
     fontFamily: "Manrope, Segoe UI, sans-serif"
-    fontSize: "10px"
+    fontSize: "11px"
     fontWeight: 700
     lineHeight: 1.2
     letterSpacing: "0.05em"
@@ -271,7 +271,7 @@ The panel shares the login's world at working volume: same night, same wine, sam
 
 - **Street map** (`src/map/street-map.ts`): one vector map, two hours of the day. Night is near-black with wine streets, brighter the larger the road; day is warm paper with dusty-rose roads, darker the larger the road, turning white up close. Streets stay well below routes and vehicles; tests guard that.
 - **Night sidebar** (`.night`): dark in both themes. Its foot carries the login's own city (`public/brand/cidade.webp`, rendered from the login scene) with four lights running on its streets, compositor-only.
-- **Facet material** (`--facet`): hard-cut neighboring wines, never a smooth gradient. Only for the active navigation item, switched-on map layers, primary buttons and the avatar.
+- **Facet material** (`--facet`): hard-cut neighboring wines, never a smooth gradient. Only for the active navigation item, the primary button of a surface, checked boxes, switches and the avatar.
 - **Diamond marks:** status dots are small diamonds; the text beside them still carries the meaning. Vehicle and chart colors are unchanged.
 - **Gate loader** (`GateLoader`): the eight facets light in turn while the map loads. While data syncs, a light trail runs along the base of the top bar.
 
@@ -282,3 +282,14 @@ The panel shares the login's world at working volume: same night, same wine, sam
 - **Click** zooms until the group splits; when everyone is in the same spot it opens the list instead.
 - **Legend** always names the colors on screen, with counts. The filter counter and the framing follow the "Rodaram / Não rodaram" choice.
 - **Framing** (`src/map/fleet-frame.ts`) follows the operation; a few far-away vehicles do not set the zoom.
+
+## Controls
+
+One stylesheet, `src/components/controls.css`, loaded last, owns height, corner, color and state of every control. Screens only place them. Components: `src/components/controls.tsx`.
+
+- **Roles.** *Primary*: facet wine, at most one per surface. *Secondary*: outlined, every other action, including repeated row actions. *Quiet*: icon or text only, for closing and clearing. *Selected*: light wine tint and outline, for anything on, chosen or filtered. On is not an action, so it never uses the facet button.
+- **Sizes.** `--control` 34px, `--control-small` 28px, `--control-field` 38px; 42/36/44px on touch. One corner, 6px. No text under 11px.
+- **Map layers** (`LayerToggle`) carry a small diamond, hollow off and filled on, so state does not depend on color. **Exclusive options** (`Segmented`) sit side by side: the label names the current choice, never the next one.
+- **Checkbox**: 18px square with two cut corners, drawn on the native input, so keyboard, screen reader and the mixed state keep working. **Switch**: only for settings that apply at once.
+- **Selects** use the browser's customizable list where it exists and the system list elsewhere. A chosen filter clears in place; "Limpar filtros" appears from the second filter on.
+- **Vehicle card numbers** are one ruled table, not a set of small boxes.

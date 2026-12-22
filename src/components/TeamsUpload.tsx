@@ -114,9 +114,9 @@ export function TeamsUpload({ onUploaded }: TeamsUploadProps) {
         <div>
           <button
             type="button"
+            className="disclosure"
             aria-expanded={listOpen}
             onClick={() => setListOpen((open) => !open)}
-            style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
           >
             <ChevronDown size={14} aria-hidden="true" style={{ transform: listOpen ? undefined : "rotate(-90deg)" }} />
             {problems.length} equipes sem vínculo com aparelho

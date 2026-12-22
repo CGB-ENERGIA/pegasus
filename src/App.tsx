@@ -1,4 +1,4 @@
-﻿import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+﻿import { lazy, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
   AlertTriangle,
   BarChart3,
@@ -52,6 +52,7 @@ import { formatWorkdayDuration, markWorkday } from "./map/workday";
 import { GateLoader } from "./components/GateLoader";
 import { SidebarCity } from "./components/SidebarCity";
 import { ThemeToggle } from "./components/ThemeToggle";
+import { LayerToggle, Segmented, Switch } from "./components/controls";
 import { useTheme } from "./theme/useTheme";
 import { annotateStopsWithPlan } from "./map/plan-stops";
 import { syncErrorDetail } from "./map/sync-detail";
@@ -3651,49 +3652,20 @@ export default function App() {
                     </div>
                   )}
                 </div>
-                <button
-                  className={`compact-button ${basemap === "satellite" ? "is-active" : ""}`}
-                  onClick={() =>
-                    setBasemap((current) => (current === "satellite" ? "dark" : "satellite"))
-                  }
-                  aria-label={basemap === "satellite" ? "Usar mapa escuro" : "Usar satélite"}
-                  title={basemap === "satellite" ? "Mapa" : "Satélite"}
-                >
-                  <Satellite size={15} />
-                  <span className="map-chrome-label">
-                    {basemap === "satellite" ? "Mapa" : "Satélite"}
-                  </span>
-                </button>
-                <button
-                  className={`compact-button ${showFuelStations ? "is-active" : ""}`}
-                  onClick={() => setShowFuelStations((value) => !value)}
-                  aria-label={
-                    showFuelStations ? "Ocultar postos de combustível" : "Mostrar postos de combustível"
-                  }
-                  title="Postos"
-                >
-                  <Fuel size={15} />
-                  <span className="map-chrome-label">Postos</span>
-                </button>
-                <button
-                  type="button"
-                  className={`compact-button ${showBases ? "is-active" : ""}`}
-                  onClick={() => setShowBases((value) => !value)}
-                  aria-label={showBases ? "Ocultar bases" : "Mostrar bases"}
-                  aria-pressed={showBases}
-                >
-                  <Warehouse size={15} />
-                  <span className="map-chrome-label">Bases</span>
-                </button>
-                <button
-                  className={`compact-button ${showHotels ? "is-active" : ""}`}
-                  onClick={() => setShowHotels((value) => !value)}
-                  aria-label={showHotels ? "Ocultar hotéis" : "Mostrar hotéis"}
-                  title="Hotéis"
-                >
-                  <BedDouble size={15} />
-                  <span className="map-chrome-label">Hotéis</span>
-                </button>
+                <Segmented
+                  label="Fundo do mapa"
+                  value={basemap}
+                  onChange={setBasemap}
+                  options={[
+                    { value: "dark", label: "Mapa", icon: <Map size={15} aria-hidden="true" /> },
+                    { value: "satellite", label: "Satélite", icon: <Satellite size={15} aria-hidden="true" /> }
+                  ]}
+                />
+                <div className="layer-group" role="group" aria-label="Camadas do mapa">
+                  <LayerToggle icon={<Fuel size={15} aria-hidden="true" />} label="Postos" on={showFuelStations} onToggle={() => setShowFuelStations((value) => !value)} />
+                  <LayerToggle icon={<Warehouse size={15} aria-hidden="true" />} label="Bases" on={showBases} onToggle={() => setShowBases((value) => !value)} />
+                  <LayerToggle icon={<BedDouble size={15} aria-hidden="true" />} label="Hotéis" on={showHotels} onToggle={() => setShowHotels((value) => !value)} />
+                </div>
                 <button
                   className="compact-button"
                   onClick={() => setMapMaximized((value) => !value)}
@@ -3841,9 +3813,9 @@ export default function App() {
                   />
                   <div>
                     <strong>{vehicleTitle(selectedVehicle)}</strong>
-                    <small>
-                      {vehicleSubtitle(selectedVehicle.plate, selectedVehicle.driver)}
-                    </small>
+                    {hasUsefulDriver(selectedVehicle.driver) || !vehicleTitle(selectedVehicle).includes(selectedVehicle.plate) ? (
+                      <small>{vehicleSubtitle(selectedVehicle.plate, selectedVehicle.driver)}</small>
+                    ) : null}
                     {selectedVehicle.team ? (
                       <small className="summary-team">
                         {selectedVehicle.team.gerencia} · {selectedVehicle.team.supervisor} · {selectedVehicle.team.processo}
@@ -3949,6 +3921,7 @@ export default function App() {
                       min={0}
                       max={1000}
                       value={Math.round(playbackProgress * 1000)}
+                      style={{ "--fill": `${playbackProgress * 100}%` } as CSSProperties}
                       disabled={playbackRoute.length < 2}
                       onChange={(event) => {
                         setPlaying(false);
@@ -4643,35 +4616,15 @@ export default function App() {
         <div className="analytics-block">
           <h3>Mapa</h3>
           <div className="settings-toggles">
-            <button
-              type="button"
-              className={basemap === "satellite" ? "is-on" : ""}
-              onClick={() =>
-                setBasemap((current) => (current === "satellite" ? "dark" : "satellite"))
-              }
-            >
-              <Satellite size={16} />
-              <span>Satélite</span>
-              <b>{basemap === "satellite" ? "Ligado" : "Desligado"}</b>
-            </button>
-            <button
-              type="button"
-              className={showFuelStations ? "is-on" : ""}
-              onClick={() => setShowFuelStations((value) => !value)}
-            >
-              <Fuel size={16} />
-              <span>Postos</span>
-              <b>{showFuelStations ? "Visíveis" : "Ocultos"}</b>
-            </button>
-            <button
-              type="button"
-              className={showHotels ? "is-on" : ""}
-              onClick={() => setShowHotels((value) => !value)}
-            >
-              <BedDouble size={16} />
-              <span>Hotéis</span>
-              <b>{showHotels ? "Visíveis" : "Ocultos"}</b>
-            </button>
+            <Switch
+              icon={<Satellite size={16} aria-hidden="true" />}
+              label="Satélite"
+              on={basemap === "satellite"}
+              onToggle={() => setBasemap((current) => (current === "satellite" ? "dark" : "satellite"))}
+            />
+            <Switch icon={<Fuel size={16} aria-hidden="true" />} label="Postos" on={showFuelStations} onToggle={() => setShowFuelStations((value) => !value)} />
+            <Switch icon={<Warehouse size={16} aria-hidden="true" />} label="Bases" on={showBases} onToggle={() => setShowBases((value) => !value)} />
+            <Switch icon={<BedDouble size={16} aria-hidden="true" />} label="Hotéis" on={showHotels} onToggle={() => setShowHotels((value) => !value)} />
           </div>
         </div>
 

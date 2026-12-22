@@ -166,7 +166,7 @@ button.checklist-badge:focus-visible {
 
 .checklist-fields dt {
   color: var(--chalk-muted);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .checklist-fields dd {

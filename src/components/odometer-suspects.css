@@ -44,18 +44,7 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  min-height: 36px;
   padding: 0 14px;
-  color: var(--chalk);
-  background: var(--asphalt-850);
-  border: 1px solid var(--asphalt-600);
-  border-radius: 6px;
-  cursor: pointer;
-}
-
-.odometer-suspects > button:hover {
-  background: var(--asphalt-800);
-  border-color: var(--border-hover);
 }
 
 .nav-count {
