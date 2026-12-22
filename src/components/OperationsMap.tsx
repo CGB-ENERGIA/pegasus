@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import maplibregl, { LngLatBounds, type ExpressionSpecification, type GeoJSONSource, type Map } from "maplibre-gl";
 import { MapRuler } from "./MapRuler";
 import { ALERT_BLINK_MS, ALERT_BLINK_LEVELS, ALERT_RED, ALERT_RING, alertOpacityExpression, blinkLevel, hasLostSignal } from "../map/vehicle-alert";
+import { paintStreets } from "../map/street-map";
 import { fleetFrame } from "../map/fleet-frame";
 import { GROUP_INK, groupIcon, serveGroupIcons } from "../map/group-icon";
 import { BASE_COUNT_OFFSET, STATE_COLORS, STATE_LABELS, FLEET_STATES, groupVehicles, splitZoom, type FleetGroup, type FleetSpot, type FleetState } from "../map/vehicle-groups";
@@ -182,6 +183,7 @@ function stopDurationLabel(stop: StopPoint) {
         }`
       : "Início";
   }
+  if (stop.kind === "end" && stop.lastSignal) return "Último sinal";
   if (stop.kind === "end") {
     return stop.durationMinutes >= 15
       ? `Fim · ${
@@ -1802,6 +1804,11 @@ export function OperationsMap({
         if (!map.getCanvas().style.cursor) hoverPopup.remove();
       });
     };
+
+    // Pinta as ruas assim que o estilo chega: sem isto o mapa original, escuro, aparece enquanto o resto carrega.
+    map.once("style.load", () => {
+      if (basemapRef.current !== "satellite") paintStreets(map, basemapRef.current);
+    });
 
     map.on("load", () => {
       map.resize();

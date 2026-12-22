@@ -4163,6 +4163,45 @@ button {
   font-variant-numeric: tabular-nums;
 }
 
+/* O rastreador parou de enviar com a jornada aberta. */
+.summary-heading small.summary-silent {
+  color: var(--works-red);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Trajeto entre dois eventos: liga os pontos, sem disputar com eles. */
+.history-event.leg {
+  min-height: 48px;
+}
+
+.history-event.leg i {
+  width: 5px;
+  height: 5px;
+  margin: 7px 0 0 3px;
+  background: var(--chalk-muted);
+  border: 0;
+  box-shadow: none;
+}
+
+.history-event.leg p {
+  margin: 0;
+}
+
+.history-event.leg strong {
+  color: var(--chalk-soft);
+  font-weight: 600;
+}
+
+.history-event.signal.is-silent i {
+  background: var(--works-red);
+  box-shadow: 0 0 0 1px var(--works-red);
+}
+
+.history-event.signal .history-silent {
+  color: var(--chalk-soft);
+}
+
 /* Descanso no histórico: presente, mas fora da jornada. */
 .history-event.rest i {
   background: var(--asphalt-600);

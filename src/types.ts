@@ -43,6 +43,8 @@ export interface StopPoint {
   pointLabel?: string;
   /** Primeira parada do dia num lugar diferente de onde o veículo passou a noite: ele chegou ali, não dormiu ali. */
   sleptElsewhere?: boolean;
+  /** Fim do trajeto com a jornada ainda aberta: é o último sinal recebido, não o fim do trabalho. */
+  lastSignal?: boolean;
   /** A parada de almoço do dia: no meio da jornada e descontada dela. */
   meal?: boolean;
   /** Parada no meio do turno no lugar onde a equipe descansa: ponto de apoio, não serviço de campo. */

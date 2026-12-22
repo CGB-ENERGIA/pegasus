@@ -57,6 +57,7 @@ import { annotateStopsWithPlan } from "./map/plan-stops";
 import { syncErrorDetail } from "./map/sync-detail";
 import { summaryPages } from "./map/summary-pages";
 import { historyTimeline, numberStops, stopPeriod, type TimelineItem } from "./map/history-timeline";
+import { lastSignal, markLastSignal, timelineEntries } from "./map/last-signal";
 import { describeSelection, filterBySelection, toggleSelection } from "./map/group-selection";
 import { liveAvailableFrom, nextSelection, vehicleTitle } from "./map/live-state";
 import {
@@ -192,6 +193,12 @@ function relativeTime(timestamp: number) {
 
 const NO_BASES: typeof BASES = [];
 const NO_VEHICLES: Vehicle[] = [];
+
+/** Há quanto tempo foi o sinal, com os minutos: "há 1h38". */
+function sinceSignal(timestamp: number) {
+  const minutes = Math.max(0, Math.round((Date.now() - timestamp) / 60_000));
+  return minutes < 60 ? relativeTime(timestamp) : `há ${formatWorkdayDuration(minutes)}`;
+}
 
 function formatClock(timestamp: number) {
   return new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" }).format(timestamp);
@@ -1063,7 +1070,7 @@ export default function App() {
 
   const { workday, stops: journeyPoints } = useMemo(() => {
     const works = planDay?.day === planDayKey ? (planDay.teams.find((team) => team.vehicleId !== null && team.vehicleId === selectedId)?.works ?? null) : null;
-    const numbered = (result: ReturnType<typeof markWorkday>) => ({ ...result, stops: numberStops(annotateStopsWithPlan(result.stops, works)) });
+    const numbered = (result: ReturnType<typeof markWorkday>) => ({ ...result, stops: markLastSignal(numberStops(annotateStopsWithPlan(result.stops, works)), result.workday) });
     const base = playbackStops.length ? playbackStops : selectedVehicle?.stops ?? [];
     const withCard = annotateStopsWithRefills(base, selectedPlateRefills);
     const withPlaces = annotateStopsWithBases(
@@ -1105,6 +1112,15 @@ export default function App() {
       .sort((a, b) => a.timestamp - b.timestamp)
       .map((point) => ({ point, role: "other" as const, number: null }));
   }, [journeyPoints, playbackRoute, selectedIdle, workday]);
+
+  const selectedSignal = useMemo(
+    () => (selectedVehicle ? lastSignal({ vehicle: selectedVehicle, route: playbackRoute, workday }) : null),
+    [playbackRoute, selectedVehicle, workday]
+  );
+  const historyEntries = useMemo(
+    () => timelineEntries(historyItems, playbackRoute, selectedSignal),
+    [historyItems, playbackRoute, selectedSignal]
+  );
 
   const longestStop = useMemo(() => {
     return [...journeyPoints]
@@ -3823,6 +3839,9 @@ export default function App() {
                         {workday.lunchMinutes ? ` · almoço ${formatWorkdayDuration(workday.lunchMinutes)}` : ""}
                       </small>
                     ) : null}
+                    {selectedSignal?.silent ? (
+                      <small className="summary-silent">Sem sinal desde {formatClock(selectedSignal.timestamp)}</small>
+                    ) : null}
                     <ChecklistButton key={`${selectedVehicle.id}-${planDayKey}`} checklists={checklists} plate={selectedVehicle.plate} moved={!selectedIdle} />
                   </div>
                   <div className="summary-heading-actions">
@@ -4153,8 +4172,52 @@ export default function App() {
               </span>
             </div>
             <div className="history-timeline">
-              {historyItems.length ? (
-                historyItems.map(({ point, role, number }) => {
+              {historyEntries.length ? (
+                historyEntries.map((entry) => {
+                  if (entry.kind === "leg")
+                    return (
+                      <div className="history-event leg" key={`leg-${entry.from}`}>
+                        <i aria-hidden="true" />
+                        <p>
+                          <strong>Rodou {formatNumber(entry.km, 1)} km</strong>
+                          <small>
+                            {formatClock(entry.from)} às {formatClock(entry.to)}
+                            {entry.onlyLeg ? " · sem paradas de 15 min ou mais" : ""}
+                          </small>
+                        </p>
+                      </div>
+                    );
+                  if (entry.kind === "signal") {
+                    const { signal } = entry;
+                    const label = `${signal.silent ? "Último sinal" : "Última posição"} · ${formatClock(signal.timestamp)}`;
+                    return (
+                      <div className={`history-event signal${signal.silent ? " is-silent" : ""}`} key="signal">
+                        <i />
+                        <button
+                          type="button"
+                          className="history-event__open"
+                          title="Ver este local no mapa"
+                          onClick={() => showHistoryPoint(signal.latitude, signal.longitude, label)}
+                        >
+                          <strong>{label}</strong>
+                          <small>
+                            {signal.speed >= 5 ? `Rodando a ${Math.round(signal.speed)} km/h` : "Parado"}
+                            {" · "}
+                            {sinceSignal(signal.timestamp)}
+                          </small>
+                          {signal.silent && (
+                            <small className="history-silent">
+                              O rastreador parou de enviar. Não dá para saber o que o veículo fez depois disso.
+                            </small>
+                          )}
+                          <small className="history-coords">
+                            {signal.latitude.toFixed(5)}, {signal.longitude.toFixed(5)}
+                          </small>
+                        </button>
+                      </div>
+                    );
+                  }
+                  const { point, role, number } = entry.item;
                   const sleptAtBase = role === "start" || role === "end" ? nearestBase(point.latitude, point.longitude) : null;
                   const sleptAtHotel = (role === "start" || role === "end") && !sleptAtBase ? nearestHotel(point.latitude, point.longitude, hotels, 700)?.hotel : null;
                   const kindClass = role === "rest"
