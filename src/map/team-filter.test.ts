@@ -11,7 +11,7 @@ const t = (gerencia: string, coordenador: string, supervisor: string, processo: 
   base: "STI",
   processo
 });
-const v = (id: string, team?: ReturnType<typeof t>, km = 0) => ({
+const v = (id: string, team?: ReturnType<typeof t>, km = 0, vehicleType?: string) => ({
   id,
   imei: id,
   name: id,
@@ -28,7 +28,8 @@ const v = (id: string, team?: ReturnType<typeof t>, km = 0) => ({
   route: [],
   stops: [],
   repeatedSegments: 0,
-  team
+  team,
+  vehicleType
 });
 const frota = [
   v("a", t("JAMERSON", "AFONSO", "JORDEN", "GSTC"), 10),
@@ -64,17 +65,17 @@ test("opções ignoram valores vazios", () => {
 
 test("normalizeFilters descarta seleção que deixou de existir", () => {
   const o = filterOptions(frota, { ...NO_FILTERS, gerencia: "JAMERSON" });
-  expect(normalizeFilters({ gerencia: "JAMERSON", coordenador: "LUIS", supervisor: null }, o).coordenador).toBeNull();
+  expect(normalizeFilters({ ...NO_FILTERS, gerencia: "JAMERSON", coordenador: "LUIS" }, o).coordenador).toBeNull();
   expect(
-    normalizeFilters({ gerencia: "SUMIU", coordenador: null, supervisor: null }, filterOptions(frota, NO_FILTERS)).gerencia
+    normalizeFilters({ ...NO_FILTERS, gerencia: "SUMIU" }, filterOptions(frota, NO_FILTERS)).gerencia
   ).toBeNull();
 });
 
 test("normalizeFilters mantém o que continua válido e limpa os níveis abaixo do que caiu", () => {
   const o = filterOptions(frota, NO_FILTERS);
-  const antigo = { gerencia: "SUMIU", coordenador: "AFONSO", supervisor: "JORDEN" };
+  const antigo = { ...NO_FILTERS, gerencia: "SUMIU", coordenador: "AFONSO", supervisor: "JORDEN" };
   expect(normalizeFilters(antigo, o)).toEqual(NO_FILTERS);
-  const valido = { gerencia: "JAMERSON", coordenador: "AFONSO", supervisor: "JORDEN" };
+  const valido = { ...NO_FILTERS, gerencia: "JAMERSON", coordenador: "AFONSO", supervisor: "JORDEN" };
   expect(normalizeFilters(valido, filterOptions(frota, valido))).toEqual(valido);
 });
 
@@ -83,7 +84,7 @@ test("countRodaram usa a regra de movimento do sistema", () => {
 });
 
 test("um filtro Tipo salvo por uma versão antiga não filtra mais nada", () => {
-  const antigo = { gerencia: null, coordenador: null, supervisor: null, processo: "GERE" } as unknown as typeof NO_FILTERS;
+  const antigo = { ...NO_FILTERS, processo: "GERE", tipo: "GERE" } as unknown as typeof NO_FILTERS;
   expect(applyTeamFilters(frota, antigo)).toHaveLength(4);
   expect(hasActiveFilters(antigo)).toBe(false);
 });
@@ -117,4 +118,45 @@ test("supervisor de muitos carros que aparece como coordenador em poucos continu
 test("o papel é decidido pela frota toda, não só pelo recorte do filtro aberto", () => {
   const equipes = frotaDe([["G1", "X", "AFONSO"], ["G2", "AFONSO", "JORDEN"], ["G2", "AFONSO", "JORDEN"], ["G1", "X", "ANA"]]);
   expect(filterOptions(equipes, { ...NO_FILTERS, gerencia: "G1" }).supervisores).toEqual(["ANA"]);
+});
+
+const toda = [
+  v("m1", t("JAMERSON", "AFONSO", "JORDEN", "GSTC"), 5, "MOTO"),
+  v("p1", t("JAMERSON", "AFONSO", "JORDEN", "GSTC"), 5, "PICAPE LEVE"),
+  v("p2", t("CESAR AUGUSTO", "LUIS", "RUI", "GERE"), 0, " picape leve "),
+  v("k1", t("CESAR AUGUSTO", "LUIS", "RUI", "GERE"), 0, "MUNCK"),
+  v("m2", undefined, 3, "MOTO"), // sem equipe cadastrada, mas com tipo na planilha de frota
+  v("s1", t("JAMERSON", "PAULO", "ANA", "GOMAN"), 0, undefined) // sem tipo
+];
+
+test("filtro por tipo de veículo: só quem é do tipo, mesmo sem equipe cadastrada, sem diferenciar caixa nem espaços", () => {
+  expect(applyTeamFilters(toda, { ...NO_FILTERS, tipoVeiculo: "MOTO" }).map((x) => x.id)).toEqual(["m1", "m2"]);
+  expect(applyTeamFilters(toda, { ...NO_FILTERS, tipoVeiculo: "PICAPE LEVE" }).map((x) => x.id)).toEqual(["p1", "p2"]);
+  expect(hasActiveFilters({ ...NO_FILTERS, tipoVeiculo: "MOTO" })).toBe(true);
+});
+
+test("o tipo se combina com gerência, coordenador e supervisor", () => {
+  expect(applyTeamFilters(toda, { ...NO_FILTERS, gerencia: "JAMERSON", tipoVeiculo: "MOTO" }).map((x) => x.id)).toEqual(["m1"]);
+  expect(applyTeamFilters(toda, { ...NO_FILTERS, supervisor: "RUI", tipoVeiculo: "MUNCK" }).map((x) => x.id)).toEqual(["k1"]);
+  expect(applyTeamFilters(toda, { ...NO_FILTERS, gerencia: "JAMERSON", tipoVeiculo: "MUNCK" })).toEqual([]);
+});
+
+test("opções de tipo: sem repetir, em ordem, ignorando vazios, e só do que existe sob a equipe escolhida", () => {
+  expect(filterOptions(toda, NO_FILTERS).tipos).toEqual(["MOTO", "MUNCK", "PICAPE LEVE"]);
+  expect(filterOptions(toda, { ...NO_FILTERS, gerencia: "CESAR AUGUSTO" }).tipos).toEqual(["MUNCK", "PICAPE LEVE"]);
+  // As opções de tipo não dependem do próprio tipo escolhido (senão sumiriam as outras para trocar).
+  expect(filterOptions(toda, { ...NO_FILTERS, tipoVeiculo: "MOTO" }).tipos).toEqual(["MOTO", "MUNCK", "PICAPE LEVE"]);
+});
+
+test("normalizeFilters mantém o tipo que continua existindo e solta o que sumiu, sem mexer na equipe", () => {
+  const o = filterOptions(toda, { ...NO_FILTERS, gerencia: "CESAR AUGUSTO" });
+  expect(normalizeFilters({ ...NO_FILTERS, gerencia: "CESAR AUGUSTO", tipoVeiculo: "MUNCK" }, o)).toEqual({ ...NO_FILTERS, gerencia: "CESAR AUGUSTO", tipoVeiculo: "MUNCK" });
+  expect(normalizeFilters({ ...NO_FILTERS, gerencia: "CESAR AUGUSTO", tipoVeiculo: "MOTO" }, o)).toEqual({ ...NO_FILTERS, gerencia: "CESAR AUGUSTO" });
+  // Tipo guardado e hierarquia que caiu: a hierarquia limpa, o tipo vale se ainda existe.
+  expect(normalizeFilters({ ...NO_FILTERS, gerencia: "SUMIU", tipoVeiculo: "MOTO" }, filterOptions(toda, NO_FILTERS))).toEqual({ ...NO_FILTERS, tipoVeiculo: "MOTO" });
+});
+
+test("o resumo dos filtros inclui o tipo, depois do supervisor", () => {
+  expect(describeFilters({ ...NO_FILTERS, supervisor: "CLIMACO", tipoVeiculo: "MOTO" })).toBe("Supervisor: CLIMACO · Tipo: MOTO");
+  expect(describeFilters({ ...NO_FILTERS, tipoVeiculo: "MUNCK" })).toBe("Tipo: MUNCK");
 });
