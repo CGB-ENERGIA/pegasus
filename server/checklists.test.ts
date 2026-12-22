@@ -15,7 +15,7 @@ const day = (checklists: unknown[], justificativas: unknown[] = [], ferias: unkn
 
 test("checklist sem não conformidade fica como feito, com hora e operador", () => {
   expect(day([row("SOX2G09")]).SOX2G09).toEqual({
-    status: "ok", id: "11111111-1111-1111-1111-111111111111", at: Date.parse("2026-12-17T09:59:00+00:00"),
+    status: "ok", id: "11111111-1111-1111-1111-111111111111", at: Date.parse("2026-12-17T09:59:00+00:00"), firstAt: Date.parse("2026-12-17T09:59:00+00:00"),
     operator: "PAULO HENRIQUE", nc: 0, blocking: 0, count: 1
   });
 });
@@ -34,7 +34,10 @@ test("mais de um checklist no dia: vale o último enviado, e conta quantos foram
     row("SOX2G09", { id: "22222222-2222-2222-2222-222222222222", created_at: "2026-12-17T16:00:00+00:00", nc_count: 1 }),
     row("SOX2G09")
   ]);
-  expect(out.SOX2G09).toMatchObject({ id: "22222222-2222-2222-2222-222222222222", status: "nc", count: 2 });
+  expect(out.SOX2G09).toMatchObject({ id: "22222222-2222-2222-2222-222222222222", status: "nc", count: 2, firstAt: Date.parse("2026-12-17T09:59:00+00:00") });
+  // A ordem em que o sistema devolve não muda nada.
+  const other = day([row("SOX2G09"), row("SOX2G09", { created_at: "2026-12-17T16:00:00+00:00" })]);
+  expect(other.SOX2G09).toMatchObject({ at: Date.parse("2026-12-17T16:00:00+00:00"), firstAt: Date.parse("2026-12-17T09:59:00+00:00") });
 });
 
 test("sem checklist mas com justificativa ou férias fica justificado, com o motivo", () => {

@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ExternalLink, X } from "lucide-react";
+import { ClipboardCheck, ClipboardList, ClipboardMinus, ClipboardX, ExternalLink, X, type LucideIcon } from "lucide-react";
 import schemas from "../data/checklist-itens.json";
 import {
   checklistAnswers,
   checklistBadge,
+  checklistOfDay,
+  localDay,
   plateKey,
   type ChecklistAnswer,
   type ChecklistDay,
   type ChecklistDetail,
-  type ChecklistMark
+  type ChecklistMark,
+  type DayChecklist
 } from "../map/checklist";
 import "./checklist.css";
 
@@ -37,6 +40,42 @@ export function useChecklistDay(day: string): ChecklistDay | null {
     };
   }, [day]);
   return value?.configured && value.day === day ? value : null;
+}
+
+/** Checklists de um dia: carregando, com falha, ou o que o sistema de frota devolveu. */
+export type ChecklistLoad = ChecklistDay | "loading" | "failed";
+
+/** Checklists de vários dias. O dia de hoje se atualiza sozinho; os que passaram, não. */
+export function useChecklistDays(days: string[]) {
+  const [loaded, setLoaded] = useState<Record<string, ChecklistLoad>>({});
+  const key = [...days].sort().join(",");
+  const load = useCallback(async (day: string) => {
+    let value: ChecklistLoad = "failed";
+    try {
+      const response = await fetch(`/api/checklists?day=${day}`);
+      if (response.ok) value = (await response.json()) as ChecklistDay;
+    } catch {
+      // Fica como falha; o botão deixa tentar de novo.
+    }
+    // Uma falha ao atualizar não apaga o que já estava na tela.
+    setLoaded((current) => (value === "failed" && typeof current[day] === "object" ? current : { ...current, [day]: value }));
+  }, []);
+  const retry = useCallback(
+    (day: string) => {
+      setLoaded((current) => ({ ...current, [day]: "loading" }));
+      void load(day);
+    },
+    [load]
+  );
+  useEffect(() => {
+    const wanted = key ? key.split(",") : [];
+    for (const day of wanted) void load(day);
+    const today = new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
+    if (!wanted.includes(today)) return;
+    const timer = window.setInterval(() => void load(today), 60_000);
+    return () => window.clearInterval(timer);
+  }, [key, load]);
+  return { of: (day: string): ChecklistLoad => loaded[day] ?? "loading", retry };
 }
 
 export const markOf = (checklists: ChecklistDay | null, plate: string): ChecklistMark | undefined => checklists?.plates[plateKey(plate)];
@@ -76,6 +115,64 @@ export function ChecklistButton({ checklists, plate, moved }: { checklists: Chec
         <span className="checklist-badge__open">ver</span>
       </button>
       {open && <ChecklistModal id={mark.id} plate={plate} onClose={close} />}
+    </>
+  );
+}
+
+const DAY_ICONS: Record<DayChecklist["look"], LucideIcon> = {
+  done: ClipboardCheck,
+  late: ClipboardList,
+  problem: ClipboardList,
+  blocking: ClipboardList,
+  missing: ClipboardX,
+  justified: ClipboardMinus,
+  none: ClipboardMinus
+};
+
+interface DayButtonProps {
+  load: ChecklistLoad;
+  day: string;
+  /** Como o dia aparece escrito, para quem usa leitor de tela. */
+  label: string;
+  plate: string;
+  moved: boolean;
+  onRetry: () => void;
+}
+
+/** Botão ao lado da data: a cor e o desenho dizem se o checklist foi feito; clicar abre o checklist ou explica a falta. */
+export function DayChecklistButton({ load, day, label, plate, moved, onRetry }: DayButtonProps) {
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const close = useCallback(() => {
+    setOpen(false);
+    button.current?.focus();
+  }, []);
+  if (typeof load === "object" && !load.configured) return null;
+  const info =
+    load === "loading"
+      ? { look: "none" as const, text: "Carregando o checklist…", id: null }
+      : load === "failed"
+        ? { look: "none" as const, text: "Não foi possível ler o checklist. Clique para tentar de novo.", id: null }
+        : checklistOfDay(day, markOf(load, plate), moved);
+  const Icon = DAY_ICONS[info.look];
+  const explains = load !== "failed" && !info.id;
+  return (
+    <>
+      <button
+        ref={button}
+        type="button"
+        className={`day-checklist is-${info.look}`}
+        disabled={load === "loading"}
+        aria-label={`${label}: ${info.text}`}
+        aria-expanded={explains ? open : undefined}
+        aria-haspopup={info.id ? "dialog" : undefined}
+        title={info.text}
+        onClick={() => (load === "failed" ? onRetry() : setOpen((current) => !current))}
+      >
+        <Icon size={15} aria-hidden="true" />
+      </button>
+      {open && explains ? <span className="day-checklist__note" role="status">{info.text}</span> : null}
+      {open && info.id ? <ChecklistModal id={info.id} plate={plate} onClose={close} /> : null}
     </>
   );
 }
@@ -136,6 +233,9 @@ function ChecklistModal({ id, plate, onClose }: { id: string; plate: string; onC
   const answers = detail ? checklistAnswers(detail.respostas, detail.observacoes, schema) : null;
   const vehicle = detail?.dados_veiculo ?? {};
   const photos = (detail?.evidencia_urls ?? []).filter((url) => /^https:\/\//.test(url));
+  // Enviado em outro dia: diz a que dia o checklist se refere.
+  const inspected = detail?.data_inspecao?.slice(0, 10) ?? "";
+  const about = detail && inspected && inspected !== localDay.format(Date.parse(detail.created_at)) ? `do dia ${inspected.slice(8, 10)}/${inspected.slice(5, 7)}, ` : "";
   const sent = detail ? new Date(detail.created_at).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Fortaleza" }) : "";
 
   return createPortal(
@@ -146,7 +246,7 @@ function ChecklistModal({ id, plate, onClose }: { id: string; plate: string; onC
             <h2>{schema?.nome ?? "Checklist"} · {plate}</h2>
             {detail && (
               <p>
-                {detail.nome_operador} · Mat. {detail.matricula} · enviado em {sent}
+                {detail.nome_operador} · Mat. {detail.matricula} · {about}enviado em {sent}
               </p>
             )}
           </div>

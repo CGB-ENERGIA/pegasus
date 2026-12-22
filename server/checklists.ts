@@ -39,7 +39,7 @@ export function summarizeChecklistDay(payload: unknown): Record<string, Checklis
     const previous = plates[plate];
     const done = previous && previous.status !== "justified" ? previous : null;
     if (done && done.at > at) {
-      plates[plate] = { ...done, count: done.count + 1 };
+      plates[plate] = { ...done, firstAt: Math.min(done.firstAt, at), count: done.count + 1 };
       continue;
     }
     const nc = number(row.nc_count);
@@ -48,6 +48,7 @@ export function summarizeChecklistDay(payload: unknown): Record<string, Checklis
       status: blocking > 0 ? "blocking" : nc > 0 ? "nc" : "ok",
       id: text(row.id),
       at,
+      firstAt: done ? Math.min(done.firstAt, at) : at,
       operator: text(row.nome_operador),
       nc,
       blocking,

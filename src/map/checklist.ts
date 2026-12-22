@@ -1,6 +1,6 @@
-/** Situação do checklist de uma placa num dia. Placa fora do mapa = não fez e não tem justificativa. */
+/** Situação do checklist de uma placa num dia. Placa fora do mapa = não fez e não tem justificativa. `at` é o último envio; `firstAt`, o primeiro. */
 export type ChecklistMark =
-  | { status: "ok" | "nc" | "blocking"; id: string; at: number; operator: string; nc: number; blocking: number; count: number }
+  | { status: "ok" | "nc" | "blocking"; id: string; at: number; firstAt: number; operator: string; nc: number; blocking: number; count: number }
   | { status: "justified"; reason: string };
 
 export interface ChecklistDay {
@@ -47,6 +47,32 @@ export function checklistBadge(mark: ChecklistMark | undefined, moved: boolean):
   if (mark.status === "blocking") return { tone: "blocking", emoji: "⛔", text: `NC impeditiva · ${time}` };
   if (mark.status === "nc") return { tone: "nc", emoji: "⚠️", text: `Checklist com ${mark.nc} NC · ${time}` };
   return { tone: "ok", emoji: "✅", text: `Checklist feito · ${time}` };
+}
+
+export interface DayChecklist {
+  look: "done" | "late" | "problem" | "blocking" | "justified" | "missing" | "none";
+  text: string;
+  /** Checklist que o botão abre; null quando não há o que abrir. */
+  id: string | null;
+}
+
+/** O dia (AAAA-MM-DD) no horário local. */
+export const localDay = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: "America/Fortaleza" });
+const sentence = (value: string) => value.charAt(0).toUpperCase() + value.slice(1).toLocaleLowerCase("pt-BR");
+
+/** O checklist de um dia que já passou: se foi feito, se foi no próprio dia, e o que abrir. */
+export function checklistOfDay(day: string, mark: ChecklistMark | undefined, moved: boolean): DayChecklist {
+  if (!mark) return moved ? { look: "missing", text: "Rodou sem checklist", id: null } : { look: "none", text: "Sem checklist neste dia", id: null };
+  if (mark.status === "justified") return { look: "justified", text: `Sem checklist. Justificativa: ${sentence(mark.reason)}`, id: null };
+  const sentOn = localDay.format(mark.firstAt);
+  const late = sentOn > day;
+  const when = late ? `Checklist enviado só em ${sentOn.slice(8, 10)}/${sentOn.slice(5, 7)} às ${clock.format(mark.firstAt)}` : `Checklist feito às ${clock.format(mark.firstAt)}`;
+  const found = mark.status === "blocking" ? ", com item impeditivo" : mark.status === "nc" ? `, com ${mark.nc} ${mark.nc === 1 ? "não conformidade" : "não conformidades"}` : "";
+  return {
+    look: mark.status === "blocking" ? "blocking" : mark.status === "nc" ? "problem" : late ? "late" : "done",
+    text: `${when}${found}${mark.count > 1 ? ` (${mark.count} enviados, abre o último)` : ""}`,
+    id: mark.id
+  };
 }
 
 interface Schema {
