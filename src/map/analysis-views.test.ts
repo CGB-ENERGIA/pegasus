@@ -7,6 +7,7 @@ const insights = {
   deslocamento: [], postos: [row("A"), row("B")], hoteis: [], paradas: [], foraDoCampo: [],
   menosProdutivas: [row("P", { metricLabel: "Não trabalhou" }), row("Q", { metricLabel: "2.0 h" })],
   audit: { semParada: [], postoSemCartao: [], consumo: [], hodometro: [], jornada: [], unmatchedCount: 7, stationOnlyCount: 0, fleetKmPerLiter: 0, gpsUntil: 0 },
+  perVehicle: [],
   totals: { movingMinutes: 300, fuelMinutes: 60, hotelMinutes: 0, fieldMinutes: 240, totalMinutes: 600, distanceKm: 0, liters: 0, spend: 0, refillCount: 0, fuelTeams: 2, hotelTeams: 0 },
   meta: { teamCount: 2, dayCount: 1, from: "", to: "" }
 } as StopInsights;

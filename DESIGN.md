@@ -303,6 +303,7 @@ Two jobs, two tabs (`src/components/alerts/`). **Alertas do dia** is a worklist;
 - "Visto" is per alert, not per vehicle: a new stop on the same day comes back.
 - The list is never cut silently. A cap once hid 70 of the 79 longest stops of a day.
 - **Análise**: an index in two groups, Tempo and Combustível, each item with its number; one analysis at a time (`src/map/analysis-views.ts`). Each one says in a sentence where its number comes from.
+- **Team filter**: the groups of the "Equipes e veículos" panel (group, GOMAN process, base) plus the base select, in the page header, for both tabs. Lists, index numbers, totals and exports all follow it (`src/map/team-scope.ts`); totals are redone from `perVehicle`, never from the fleet sum. Motos sit in their own group, so GERE here counts the same vehicles as in the panel. The bell stays fleet-wide.
 - **Loading, failed and empty are three different states.** Never show zeros while the day is still loading, nor live zeros for what only exists when the day closes.
 
 ## Repetição de região

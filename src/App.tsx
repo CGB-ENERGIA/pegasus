@@ -42,7 +42,7 @@ import {
 import { buildFuelAudit } from "./map/fuel-audit";
 import { SEEN_KEY, attentionCount, buildInbox, readSeen, type SeenAlert } from "./map/alert-inbox";
 import type { AnalysisViewId } from "./map/analysis-views";
-import { eventFromStop, mergeOutsideField, stayMinutes, type AnalyticsEventRow, type RangeAnalyticsPayload, type StopInsightRow, type StopInsights } from "./map/insights";
+import { eventFromStop, mergeOutsideField, stayMinutes, totalsByPlate, type AnalyticsEventRow, type RangeAnalyticsPayload, type StopInsightRow, type StopInsights } from "./map/insights";
 import { formatDayLabel, formatDurationMinutes, formatEventTime, formatMonthLabel, formatNumber } from "./format";
 import type { AnalysisScope } from "./components/alerts/AlertsPage";
 import { vehicleMoved } from "./map/movement";
@@ -326,7 +326,6 @@ export default function App() {
   const [analysisTo, setAnalysisTo] = useState<string | null>(initialView.analysisTo);
   const [analysisMonth, setAnalysisMonth] = useState<string | null>(initialView.analysisMonth);
   const [rangeAnalytics, setRangeAnalytics] = useState<RangeAnalyticsPayload | null>(null);
-  const [rangeLoading, setRangeLoading] = useState(false);
   const [rangeFailed, setRangeFailed] = useState(false);
   const [rangeTry, setRangeTry] = useState(0);
   const [timeRange, setTimeRange] = useState<"today" | "4h" | "1h" | string>(initialView.timeRange);
@@ -1151,7 +1150,6 @@ export default function App() {
   useEffect(() => {
     if (analysisScope === "day") {
       setRangeAnalytics((current) => (current ? null : current));
-      setRangeLoading(false);
       return;
     }
 
@@ -1161,8 +1159,9 @@ export default function App() {
     const to = analysisScope === "month" ? month?.to ?? analysisTo : analysisTo;
     if (!from || !to) return;
 
+    // Outro período: o que está na tela não é dele. O mesmo, relido a cada atualização, troca sem apagar nada.
+    setRangeAnalytics((current) => (current?.from === from && current.to === to ? current : null));
     const controller = new AbortController();
-    setRangeLoading(true);
     setRangeFailed(false);
 
     const loadAnalytics = async () => {
@@ -1179,7 +1178,6 @@ export default function App() {
         let payload = await loadAnalytics();
         if (controller.signal.aborted) return;
         setRangeAnalytics(payload);
-        setRangeLoading(false);
 
         for (let attempt = 0; attempt < 20 && payload.placesReady === false; attempt += 1) {
           await new Promise((resolve) => window.setTimeout(resolve, 2000));
@@ -1190,8 +1188,7 @@ export default function App() {
         }
       } catch {
         if (!controller.signal.aborted) {
-          setRangeAnalytics(null);
-          setRangeLoading(false);
+          // Falha ao reler mantém os números que já estavam na tela.
           setRangeFailed(true);
         }
       }
@@ -1371,6 +1368,7 @@ export default function App() {
             fleetKmPerLiter: rangeAnalytics.audit?.fleetKmPerLiter ?? 0,
             gpsUntil: rangeAnalytics.audit?.gpsUntil ?? 0
           },
+          perVehicle: rangeAnalytics.perVehicle ?? [],
           totals: rangeAnalytics.totals,
           meta: {
             teamCount: rangeAnalytics.teamCount,
@@ -1399,6 +1397,7 @@ export default function App() {
           fleetKmPerLiter: 0,
           gpsUntil: 0
         },
+        perVehicle: [],
         totals: {
           movingMinutes: 0,
           fuelMinutes: 0,
@@ -1438,6 +1437,7 @@ export default function App() {
     let hotelMinutes = 0;
     let fieldMinutes = 0;
     let distanceKm = 0;
+    const perVehicle = totalsByPlate();
 
     for (const vehicle of data.vehicles) {
       const baseStops = vehicle.stops ?? [];
@@ -1479,6 +1479,7 @@ export default function App() {
       hotelMinutes += vehicleHotelMinutes;
       fieldMinutes += vehicleFieldMinutes;
       distanceKm += vehicle.distanceTodayKm || 0;
+      perVehicle.add(vehicle.plate, { movingMinutes: vehicleMoving, fuelMinutes: vehicleFuelMinutes, hotelMinutes: vehicleHotelMinutes, fieldMinutes: vehicleFieldMinutes, distanceKm: vehicle.distanceTodayKm });
 
       if (vehicleMoving > 0) {
         const dayStamp = dayKey ? Date.parse(`${dayKey}T12:00:00-03:00`) : Date.now();
@@ -1585,6 +1586,7 @@ export default function App() {
     }
 
     const liters = fuelRefills.reduce((sum, refill) => sum + (refill.liters || 0), 0);
+    for (const refill of fuelRefills) perVehicle.add(refill.plate, { liters: refill.liters, spend: refill.totalValue ?? 0, refills: 1 });
     const spend = fuelRefills.reduce((sum, refill) => sum + (refill.totalValue || 0), 0);
     const totalMinutes = movingMinutes + fuelMinutes + hotelMinutes + fieldMinutes;
 
@@ -1617,7 +1619,6 @@ export default function App() {
             events: field?.events ?? []
           };
         })
-        
         .sort((a, b) => {
           const idleA = a.metricLabel === "Não trabalhou" ? 0 : 1;
           const idleB = b.metricLabel === "Não trabalhou" ? 0 : 1;
@@ -1627,24 +1628,8 @@ export default function App() {
         withEvents([...fuelRows.values()]),
         withEvents(hotelRows)
       ),
-      audit: (() => {
-        const built = buildFuelAudit([
-          {
-            day: dayKey,
-            vehicles: data.vehicles,
-            refills: fuelRefills,
-            stations: fuelStations
-          }
-        ]);
-        return {
-          ...built,
-          semParada: built.semParada,
-          postoSemCartao: built.postoSemCartao,
-          consumo: built.consumo,
-          hodometro: built.hodometro,
-          jornada: built.jornada
-        };
-      })(),
+      audit: buildFuelAudit([{ day: dayKey, vehicles: data.vehicles, refills: fuelRefills, stations: fuelStations }]),
+      perVehicle: perVehicle.list(),
       totals: {
         movingMinutes,
         fuelMinutes,
@@ -2163,8 +2148,8 @@ export default function App() {
                 error={error}
                 onRetry={() => void loadDashboard()}
                 waiting={!data.vehicles.length || ((loading || refreshing) && (selectedDay === null ? data.source === "import" && trackceoLive : data.selectedDay !== selectedDay))}
-                loading={analysisScope !== "day" && (rangeLoading || !rangeAnalytics)}
-                failed={analysisScope !== "day" && rangeFailed}
+                loading={analysisScope !== "day" && !rangeAnalytics}
+                failed={analysisScope !== "day" && rangeFailed && !rangeAnalytics}
                 onRetryPeriod={() => setRangeTry((count) => count + 1)}
                 placesReady={rangeAnalytics?.placesReady !== false}
                 vehicles={data.vehicles}

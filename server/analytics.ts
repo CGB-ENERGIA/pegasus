@@ -7,6 +7,7 @@ import { annotateStopsWithFuel } from "../src/map/fuel";
 import { annotateStopsWithHotels } from "../src/map/hotels";
 import type { FuelStation, FuelRefill, Hotel, StopPoint, Vehicle } from "../src/types";
 import { buildFuelAudit, type FuelAudit } from "../src/map/fuel-audit";
+import { totalsByPlate, type VehicleTotals } from "../src/map/insights";
 import { vehicleMoved } from "../src/map/movement";
 import { fuelRefillsStamp, getFuelRefillsForRange } from "./fuel-refills";
 import { fetchFuelStations, peekFuelStations } from "./fuel-stations";
@@ -70,6 +71,8 @@ export type RangeAnalytics = {
   paradas: AnalyticsInsight[];
   menosProdutivas: AnalyticsInsight[];
   audit: FuelAudit;
+  /** O que cada veículo somou: a tela refaz os totais por grupo de equipes. */
+  perVehicle: VehicleTotals[];
   placesReady: boolean;
 };
 
@@ -269,6 +272,7 @@ function emptyPayload(from: string, to: string): RangeAnalytics {
     paradas: [],
     menosProdutivas: [],
     audit: emptyAudit(),
+    perVehicle: [],
     placesReady: true
   };
 }
@@ -348,6 +352,7 @@ export async function buildRangeAnalytics(
   let alertWarning = 0;
   let alertInfo = 0;
   const teamIds = new Set<string>();
+  const perVehicle = totalsByPlate();
 
   const movingRows = new Map<string, AnalyticsInsight>();
   const fuelRows = new Map<string, AnalyticsInsight>();
@@ -439,6 +444,7 @@ export async function buildRangeAnalytics(
         (fieldMinutesByVehicle.get(vehicle.id) ?? 0) + vehicleFieldMinutes
       );
       distanceKm += vehicle.distanceTodayKm || 0;
+      perVehicle.add(vehicle.plate, { movingMinutes: vehicleMoving, fuelMinutes: vehicleFuelMinutes, hotelMinutes: vehicleHotelMinutes, fieldMinutes: vehicleFieldMinutes, distanceKm: vehicle.distanceTodayKm });
 
       if (vehicleMoving > 0) {
         const dayStamp = Date.parse(`${day}T12:00:00-03:00`);
@@ -575,6 +581,7 @@ export async function buildRangeAnalytics(
   }
 
   const liters = rangeRefills.reduce((sum, refill) => sum + (refill.liters || 0), 0);
+  for (const refill of rangeRefills) perVehicle.add(refill.plate, { liters: refill.liters, spend: refill.totalValue ?? 0, refills: 1 });
   const spend = rangeRefills.reduce((sum, refill) => sum + (refill.totalValue || 0), 0);
   const totalMinutes = movingMinutes + fuelMinutes + hotelMinutes + fieldMinutes;
   const byTotal = (a: AnalyticsInsight, b: AnalyticsInsight) =>
@@ -664,6 +671,7 @@ export async function buildRangeAnalytics(
         return idleA - idleB || a.totalMinutes - b.totalMinutes || a.plate.localeCompare(b.plate);
       }),
     audit: buildFuelAudit(auditSlices),
+    perVehicle: perVehicle.list(),
     placesReady
   };
 

@@ -51,7 +51,7 @@ export function formatDurationMinutes(minutes: number) {
   if (!Number.isFinite(minutes) || minutes <= 0) return "0 min";
   if (minutes >= 60) {
     const hours = minutes / 60;
-    return `${hours >= 10 ? hours.toFixed(0) : hours.toFixed(1).replace(".", ",")} h`;
+    return `${hours >= 10 ? formatNumber(hours) : hours.toFixed(1).replace(".", ",")} h`;
   }
   return `${Math.round(minutes)} min`;
 }

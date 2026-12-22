@@ -4,12 +4,16 @@ import { downloadCsv, formatCurrency, formatDayLabel, formatDurationMinutes, for
 import { ANALYSIS_GROUPS, ANALYSIS_VIEWS, eventFields, isIdle, matchesRow, timeShares, viewOf, type AnalysisView, type AnalysisViewId } from "../../map/analysis-views";
 import { plateKey } from "../../map/checklist";
 import type { StopInsightRow, StopInsights } from "../../map/insights";
+import { baseLabel, groupOf } from "../../map/team-scope";
 import type { Vehicle } from "../../types";
 import { GateLoader } from "../GateLoader";
 import { Orientation } from "./Orientation";
 
 interface Props {
+  /** Já recortados pelas equipes escolhidas. */
   insights: StopInsights;
+  scopeText: string;
+  onClearScope: () => void;
   /** "resumo" ou uma das análises. */
   view: "resumo" | AnalysisViewId;
   onView: (view: "resumo" | AnalysisViewId) => void;
@@ -31,7 +35,7 @@ const plural = (count: number, one: string, many: string) => `${formatNumber(cou
 
 /** Tempo e combustível, no dia ou no período: um índice à esquerda e uma análise por vez. */
 export function AlertsAnalysis(props: Props) {
-  const { insights, view, onView, live, lastDay, onDay, loading, failed, onRetry, placesReady } = props;
+  const { insights, scopeText, onClearScope, view, onView, live, lastDay, onDay, loading, failed, onRetry, placesReady } = props;
   const active = viewOf(view);
   const blocked = live && (!active || active.needsStops);
   return (
@@ -63,6 +67,9 @@ export function AlertsAnalysis(props: Props) {
       </label>
 
       <div className="analysis__main">
+        {scopeText ? (
+          <p className="analysis__scope">Só <b>{scopeText}</b>: {plural(insights.meta.teamCount, "veículo", "veículos")}. <button type="button" onClick={onClearScope}>Ver toda a frota</button></p>
+        ) : null}
         {!loading && !placesReady ? <p className="analysis__notice" role="status">Atualizando postos e hotéis. Os números ainda podem mudar.</p> : null}
         {failed ? (
           <p className="alerts-error" role="alert">Não foi possível somar este período. <button type="button" onClick={onRetry}>Tentar de novo</button></p>
@@ -163,6 +170,12 @@ function Ranking({ active, insights, vehicles, onMap, onTrace }: Props & { activ
   const byPlate = useMemo(() => new Map(vehicles.map((vehicle) => [plateKey(vehicle.plate), vehicle])), [vehicles]);
   const vehicleOf = (row: StopInsightRow) => byPlate.get(plateKey(row.plate));
   const nameOf = (row: StopInsightRow) => vehicleOf(row)?.team?.prefix || row.name || row.plate;
+  // "Deslocamento" repetido em toda linha não diz nada: no lugar, de quem é a equipe.
+  const detailOf = (row: StopInsightRow) => {
+    if (active.id !== "deslocamento") return row.placeName;
+    const team = vehicleOf(row)?.team;
+    return [team?.supervisor, team?.base ? `base ${baseLabel(team.base)}` : ""].filter(Boolean).join(" · ") || "Sem equipe no cadastro";
+  };
   const valueOf = (row: StopInsightRow) => row.metricLabel || formatDurationMinutes(row.totalMinutes);
   const open = openId ? all.find((row) => row.vehicleId === openId) : undefined;
 
@@ -213,8 +226,8 @@ function Ranking({ active, insights, vehicles, onMap, onTrace }: Props & { activ
 
   const exportRanking = () =>
     downloadCsv(`pegasus-${active.id}.csv`, [
-      ["Posicao", "Placa", "Equipe", "Local", "Leitura", "TotalMin", "MaiorBlocoMin", "Eventos"],
-      ...rows.map(({ row, rank }) => [String(rank), row.plate, nameOf(row), row.placeName, valueOf(row), String(Math.round(row.totalMinutes)), String(Math.round(row.durationMinutes)), String(row.events.length || row.stopCount)])
+      ["Posicao", "Placa", "Equipe", "Supervisor", "Grupo", "Base", "Local", "Leitura", "TotalMin", "MaiorBlocoMin", "Eventos"],
+      ...rows.map(({ row, rank }) => [String(rank), row.plate, nameOf(row), vehicleOf(row)?.team?.supervisor ?? "", groupOf(vehicleOf(row) ?? { plate: row.plate }), vehicleOf(row)?.team?.base ?? "", row.placeName, valueOf(row), String(Math.round(row.totalMinutes)), String(Math.round(row.durationMinutes)), String(row.events.length || row.stopCount)])
     ]);
 
   return (
@@ -238,10 +251,10 @@ function Ranking({ active, insights, vehicles, onMap, onTrace }: Props & { activ
                 <span className="analysis__rank">{rank}</span>
                 <span className="analysis__place">
                   <strong>{nameOf(row)}</strong>
-                  <small>{nameOf(row) === row.plate ? "" : `${row.plate} · `}{row.placeName}{row.liters && active.id === "postos" ? ` · ${formatNumber(row.liters, 1)} L` : ""}</small>
+                  <small>{nameOf(row) === row.plate ? "" : `${row.plate} · `}{detailOf(row)}{row.liters && active.id === "postos" ? ` · ${formatNumber(row.liters, 1)} L` : ""}</small>
                 </span>
                 {total > 0 ? <span className="analysis__share" title={`${((row.totalMinutes / total) * 100).toFixed(1).replace(".", ",")}% do total`}><i style={{ width: `${(row.totalMinutes / widest) * 100}%` }} /></span> : <span />}
-                <span className="analysis__value"><strong>{valueOf(row)}</strong><small>{plural(row.events.length || row.stopCount, "registro", "registros")}</small></span>
+                <span className="analysis__value"><strong>{valueOf(row)}</strong><small>{active.id === "deslocamento" ? plural(row.events.length || row.stopCount, "dia", "dias") : plural(row.events.length || row.stopCount, "registro", "registros")}</small></span>
                 <ChevronRight size={16} aria-hidden="true" />
               </button>
             </li>

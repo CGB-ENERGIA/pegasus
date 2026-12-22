@@ -32,6 +32,33 @@ export type StopInsightRow = {
   events: AnalyticsEventRow[];
 };
 
+/** O que cada veículo somou no recorte: é daqui que saem os totais de um grupo de equipes. */
+export type VehicleTotals = {
+  plate: string;
+  movingMinutes: number;
+  fuelMinutes: number;
+  hotelMinutes: number;
+  fieldMinutes: number;
+  distanceKm: number;
+  liters: number;
+  spend: number;
+  refills: number;
+};
+
+/** Soma por placa, criando o veículo na primeira vez que ele aparece. */
+export function totalsByPlate() {
+  const totals = new globalThis.Map<string, VehicleTotals>();
+  return {
+    add(plate: string, part: Partial<Omit<VehicleTotals, "plate">>) {
+      const key = plate.toUpperCase().replace(/[^A-Z0-9]/g, "");
+      const own = totals.get(key) ?? { plate: key, movingMinutes: 0, fuelMinutes: 0, hotelMinutes: 0, fieldMinutes: 0, distanceKm: 0, liters: 0, spend: 0, refills: 0 };
+      for (const [name, value] of Object.entries(part) as Array<[Exclude<keyof VehicleTotals, "plate">, number]>) own[name] += value || 0;
+      totals.set(key, own);
+    },
+    list: () => [...totals.values()]
+  };
+}
+
 export type RangeAnalyticsPayload = {
   from: string;
   to: string;
@@ -60,6 +87,7 @@ export type RangeAnalyticsPayload = {
   paradas: StopInsightRow[];
   menosProdutivas?: StopInsightRow[];
   audit?: FuelAudit;
+  perVehicle?: VehicleTotals[];
   placesReady?: boolean;
   availableMonths?: Array<{
     id: string;
@@ -79,6 +107,7 @@ export type StopInsights = {
   menosProdutivas: StopInsightRow[];
   foraDoCampo: StopInsightRow[];
   audit: FuelAudit;
+  perVehicle: VehicleTotals[];
   totals: RangeAnalyticsPayload["totals"];
   meta: { teamCount: number; dayCount: number; from: string; to: string };
 };
