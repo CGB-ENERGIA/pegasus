@@ -530,7 +530,12 @@
   /* O painel ocupa a parte de baixo: o aviso do ponto sobe. */
   .map-area.is-comparing .point-focus {
     top: 12px;
+    right: 8px;
     bottom: auto;
+    left: 8px;
+    width: auto;
+    max-width: none;
+    transform: none;
   }
 
   .compare-panel {
@@ -544,6 +549,7 @@
 
 /* O aviso pode ter duas linhas: cortar esconderia o que ele diz sobre o horário. */
 .map-area.is-comparing .point-focus span {
+  flex: 1;
   line-height: 1.4;
   white-space: normal;
 }
@@ -552,6 +558,7 @@
 @media (min-width: 761px) {
   .map-area.is-comparing .point-focus {
     left: calc(50% - 196px);
+    width: max-content;
     max-width: calc(100% - 424px);
   }
 }
