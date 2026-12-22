@@ -898,7 +898,6 @@ button {
   --donut-size: 144px;
   display: grid;
   grid-template-columns: var(--donut-size) minmax(0, 1fr);
-  grid-template-rows: auto auto;
   gap: 12px 14px;
   align-items: center;
   margin-top: 10px;
@@ -918,9 +917,8 @@ button {
   grid-row: 1;
 }
 
-.summary-analytics .summary-stats {
-  grid-column: 1 / -1;
-  grid-row: 2;
+.summary-stats {
+  margin-top: 12px;
 }
 
 .summary-analytics .time-donut.is-compact .time-donut-legend {
@@ -1018,10 +1016,6 @@ button {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .summary-analytics .summary-stats {
-    grid-row: 3;
-    width: 100%;
-  }
 }
 
 .playback-controls {
@@ -1103,7 +1097,7 @@ button {
   list-style: none;
 }
 
-.summary-analytics + .playback-controls {
+.summary-stats + .playback-controls {
   margin-top: 10px;
 }
 
@@ -3913,6 +3907,7 @@ button {
 
   .summary-stats {
     gap: 4px;
+    margin-top: 8px;
   }
 
   .summary-stats > span {

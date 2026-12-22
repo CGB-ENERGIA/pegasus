@@ -39,6 +39,8 @@ interface OperationsMapProps {
   playbackProgress?: number;
   playbackProgressRef?: MutableRefObject<number>;
   playing?: boolean;
+  /** Reprodução em andamento, mesmo pausada: o carro fica no ponto escolhido. */
+  replaying?: boolean;
   basemap?: BasemapId;
   theme?: Theme;
   fuelStations?: FuelStation[];
@@ -1386,6 +1388,7 @@ export function OperationsMap({
   playbackProgress = 1,
   playbackProgressRef,
   playing = false,
+  replaying = false,
   basemap = "dark",
   theme = "dark",
   fuelStations = [],
@@ -1419,6 +1422,9 @@ export function OperationsMap({
   const refreshPlaybackRef = useRef<() => void>(() => undefined);
   const playingRef = useRef(playing);
   playingRef.current = playing;
+  const replayingRef = useRef(replaying);
+  replayingRef.current = replaying;
+  const sought = useRef<number | null>(null);
   const [layersEpoch, setLayersEpoch] = useState(0);
   /** Todos os veículos do mapa; os grupos são recalculados a partir daqui a cada zoom. */
   const fleetRef = useRef<FleetPoint[]>([]);
@@ -2146,7 +2152,7 @@ export function OperationsMap({
       const progressNow = playbackProgressRef?.current ?? playbackProgress;
       const cursorVisible =
         Boolean(selectedId) &&
-        (playingRef.current || (progressNow > 0.02 && progressNow < 0.98));
+        (playingRef.current || replayingRef.current || (progressNow > 0.02 && progressNow < 0.98));
       const visibleFleet = (selectedId
         ? vehicles.filter((vehicle) => vehicle.id === selectedId)
         : vehicles
@@ -2260,6 +2266,7 @@ export function OperationsMap({
     playbackRoute,
     playbackStops,
     playing,
+    replaying,
     fuelStations,
     hotels,
     highlightIds,
@@ -2467,7 +2474,7 @@ export function OperationsMap({
         selected && playbackStops.length ? playbackStops : selected?.stops ?? [];
 
       const scrubbing = progress > 0.02 && progress < 0.98;
-      const showCursor = Boolean(selected) && (playing || scrubbing);
+      const showCursor = Boolean(selected) && (playing || replaying || scrubbing);
       const visibleStops = selected ? meaningfulStops(activeStops, 12) : [];
       const idleDay = Boolean(selected && !vehicleMoved(selected));
       const mappedRoute = selected ? readableRoute(activeRoute) : [];
@@ -2475,6 +2482,12 @@ export function OperationsMap({
       const playbackRouteForCursor = mappedRoute.length >= 2 ? mappedRoute : activeRoute;
       const cursor = pointAtPlayback(playbackRouteForCursor, progress);
       const playbackTs = cursor?.timestamp ?? playbackRouteForCursor[0]?.timestamp ?? 0;
+      // Pulou para um momento com o carro fora da tela: o mapa vai até ele.
+      if (replaying && !playing && cursor && sought.current !== progress) {
+        sought.current = progress;
+        const place: [number, number] = [cursor.longitude, cursor.latitude];
+        if (validCoordinate(cursor.latitude, cursor.longitude) && !map.getBounds().contains(place)) map.panTo(place);
+      }
 
       const playedPoints = routeUntilPlayback(mappedRoute, progress).filter((point) =>
         validCoordinate(point.latitude, point.longitude)
@@ -2628,6 +2641,7 @@ export function OperationsMap({
     playbackProgress,
     playbackProgressRef,
     playing,
+    replaying,
     playbackRoute,
     playbackStops,
     selectedId,

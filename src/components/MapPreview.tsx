@@ -5,9 +5,11 @@ import type { Glider } from "../map/glide";
 import { describePlace, nearbyVehicles, streetViewUrl } from "../map/preview/nearby";
 import type { Preview, PreviewMode } from "../map/preview/preview-scene";
 import type { Ride, RidePose } from "../map/preview/ride";
+import { currentPoint } from "../map/playback-points";
 import { loadTrace, type DayTrace } from "../map/trace-load";
 import { GateLoader } from "./GateLoader";
 import type { MapSpot } from "./MapContextMenu";
+import { PlaybackPoints, ScrubMarks } from "./PlaybackPoints";
 import { Segmented } from "./controls";
 import "./map-preview.css";
 
@@ -226,6 +228,22 @@ export default function MapPreview({ spot, vehicles, plan, glider, day, onSelect
   const ready = state === "ready";
   const total = ride.current?.length ?? 1;
   const part = progress ? progress.distance / total : 0;
+  const paused = !playing && part > 0 && part < 1;
+  const built = ride.current;
+  const points = built
+    ? [
+        { key: "start", title: "Início", timestamp: built.at(0).timestamp, at: 0, minutes: 0 },
+        // Parada no primeiro sinal é onde o carro dormiu: o "Início" já a representa.
+        ...built.stops().filter((stop) => stop.timestamp > built.at(0).timestamp).map((stop, index) => ({
+          key: `stop-${index}`,
+          title: `Parada ${index + 1}`,
+          timestamp: stop.timestamp,
+          at: stop.distance / total,
+          minutes: stop.minutes
+        })),
+        { key: "end", title: "Fim", timestamp: built.at(total).timestamp, at: 1, minutes: 0 }
+      ]
+    : [];
   const walking = choices.mode === "walk";
 
   return (
@@ -294,10 +312,11 @@ export default function MapPreview({ spot, vehicles, plan, glider, day, onSelect
         <div className="map-preview__ride" role="group" aria-label="Reprodução da rota">
           <button type="button" className="playback-toggle" onClick={() => play(!playing)}>
             {playing ? <Pause size={15} aria-hidden="true" /> : <Play size={15} aria-hidden="true" />}
-            {playing ? "Pausar" : "Reproduzir"}
+            {playing ? "Pausar" : paused ? "Retomar" : "Reproduzir"}
           </button>
           <label className="playback-scrub">
             <span className="sr-only">Ponto da rota</span>
+            <span className="playback-track">
             <input
               type="range"
               min={0}
@@ -306,6 +325,8 @@ export default function MapPreview({ spot, vehicles, plan, glider, day, onSelect
               style={{ "--fill": `${part * 100}%` } as CSSProperties}
               onChange={(event) => preview.current?.seekRide((Number(event.target.value) / 1000) * total)}
             />
+              <ScrubMarks points={points} />
+            </span>
           </label>
           <output>
             <b>{clock.format(progress.pose.timestamp)}</b> {describeRide(progress.pose)}
@@ -324,6 +345,10 @@ export default function MapPreview({ spot, vehicles, plan, glider, day, onSelect
             <X size={16} aria-hidden="true" />
           </button>
         </div>
+      ) : null}
+
+      {route === "on" && progress ? (
+        <PlaybackPoints points={points} current={currentPoint(points, part)} onPick={(point) => preview.current?.seekRide(point.at * total)} />
       ) : null}
 
       <footer>

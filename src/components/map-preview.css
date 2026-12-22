@@ -100,6 +100,32 @@
   padding-bottom: 0;
 }
 
+/* Na janela do preview os pontos ficam numa fileira, para não roubar altura da cena. */
+.map-preview .playback-points {
+  display: flex;
+  gap: 6px;
+  max-height: none;
+  margin: 8px 12px 0;
+  padding-top: 8px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+}
+
+.map-preview .playback-points li {
+  flex: none;
+}
+
+.map-preview .playback-points button {
+  display: flex;
+  gap: 6px;
+  width: auto;
+  min-height: 34px;
+  padding: 0 10px;
+  white-space: nowrap;
+  border: 1px solid var(--asphalt-700);
+}
+
 .map-preview__ride .playback-toggle {
   flex: none;
   min-width: 128px;

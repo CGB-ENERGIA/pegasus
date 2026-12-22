@@ -1,0 +1,80 @@
+/* Momentos do dia na reprodução: marcas na barra e a lista para pular. */
+.playback-track {
+  position: relative;
+  display: grid;
+  min-width: 0;
+}
+
+/* O centro do puxador anda de 6,5 px até 6,5 px antes do fim. */
+.scrub-mark {
+  position: absolute;
+  top: 50%;
+  left: calc(6.5px + var(--at) * (100% - 13px));
+  width: 5px;
+  height: 5px;
+  background: var(--chalk);
+  border: 1px solid rgb(var(--asphalt-900-rgb));
+  transform: translate(-50%, -50%) rotate(45deg);
+  pointer-events: none;
+}
+
+.playback-points {
+  position: relative;
+  max-height: 176px;
+  margin: 8px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+  border-top: 1px solid var(--asphalt-700);
+}
+
+.playback-points button {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 8px;
+  color: var(--chalk);
+  font-size: 12px;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.playback-points time,
+.playback-points small {
+  color: var(--chalk-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.playback-points span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.playback-points button:hover {
+  background: rgb(var(--ink-rgb) / 0.05);
+}
+
+.playback-points button[aria-current="step"] {
+  color: var(--selected-text);
+  background: var(--selected-bg);
+}
+
+@media (max-width: 640px) {
+  /* Duas linhas e meia à vista: o mapa é o que se quer ver enquanto reproduz. */
+  .vehicle-summary .playback-points {
+    max-height: 112px;
+  }
+
+  .playback-points button {
+    min-height: 44px;
+  }
+}
