@@ -314,7 +314,7 @@ Two jobs, two tabs (`src/components/alerts/`). **Alertas do dia** is a worklist;
 - The km column adds up to the team total. The first day counts only the way back and the last only the way out, because those are the trips a hotel would have avoided; the line says so ("só a volta", "só a ida").
 - The map draws base → place in one color. Test this page with the side menu open: the table drops to about 750px.
 - **Km** go from the place to the base and back, detours left out (`commuteKm` in `src/map/day-trace.ts`). The hotel comparison is trip by trip and only shows with both costs filled in.
-- "Comparar dias" uses the same function, the same history of where the vehicle sleeps (`sleeps` from `/api/vehicle-day`), the same minimum km and the same marks. The two screens must never disagree. Its panel reads the same way: each day from start to end with the same times and marks (`src/map/day-moments.ts`), and one line between days saying whether the team came back.
+- "Comparar dias" uses the same function, the same history of where the vehicle sleeps (`sleeps` from `/api/vehicle-day`), the same minimum km and the same marks. The two screens must never disagree. Its panel reads the same way: each day from start to end with the same times and marks (`src/map/day-moments.ts`), and one line between days saying whether the team came back. Every time in it is a button that shows on the map where the vehicle was; when the tracker was silent, the notice says which time the position is from.
 - Bases are filters with a bar for their share. Every choice is remembered (`pegasus.repetition`).
 
 ## Controls

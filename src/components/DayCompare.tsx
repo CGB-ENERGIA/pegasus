@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ArrowDown, Eye, EyeOff, Info, X } from "lucide-react";
 import type { Coordinate, FuelStation, Hotel, StopPoint } from "../types";
 import { annotateStopsWithBases } from "../map/bases";
 import { compareDays, type ComparedDay, type DaySummary, type DayTrace, type PairSummary } from "../map/day-compare";
+import type { MomentPoint } from "../map/day-moments";
 import type { Place } from "../map/day-trace";
 import { annotateStopsWithFuel } from "../map/fuel";
 import { annotateStopsWithHotels } from "../map/hotels";
@@ -287,6 +288,10 @@ interface PanelProps {
   missing: string[];
   hidden: ReadonlySet<string>;
   onToggleDay: (day: string) => void;
+  /** Horário mostrado no mapa. */
+  shownAt: number | null;
+  /** null volta ao percurso inteiro. */
+  onShow: (point: MomentPoint | null) => void;
   onClose: () => void;
   onChange: () => void;
   formatDay: (day: string) => string;
@@ -305,7 +310,7 @@ function pairText(pair: PairSummary, minKm: number): ReactNode {
   return (pair.centerKm ?? 0) < 2 ? "Perto do dia anterior, com pouco tempo no mesmo local" : `Mudou de local: trabalho a ${km(pair.centerKm ?? 0)} do dia anterior`;
 }
 
-export function ComparePanel({ selection, loading, days, pairs, missing, hidden, onToggleDay, onClose, onChange, formatDay }: PanelProps) {
+export function ComparePanel({ selection, loading, days, pairs, missing, hidden, onToggleDay, shownAt, onShow, onClose, onChange, formatDay }: PanelProps) {
   const sortedDays = [...selection.days].sort();
   const [infoOpen, setInfoOpen] = useState(false);
   const infoButton = useRef<HTMLButtonElement>(null);
@@ -392,8 +397,26 @@ export function ComparePanel({ selection, loading, days, pairs, missing, hidden,
                 {summary ? (
                     <ol className="compare-moments">
                       {summary.moments.map((moment, step) => (
-                        <li key={step} className={`is-${moment.mark}`}>
-                          <strong>{moment.time}</strong>
+                        <li key={step} className={`is-${moment.mark}${moment.points.some((point) => point.at === shownAt) ? " is-shown" : ""}`}>
+                          <span className="compare-moments__times">
+                            {moment.points.map((point, order) => (
+                              <Fragment key={point.at}>
+                                {order ? " às " : null}
+                                <button
+                                  type="button"
+                                  aria-pressed={shownAt === point.at}
+                                  aria-label={`Mostrar no mapa: ${point.label}`}
+                                  title="Mostrar no mapa onde o veículo estava"
+                                  onClick={() => {
+                                    if (off) onToggleDay(day);
+                                    onShow(shownAt === point.at ? null : point);
+                                  }}
+                                >
+                                  {point.time}
+                                </button>
+                              </Fragment>
+                            ))}
+                          </span>
                           <span>{moment.text}</span>
                         </li>
                       ))}

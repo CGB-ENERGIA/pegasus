@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import type { Coordinate, StopPoint } from "../types";
 import { compareDays } from "./day-compare";
+import { positionAt, type DayMoment } from "./day-moments";
 import type { DayTrace } from "./day-trace";
 
 type P = [number, number];
@@ -22,7 +23,8 @@ function day(d: string, visits: Visit[], workday: Partial<NonNullable<DayTrace["
   return { day: d, route, stops, distanceKm: 60, workday: { start: route[0].timestamp, end: route[route.length - 1].timestamp, minutes: 600, ...workday } };
 }
 const atBase = (time: string): Visit => [BASE, time, time];
-const text = (moments: Array<{ mark: string; time: string; text: string }>) => moments.map(({ mark, time, text: words }) => `${mark} ${time} ${words}`);
+const timeOf = (moment: DayMoment) => moment.points.map((point) => point.time).join(" às ");
+const text = (moments: DayMoment[]) => moments.map((moment) => `${moment.mark} ${timeOf(moment)} ${moment.text}`);
 
 test("o dia se lê do começo ao fim: de onde saiu, o tempo no local e onde terminou", () => {
   const typical = (d: string) => day(d, [atBase("07:00"), [SITE, "08:00", "16:00"], atBase("17:00")]);
@@ -60,4 +62,30 @@ test("turno que vira a meia-noite", () => {
 test("hoje, com a jornada aberta, o fim é o último sinal", () => {
   const { days } = compareDays([day(D1, [atBase("07:00"), [SITE, "08:00", "16:00"]], { end: null })], []);
   expect(text(days[0].moments).at(-1)).toMatch(/^other 16:00 último sinal, /);
+});
+
+test("cada horário sabe onde o carro estava: na chegada e na saída podem ser pontos diferentes da obra", () => {
+  const far: P = [SITE[0] + 0.007, SITE[1]]; // ~780 m adiante, na mesma obra
+  const walk = (d: string) => day(d, [atBase("07:00"), [SITE, "08:00", "12:00"], [far, "12:20", "16:00"], atBase("17:00")]);
+  const [first] = compareDays([walk(D1), walk(D2)], []).days;
+  const [start, site, end] = first.moments;
+  expect(start.points[0]).toMatchObject({ at: at(D1, "07:00"), latitude: BASE[0], label: "14/12 às 07:00, começou" });
+  expect(site.points.map((point) => [point.time, point.latitude, point.label])).toEqual([["08:00", SITE[0], "14/12 às 08:00, chegou ao local"], ["16:00", far[0], "14/12 às 16:00, saiu do local"]]);
+  expect(end.points[0]).toMatchObject({ latitude: BASE[0], label: "14/12 às 17:00, terminou" });
+});
+
+test("com o rastreador mudo, a posição é a da parada; sem parada, diz de que horário ela é", () => {
+  const moving = day(D1, [atBase("07:00"), [SITE, "12:00", "12:00"], atBase("17:00")]);
+  // 07:05 está perto de um ponto; 10:30 não: o mais próximo é o das 12:00, em outro lugar.
+  expect(positionAt(moving, at(D1, "07:05"))).toMatchObject({ latitude: BASE[0], knownAt: null });
+  expect(positionAt(moving, at(D1, "10:30"))).toMatchObject({ latitude: SITE[0], knownAt: at(D1, "12:00") });
+  // Parado o tempo todo no mesmo lugar: não há dúvida de onde estava.
+  const parked = day(D1, [atBase("07:00"), [SITE, "08:00", "16:00"], atBase("17:00")]);
+  expect(positionAt(parked, at(D1, "11:00"))).toMatchObject({ latitude: SITE[0], knownAt: null });
+  // Parada registrada além do último ponto do GPS.
+  const silent = { ...parked, route: parked.route.slice(0, 3) };
+  expect(positionAt(silent, at(D1, "15:00"))).toMatchObject({ latitude: SITE[0], knownAt: null });
+  // Uma parada longe do ponto mais próximo vale mais do que ele.
+  const late = { ...parked, route: parked.route.filter((point) => point.latitude === BASE[0]) };
+  expect(positionAt(late, at(D1, "15:30"))).toMatchObject({ latitude: SITE[0], knownAt: null });
 });

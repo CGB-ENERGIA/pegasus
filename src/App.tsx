@@ -110,6 +110,7 @@ import {
   type CompareSelection,
   type CompareVehicleOption
 } from "./components/DayCompare";
+import type { MomentPoint } from "./map/day-moments";
 import { readViewState, writeViewState } from "./map/view-state";
 import { isAllStatusSelected, type StatusId } from "./map/status-filter";
 import { distanceToRouteMeters } from "./map/plan-deviation";
@@ -469,15 +470,17 @@ export default function App() {
     setTeamPanelOpen(false);
     setActiveSection("operacao");
   };
+  // Sair de um ponto da comparação volta a enquadrar os dias.
+  const [compareFit, setCompareFit] = useState(0);
   const compareMap = useMemo(
     () =>
       compare
         ? {
-            key: `${compare.plate}|${compare.days.join(",")}|${compareData.loading ? "load" : "ok"}`,
+            key: `${compare.plate}|${compare.days.join(",")}|${compareData.loading ? "load" : "ok"}|${compareFit}`,
             days: compareLayers(compare.days, compareData.traces, compareData.days, compareHidden.hidden)
           }
         : null,
-    [compare, compareData.days, compareData.loading, compareData.traces, compareHidden.hidden]
+    [compare, compareData.days, compareData.loading, compareData.traces, compareFit, compareHidden.hidden]
   );
   useEffect(() => {
     let cancelled = false;
@@ -1852,11 +1855,15 @@ export default function App() {
   // Obra da programação escolhida na lista: marca o local no mapa e mede a distância até o trajeto.
   const [focusWorkId, setFocusWorkId] = useState<number | null>(null);
   // Ponto do histórico escolhido para ver no mapa. `key` muda a cada clique, para reenquadrar o mesmo ponto.
-  const [focusPoint, setFocusPoint] = useState<{ latitude: number; longitude: number; label: string; key: number } | null>(null);
+  const [focusPoint, setFocusPoint] = useState<{ latitude: number; longitude: number; label: string; key: number; at?: number; time?: string } | null>(null);
   useEffect(() => {
     setFocusWorkId(null);
     setFocusPoint(null);
-  }, [selectedId]);
+  }, [compare, selectedId]);
+  const showMoment = (point: MomentPoint | null) => {
+    setFocusPoint(point && { latitude: point.latitude, longitude: point.longitude, label: point.label, at: point.at, time: point.time, key: Date.now() });
+    if (!point) setCompareFit((count) => count + 1);
+  };
   const showHistoryPoint = (latitude: number, longitude: number, label: string) => {
     setFocusWorkId(null);
     setFocusPoint({ latitude, longitude, label, key: Date.now() });
@@ -1874,11 +1881,11 @@ export default function App() {
   const focusTarget = useMemo(
     () =>
       focusPoint
-        ? { ...focusPoint, close: true }
+        ? { ...focusPoint, close: true, beside: compare !== null }
         : focusWork
           ? { latitude: focusWork.latitude!, longitude: focusWork.longitude!, label: focusWork.city ?? "Obra" }
           : null,
-    [focusPoint, focusWork]
+    [compare, focusPoint, focusWork]
   );
   const focusDistanceKm = useMemo(() => {
     if (!focusWork || !selectedVehicle) return null;
@@ -2327,6 +2334,15 @@ export default function App() {
             </div>
 
           <div className={`map-area${compare ? " is-comparing" : ""}`}>
+            {/* Fora da área dos filtros, que some durante a comparação. */}
+            {compare && focusPoint ? (
+              <div className="point-focus" role="status">
+                <span>{focusPoint.label}</span>
+                <button type="button" className="point-focus__back" onClick={() => showMoment(null)}>
+                  Ver o percurso todo
+                </button>
+              </div>
+            ) : null}
             {compare ? (
               <ComparePanel
                 selection={compare}
@@ -2336,6 +2352,8 @@ export default function App() {
                 missing={compareData.missing}
                 hidden={compareHidden.hidden}
                 onToggleDay={compareHidden.toggle}
+                shownAt={focusPoint?.at ?? null}
+                onShow={showMoment}
                 onClose={() => {
                   setCompare(null);
                   compareHidden.reset();

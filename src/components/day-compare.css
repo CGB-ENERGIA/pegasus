@@ -437,10 +437,53 @@
   content: "";
 }
 
-.compare-moments strong {
-  font-weight: 650;
+.compare-moments__times {
   white-space: nowrap;
+}
+
+.compare-moments button {
+  padding: 0;
+  color: var(--chalk);
+  font: inherit;
+  font-weight: 650;
   font-variant-numeric: tabular-nums;
+  background: none;
+  border: 0;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+/* A linha inteira leva ao primeiro horário; o segundo fica por cima, com o alvo só dele. */
+.compare-moments button:first-child::after {
+  position: absolute;
+  inset: -2px -6px 5px;
+  border-radius: 6px;
+  content: "";
+}
+
+.compare-moments li:last-child button:first-child::after {
+  bottom: -2px;
+}
+
+.compare-moments button + button,
+.compare-moments button:not(:first-child) {
+  position: relative;
+  z-index: 1;
+}
+
+.compare-moments li:hover button:first-child::after {
+  background: rgb(var(--ink-rgb) / 0.05);
+}
+
+.compare-moments button:hover,
+.compare-moments button[aria-pressed="true"] {
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.compare-moments li.is-shown::before {
+  outline: 3px solid color-mix(in srgb, #b82054 28%, transparent);
 }
 
 .compare-moments span {
@@ -484,12 +527,32 @@
 }
 
 @media (max-width: 760px) {
+  /* O painel ocupa a parte de baixo: o aviso do ponto sobe. */
+  .map-area.is-comparing .point-focus {
+    top: 12px;
+    bottom: auto;
+  }
+
   .compare-panel {
     top: auto;
     right: 8px;
     bottom: 8px;
     max-height: 46%;
     width: calc(100% - 16px);
+  }
+}
+
+/* O aviso pode ter duas linhas: cortar esconderia o que ele diz sobre o horário. */
+.map-area.is-comparing .point-focus span {
+  line-height: 1.4;
+  white-space: normal;
+}
+
+/* No meio do mapa que sobra ao lado do painel. */
+@media (min-width: 761px) {
+  .map-area.is-comparing .point-focus {
+    left: calc(50% - 196px);
+    max-width: calc(100% - 424px);
   }
 }
 

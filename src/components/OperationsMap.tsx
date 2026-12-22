@@ -59,7 +59,7 @@ interface OperationsMapProps {
   /** Quando muda, o mapa se ajusta aos veículos com coordenadas válidas. */
   fitKey?: string;
   /** Local programado escolhido na lista: destaque no mapa e enquadramento junto com o veículo. */
-  focus?: { latitude: number; longitude: number; label: string; close?: boolean; key?: number } | null;
+  focus?: { latitude: number; longitude: number; label: string; close?: boolean; /** Horário do ponto da comparação: é o que se escreve no mapa. */ time?: string; key?: number; /** Há um painel ocupando a direita (no celular, a parte de baixo). */ beside?: boolean } | null;
   /** Dia do histórico mostrado; null no ao vivo. */
   day?: string | null;
 }
@@ -1033,16 +1033,24 @@ async function installOperationalLayers(map: Map) {
       "circle-stroke-color": "#e0627f"
     }
   });
+  // O carro naquele horário: um ponto cheio no meio do anel.
+  add({
+    id: "focus-core",
+    type: "circle",
+    source: "focus",
+    filter: ["==", ["get", "core"], true],
+    paint: { "circle-radius": 7, "circle-color": "#b82054", "circle-stroke-width": 2.5, "circle-stroke-color": "#ffffff" }
+  });
   add({
     id: "focus-label",
     type: "symbol",
     source: "focus",
     layout: {
       "text-field": ["get", "label"],
-      "text-size": 11,
+      "text-size": ["case", ["==", ["get", "core"], true], 15, 11],
       "text-font": MAP_TEXT_FONTS,
-      "text-offset": [0, -2.2],
-      "text-anchor": "bottom",
+      "text-offset": ["case", ["==", ["get", "core"], true], ["literal", [0, 1.6]], ["literal", [0, -2.2]]],
+      "text-anchor": ["case", ["==", ["get", "core"], true], "top", "bottom"],
       "text-allow-overlap": true
     },
     paint: { "text-color": "#f3ead8", "text-halo-color": "#121010", "text-halo-width": 1.6 }
@@ -2406,7 +2414,8 @@ export function OperationsMap({
         ? [
             {
               type: "Feature" as const,
-              properties: { label: focus.close && nearestBase(focus.latitude, focus.longitude) ? "" : focus.label },
+              // Na base o mapa já escreve o nome dela.
+              properties: { label: focus.time ?? (focus.close && nearestBase(focus.latitude, focus.longitude) ? "" : focus.label), core: focus.time !== undefined },
               geometry: { type: "Point" as const, coordinates: [focus.longitude, focus.latitude] }
             }
           ]
@@ -2423,10 +2432,12 @@ export function OperationsMap({
       new LngLatBounds(coords[0], coords[0])
     );
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    map.fitBounds(bounds, { padding: 90, maxZoom: focus.close ? 14.5 : 12.5, duration: reducedMotion ? 0 : 600 });
+    const wide = window.innerWidth > 900;
+    const padding = focus.beside ? { top: 90, left: 60, right: wide ? 400 : 60, bottom: wide ? 60 : Math.round(map.getContainer().clientHeight * 0.5) } : 90;
+    map.fitBounds(bounds, { padding, maxZoom: focus.close ? 14.5 : 12.5, duration: reducedMotion ? 0 : 600 });
     // Ponto escolhido por alguém: o mapa fica nele.
     userMovedMap.current = true;
-  }, [focus?.latitude, focus?.longitude, focus?.label, focus?.close, focus?.key, selectedId, layersEpoch]);
+  }, [focus?.latitude, focus?.longitude, focus?.label, focus?.close, focus?.beside, focus?.key, selectedId, layersEpoch]);
 
   useEffect(() => {
     const map = mapRef.current;
