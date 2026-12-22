@@ -9,6 +9,8 @@ import { VEHICLE_SHAPES, type VehicleShape } from "./vehicle-shape";
  */
 
 const PREFIX = "carro:";
+/** Sem sinal no dia mostrado: o lugar é antigo, então o veículo aparece só no contorno. */
+const OLD = "vazado";
 /** Lado da imagem em pixels de tela; sobra espaço à frente para a luz dos faróis. */
 const SIDE = 72;
 const RATIO = 3;
@@ -184,13 +186,37 @@ function beams(pen: Pen, shape: VehicleShape) {
   }
 }
 
-export function drawVehicle(shape: VehicleShape, state: FleetState, tone: Theme): ImageData | null {
+/** Só o contorno, num traço contínuo: as peças da silhueta viram uma forma única. */
+function hollow(pen: Pen, shape: VehicleShape, state: FleetState, tone: Theme) {
+  const trace = (grow: number) => {
+    pen.beginPath();
+    for (const [x, y, width, height, radius] of OUTLINES[shape])
+      pen.roundRect(x - (width + grow) / 2, y - (height + grow) / 2, width + grow, height + grow, radius + grow / 2);
+  };
+  const layer = (grow: number, fill: string) => {
+    trace(grow);
+    pen.fillStyle = fill;
+    pen.fill();
+  };
+  layer(4.4, tone === "dark" ? "#0c090a" : "#ffffff");
+  layer(2.4, tone === "dark" ? "#c9bfc2" : STATE_COLORS[state === "idle" ? "offline" : state]);
+  pen.globalCompositeOperation = "destination-out";
+  layer(-1.4, "#000");
+  pen.globalCompositeOperation = "source-over";
+  layer(-1.4, tone === "dark" ? "rgb(12 9 10 / 0.4)" : "rgb(255 255 255 / 0.55)");
+}
+
+export function drawVehicle(shape: VehicleShape, state: FleetState, tone: Theme, old = false): ImageData | null {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = SIDE * RATIO;
   const pen = canvas.getContext("2d");
   if (!pen) return null;
   pen.scale(RATIO, RATIO);
   pen.translate(SIDE / 2, SIDE / 2);
+  if (old) {
+    hollow(pen, shape, state, tone);
+    return pen.getImageData(0, 0, canvas.width, canvas.height);
+  }
   if (tone === "dark" && state === "moving") beams(pen, shape);
 
   const { edge, shadow } = TONES[tone];
@@ -207,16 +233,16 @@ export function drawVehicle(shape: VehicleShape, state: FleetState, tone: Theme)
 export function serveVehicleIcons(map: Map) {
   map.on("styleimagemissing", ({ id }) => {
     if (!id.startsWith(PREFIX) || map.hasImage(id)) return;
-    const [shape, state, tone] = id.slice(PREFIX.length).split(":");
+    const [shape, state, tone, old] = id.slice(PREFIX.length).split(":");
     const known = VEHICLE_SHAPES.find((item) => item === shape) ?? "leve";
-    const image = drawVehicle(known, state in STATE_COLORS ? (state as FleetState) : "offline", tone === "light" ? "light" : "dark");
+    const image = drawVehicle(known, state in STATE_COLORS ? (state as FleetState) : "offline", tone === "light" ? "light" : "dark", old === OLD);
     if (image) map.addImage(id, image, { pixelRatio: RATIO });
   });
 }
 
-/** Nome da imagem a partir das propriedades `shape` e `icon` da feição. */
+/** Nome da imagem a partir das propriedades `shape`, `icon` e `old` da feição. */
 export const vehicleIcon = (tone: Theme) =>
-  ["concat", PREFIX, ["coalesce", ["get", "shape"], "leve"], ":", ["coalesce", ["get", "icon"], "offline"], `:${tone}`] as unknown as ExpressionSpecification;
+  ["concat", PREFIX, ["coalesce", ["get", "shape"], "leve"], ":", ["coalesce", ["get", "icon"], "offline"], `:${tone}`, ["case", ["==", ["get", "old"], true], `:${OLD}`, ""]] as unknown as ExpressionSpecification;
 
 /** Cresce com a aproximação: de longe é uma marca, de perto dá para reconhecer o tipo. */
 export const vehicleSize = (scale: ExpressionSpecification | number) =>

@@ -2688,6 +2688,12 @@ button {
   font-size: 18px;
 }
 
+/* Balão que só espia não recebe o mouse: por cima do cursor, o mapa acharia que ele saiu e fecharia o balão. */
+.vehicle-hover-popup:not(.vehicle-group-popup, .base-stop-popup),
+.vehicle-hover-popup:not(.vehicle-group-popup, .base-stop-popup) .maplibregl-popup-content {
+  pointer-events: none;
+}
+
 .vehicle-hover-card {
   display: grid;
   gap: 2px;

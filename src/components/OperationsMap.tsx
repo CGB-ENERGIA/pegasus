@@ -7,11 +7,12 @@ import { ALERT_BLINK_MS, ALERT_BLINK_LEVELS, ALERT_RED, ALERT_RING, alertOpacity
 import { createGlider, type Glider, type MotionEvent, type Pose } from "../map/glide";
 import { serveVehicleIcons, vehicleIcon, vehicleSize } from "../map/vehicle-icon";
 import { shapeOf } from "../map/vehicle-shape";
+import { momentOf, signalAge } from "../map/signal-age";
 import { TRAIL_PULSE, trailFeatures, trailGradient } from "../map/trail";
 import { paintStreets } from "../map/street-map";
 import { fleetFrame } from "../map/fleet-frame";
 import { GROUP_INK, groupIcon, serveGroupIcons } from "../map/group-icon";
-import { BASE_COUNT_OFFSET, STATE_COLORS, STATE_LABELS, FLEET_STATES, groupVehicles, splitZoom, type FleetGroup, type FleetSpot, type FleetState } from "../map/vehicle-groups";
+import { BASE_COUNT_OFFSET, NEAR_COUNT_OFFSET, STATE_COLORS, STATE_LABELS, FLEET_STATES, groupVehicles, splitZoom, type FleetGroup, type FleetSpot, type FleetState } from "../map/vehicle-groups";
 import { applyBasemap, BASEMAPS, mapSurface, type BasemapId, type MapSurface } from "../map/basemaps";
 import { applyMapTheme, paintThemeFor } from "../map/map-theme";
 import type { Theme } from "../theme/theme";
@@ -601,6 +602,18 @@ function escapeHtml(value: string) {
 const MAP_TEXT_FONTS = ["Open Sans Regular", "Open Sans Bold"] as [string, string];
 /** Quantos dias cabem na comparação, um por faixa. */
 export const COMPARE_SLOTS = 6;
+
+/** Desloca a contagem para o seu lado do pino: à direita quem está na base, à esquerda quem só está por perto. */
+const besidePin = (place: (offset: { x: number; y: number }) => [number, number]) =>
+  [
+    "match",
+    ["get", "side"],
+    "base",
+    ["literal", place(BASE_COUNT_OFFSET)],
+    "near",
+    ["literal", place(NEAR_COUNT_OFFSET)],
+    ["literal", place({ x: 0, y: 0 })]
+  ] as unknown as ExpressionSpecification;
 
 async function installOperationalLayers(map: Map) {
   if (!map.isStyleLoaded()) {
@@ -1286,13 +1299,13 @@ async function installOperationalLayers(map: Map) {
     source: "vehicle-groups",
     layout: {
       "icon-image": ["get", "icon"],
-      "icon-offset": ["case", ["get", "atBase"], ["literal", [BASE_COUNT_OFFSET.x, BASE_COUNT_OFFSET.y]], ["literal", [0, 0]]],
+      "icon-offset": besidePin(({ x, y }) => [x, y]),
       "icon-allow-overlap": true,
       "icon-ignore-placement": false,
       "text-field": ["to-string", ["get", "count"]],
       "text-font": MAP_TEXT_FONTS,
       "text-size": 13,
-      "text-offset": ["case", ["get", "atBase"], ["literal", [BASE_COUNT_OFFSET.x / 13, BASE_COUNT_OFFSET.y / 13]], ["literal", [0, 0]]],
+      "text-offset": besidePin(({ x, y }) => [x / 13, y / 13]),
       "text-allow-overlap": true,
       "text-ignore-placement": true,
       "symbol-sort-key": ["get", "count"]
@@ -1307,7 +1320,7 @@ async function installOperationalLayers(map: Map) {
     layout: {
       "icon-image": "alert-triangle",
       "icon-size": 0.65,
-      "icon-offset": ["case", ["get", "atBase"], ["literal", [BASE_COUNT_OFFSET.x / 0.65 + 26, BASE_COUNT_OFFSET.y / 0.65 - 28]], ["literal", [26, -28]]],
+      "icon-offset": besidePin(({ x, y }) => [x / 0.65 + 26, y / 0.65 - 28]),
       "icon-allow-overlap": true,
       "icon-ignore-placement": true
     },
@@ -1343,7 +1356,7 @@ async function installOperationalLayers(map: Map) {
 interface FleetPoint extends FleetSpot {
   feature: {
     type: "Feature";
-    properties: { id: string; plate: string; team: string; icon: FleetState } & Record<string, unknown>;
+    properties: { id: string; plate: string; team: string; icon: FleetState; signal: string; old: boolean } & Record<string, unknown>;
     geometry: { type: "Point"; coordinates: [number, number] };
   };
 }
@@ -1462,6 +1475,13 @@ export function OperationsMap({
   coveredRef.current = previewSpot !== null;
   const [mark, setMark] = useState<RulerMark | null>(null);
   const closeMenu = useCallback(() => setMenuSpot(null), []);
+  const dayRef = useRef(day);
+  dayRef.current = day;
+  /** Quando foi o último sinal, e se ele é de antes do dia mostrado. */
+  const signalOf = (vehicle: Vehicle) => {
+    const { text, old } = signalAge(vehicle.lastUpdate, momentOf(dayRef.current, Date.now()));
+    return { signal: text, old };
+  };
   const paintFleetRef = useRef<() => void>(() => undefined);
   paintFleetRef.current = () => {
     const map = mapRef.current;
@@ -1501,7 +1521,7 @@ export function OperationsMap({
           ink: GROUP_INK[tone],
           count: group.members.length,
           alerts: group.alerts,
-          atBase: group.base !== null
+          side: group.base ? "base" : group.near ? "near" : "free"
         },
         geometry: { type: "Point" as const, coordinates: [group.longitude, group.latitude] }
       }))
@@ -1623,7 +1643,7 @@ export function OperationsMap({
     const groupAt = (event: { features?: Array<{ properties: Record<string, unknown> | null }> }) =>
       groupsRef.current.find((group) => group.id === event.features?.[0]?.properties?.id);
     const groupTitle = (group: FleetGroup) =>
-      `${group.base ? `Base ${group.base} · ` : ""}${group.members.length} ${group.members.length === 1 ? "veículo" : "veículos"}`;
+      `${group.base ? `Na Base ${group.base} · ` : group.near ? `Perto da Base ${group.near} · ` : ""}${group.members.length} ${group.members.length === 1 ? "veículo" : "veículos"}`;
 
     const openGroup = (group: FleetGroup<FleetPoint>) => {
       const split = splitZoom(group, basesRef.current, map.getZoom());
@@ -1645,6 +1665,7 @@ export function OperationsMap({
           text.append(name, ` ${member.feature.properties.team}`);
           const state = document.createElement("small");
           state.textContent = member.alert ? "Sem sinal" : STATE_LABELS[member.state];
+          if (member.feature.properties.old) state.textContent = String(member.feature.properties.signal);
           button.append(mark, text, state);
           button.addEventListener("click", () => {
             groupPopup?.remove();
@@ -1696,17 +1717,25 @@ export function OperationsMap({
         const lines = FLEET_STATES.filter((state) => group.counts[state]).map(
           (state) => `<span><i style="background:${STATE_COLORS[state]}"></i>${STATE_LABELS[state]} ${group.counts[state]}</span>`
         );
-        if (group.base && group.inside < group.members.length)
-          lines.unshift(`<span class="is-place">${group.inside} na base, ${group.members.length - group.inside} por perto</span>`);
+        const old = group.members.filter((member) => member.feature.properties.old).length;
+        if (old) lines.push(`<span class="is-place">${old} sem sinal hoje</span>`);
         if (group.alerts) lines.push(`<span class="is-alert">Sem sinal durante o trabalho ${group.alerts}</span>`);
+        // Ao lado do pino, o balão sai da contagem, e não do pino.
+        const offset = group.base ? BASE_COUNT_OFFSET : group.near ? NEAR_COUNT_OFFSET : { x: 0, y: 0 };
+        const pin = map.project([group.longitude, group.latitude]);
+        const middle = pin.y + offset.y;
+        // Em cima do mapa ficam os filtros: ali o balão abre para baixo.
+        const below = middle < map.getContainer().clientHeight * 0.55;
+        hoverPopup.options.anchor = below ? "top" : "bottom";
         hoverPopup
-          .setLngLat([group.longitude, group.latitude])
+          .setLngLat(map.unproject([pin.x + offset.x, middle + (below ? 14 : -14)]))
           .setHTML(`<div class="vehicle-hover-card vehicle-group-card"><strong>${escapeHtml(groupTitle(group))}</strong>${lines.join("")}</div>`)
           .addTo(map);
       });
       map.on("mouseleave", "vehicle-groups", () => {
         map.getCanvas().style.cursor = "";
         hoverPopup.remove();
+        hoverPopup.options.anchor = undefined;
       });
       map.on("click", "vehicle-points", (event) => {
         const id = event.features?.[0]?.properties?.id;
@@ -1725,7 +1754,7 @@ export function OperationsMap({
           .setHTML(
             `<div class="vehicle-hover-card"><strong>${plate}</strong><span>${team}</span>${
               idle ? "<span>Não rodou</span>" : ""
-            }</div>`
+            }<span${feature.properties?.old ? ' class="is-old"' : ""}>${escapeHtml(String(feature.properties?.signal ?? ""))}</span></div>`
           )
           .addTo(map);
       });
@@ -2182,6 +2211,7 @@ export function OperationsMap({
               alert: hasLostSignal(vehicle),
               icon: (vehicleMoved(vehicle) ? vehicle.status : "idle") as FleetState,
               shape: shapeOf(vehicle.vehicleType),
+              ...signalOf(vehicle),
               selected: vehicle.id === selectedId,
               dim: highlightIds && !highlightIds.has(vehicle.id) ? 1 : 0,
               heading: Number.isFinite(vehicle.heading) ? vehicle.heading : 0,
@@ -2572,6 +2602,7 @@ export function OperationsMap({
                     alert: hasLostSignal(selectedVehicle),
                     icon: vehicleMoved(selectedVehicle) ? selectedVehicle.status : "idle",
                     shape: shapeOf(selectedVehicle.vehicleType),
+                    ...signalOf(selectedVehicle),
                     selected: true,
                     heading: Number.isFinite(selectedVehicle.heading) ? selectedVehicle.heading : 0,
                     plate: selectedVehicle.plate,

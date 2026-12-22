@@ -45,24 +45,40 @@ describe("agrupamento", () => {
     expect(groups[0]).toMatchObject({ base: base.name, longitude: base.longitude, latitude: base.latitude });
   });
 
-  test("separa quem está dentro da base de quem só está por perto", () => {
+  test("na conta da base só entra quem está nela; quem está por perto fica numa conta à parte", () => {
     const base = BASES[0];
-    const { groups } = groupVehicles(
-      [spot("dentro", base.longitude, base.latitude), spot("perto", base.longitude + 0.05, base.latitude)], BASES, 8
+    const { groups, singles } = groupVehicles(
+      [spot("perto", base.longitude + 0.05, base.latitude), spot("dentro", base.longitude, base.latitude)], BASES, 8
     );
-    expect(groups[0].members).toHaveLength(2);
-    expect(groups[0].inside).toBe(1);
+    expect(singles).toHaveLength(0);
+    expect(ids(groups.find((group) => group.base)!.members)).toEqual(["dentro"]);
+    const near = groups.find((group) => group.near)!;
+    expect(near).toMatchObject({ base: null, near: base.name, longitude: base.longitude, latitude: base.latitude });
+    expect(ids(near.members)).toEqual(["perto"]);
   });
 
-  test("a contagem ao lado do pino também guarda o seu espaço", () => {
+  test("a contagem ao lado do pino também guarda o seu espaço, em qualquer ordem", () => {
     const base = BASES[0];
     const [x, y] = toPixels(base.longitude, base.latitude, 8);
     const world = 512 * 2 ** 8;
     const beside = { longitude: ((x + BASE_COUNT_OFFSET.x + 20) / world - 0.5) * 360, latitude: base.latitude + 0.1 };
     expect(toPixels(beside.longitude, beside.latitude, 8)[1]).toBeLessThan(y);
-    const { groups } = groupVehicles([spot("b1", base.longitude, base.latitude), spot("v1", beside.longitude, beside.latitude)], BASES, 8);
-    expect(groups).toHaveLength(1);
-    expect(groups[0].members).toHaveLength(2);
+    const fleet = [spot("v1", beside.longitude, beside.latitude), spot("b1", base.longitude, base.latitude)];
+    for (const list of [fleet, [...fleet].reverse()]) {
+      const { groups, singles } = groupVehicles(list, BASES, 8);
+      expect(singles).toHaveLength(0);
+      expect(groups.map((group) => [group.base, group.near, group.members.length])).toEqual([[base.name, null, 1], [null, base.name, 1]]);
+    }
+    // Sem ninguém na base não há contagem ali: o veículo fica no lugar dele.
+    expect(ids(groupVehicles([fleet[0]], BASES, 8).singles)).toEqual(["v1"]);
+  });
+
+  test("a conta de quem está por perto se abre quando dá para ver cada um no seu lugar", () => {
+    const base = BASES[0];
+    const [near] = groupVehicles([spot("perto", base.longitude + 0.01, base.latitude)], BASES, 8).groups;
+    const zoom = splitZoom(near, BASES, 8)!;
+    expect(zoom).toBeGreaterThan(8);
+    expect(ids(groupVehicles(near.members, BASES, zoom).singles)).toEqual(["perto"]);
   });
 
   test("com a camada de bases desligada, vale só a regra comum", () => {
