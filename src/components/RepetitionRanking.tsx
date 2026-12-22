@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { GitCompareArrows, Map as MapIcon, MapPin, Search, X } from "lucide-react";
 import type { Vehicle } from "../types";
 import { BASES } from "../map/bases";
@@ -8,18 +8,15 @@ import {
   MIN_KM_OPTIONS,
   PERIODS,
   baseTotals,
-  dayList,
-  dayMarks,
   flowsOf,
   hotelVerdict,
   hours,
   moment,
   parseMoney,
   readChoices,
-  weekday,
   type RepetitionChoices
 } from "../map/repetition-page";
-import { rankRepetitions, type RepetitionApiRow, type RepetitionPair, type RepetitionSort } from "../map/repetition-rank";
+import { placeParts, rankRepetitions, type RepetitionApiRow, type RepetitionPair, type RepetitionSort } from "../map/repetition-rank";
 import type { Theme } from "../theme/theme";
 import { COMPARE_MAX_DAYS, type CompareSelection } from "./DayCompare";
 import { GateLoader } from "./GateLoader";
@@ -33,7 +30,7 @@ const NIGHTLY_KEY = "pegasus.hotelNightly";
 /** O servidor guarda o ranking por 10 minutos; buscar com mais frequência só devolveria o mesmo. */
 export const REFRESH_MS = 10 * 60_000;
 const SORTS: Array<{ value: RepetitionSort; label: string }> = [
-  { value: "days", label: "Mais dias" },
+  { value: "returns", label: "Mais voltas" },
   { value: "run", label: "Mais dias seguidos" },
   { value: "km", label: "Mais km" }
 ];
@@ -41,8 +38,6 @@ const km = (value: number) => `${Math.round(value).toLocaleString("pt-BR")} km`;
 const brl = (value: number) => value.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
 const count = (value: number, one: string, many: string) => `${value.toLocaleString("pt-BR")} ${value === 1 ? one : many}`;
 const shortDay = (day: string) => `${day.slice(8, 10)}/${day.slice(5, 7)}`;
-/** Voltas à vista em cada linha; as outras abrem num clique. */
-const RETURNS_SHOWN = 2;
 const baseName = (code: string) => BASES.find((base) => base.code === code)?.name ?? code;
 
 /** Quem rola a página: o cartão dela no computador, a janela no celular. */
@@ -81,16 +76,14 @@ function useStoredText(key: string) {
   return [text, update] as const;
 }
 
-/** A prova de uma volta: saiu do local, esteve na base, voltou ao local. */
-function Proof({ pair, period, place }: { pair: RepetitionPair; period: string[]; place: string | null }) {
-  const [before, after] = pair.minutes;
+/** Um momento da volta: o rótulo só aparece no celular, onde não há cabeçalho de coluna. */
+function Moment({ label, time, detail }: { label: string; time: string; detail: string }) {
   return (
-    <li>
-      {place ? <b>{place}: </b> : null}
-      saiu do local <time>{moment(pair.leftAt, period)}</time> <i aria-hidden="true">→</i> {pair.base.label} <time>{moment(pair.baseAt, period)}</time> <i aria-hidden="true">→</i> voltou ao local{" "}
-      <time>{moment(pair.backAt, period)}</time>
-      <span title="Tempo parado no local em cada um dos dois dias"> · {hours(before)} e {hours(after)} no local</span>
-    </li>
+    <div className="repetition__moment">
+      <span className="repetition__label">{label}</span>
+      <strong>{time}</strong>
+      <small>{detail}</small>
+    </div>
   );
 }
 
@@ -272,70 +265,64 @@ export function RepetitionRanking({ vehicles, theme, onCompare }: Props) {
 
           <div className={`repetition__body${showMap ? " has-map" : ""}`}>
             {shown.length ? (
-              <div className="repetition__table" style={{ "--days": loaded.days.length } as CSSProperties}>
+              <div className="repetition__table">
                 <div className="repetition__head" aria-hidden="true">
-                  <span className="repetition__key">
-                    <span><i className="is-main" />esteve no local</span>
-                    {shown.some((entry) => entry.regions.length > 1) ? <span><i className="is-second" />outro local que também repetiu</span> : null}
-                  </span>
-                  <span className="repetition__days">
-                    {loaded.days.map((day) => <span key={day} title={`${weekday(day)}, ${shortDay(day)}`}>{loaded.days.length <= 7 ? <b>{weekday(day).slice(0, 3)}</b> : null}{Number(day.slice(8, 10))}</span>)}
-                  </span>
+                  <span>Equipe</span>
+                  <div className="repetition__return">
+                    <span>Local</span>
+                    <span>Saiu do local</span>
+                    <span>Esteve na base</span>
+                    <span>Voltou ao local</span>
+                    <span>Ida e volta</span>
+                  </div>
                 </div>
                 <ol ref={list} className="repetition__list">
-                  {shown.map((entry, index) => {
+                  {shown.map((entry) => {
                     const { id, plate, name } = entry.row;
                     const vehicle = byPlate.get(plateKey(plate));
                     const team = vehicle?.team;
-                    const [main, ...others] = entry.regions;
-                    const proofs = entry.regions.flatMap((region) => region.returns.map((pair) => <Proof key={pair.leftAt} pair={pair} period={loaded.days} place={others.length ? region.to : null} />));
-                    const own = hotelVerdict([entry], perKm, nightlyCost);
                     return (
                       <li key={id} data-id={id} className={`repetition__row${id === chosenId ? " is-chosen" : ""}`} onMouseEnter={() => setHovered(id)} onMouseLeave={() => setHovered(null)}>
-                        <span className="repetition__rank">{index + 1}</span>
                         <div className="repetition__who">
                           <strong>{team?.prefix || name.split(" · ")[1] || name}</strong>
-                          <small>{[plate, team?.supervisor].filter(Boolean).join(" · ")}</small>
+                          <small>{plate}</small>
+                          {team?.supervisor ? <small title={team.supervisor}>{team.supervisor}</small> : null}
+                          {entry.pairs.length > 1 ? <small className="repetition__sum">{entry.pairs.length} voltas, {km(entry.totalKm)}</small> : null}
                         </div>
-                        <div className="repetition__where">
-                          <span title={main.site.label}>{main.from} <b aria-hidden="true">→</b><span className="sr-only"> para </span> {main.to}</span>
-                          <small>{dayList(main.days, loaded.days)}</small>
-                          {others.map((region) => <small key={region.returns[0].leftAt} title={region.site.label}>{region.to}: {dayList(region.days, loaded.days)}</small>)}
-                        </div>
-                        <div className="repetition__strip" aria-hidden="true">
-                          {dayMarks(loaded.days, entry.regions).map(({ day, rank, region }) => (
-                            <i key={day} className={rank === 0 ? "is-main" : rank > 0 ? "is-second" : ""} title={region ? `${weekday(day)}, ${shortDay(day)}: ${region.to}` : undefined} />
-                          ))}
-                        </div>
-                        <div className="repetition__km">
-                          <strong>{km(entry.totalKm)}</strong>
-                          <small>
-                            {own?.nights ? <span className="repetition__save" title={`Um hotel perto da área sairia ${brl(own.saving)} mais barato`}>hotel −{brl(own.saving)}</span> : perKm ? brl(entry.totalKm * perKm) : entry.pairs.length > 1 ? `${km(entry.averageKm)} por vez` : "ida e volta"}
-                          </small>
-                        </div>
+                        <ul className="repetition__returns">
+                          {entry.pairs.map((pair) => {
+                            const place = placeParts(pair.site.label);
+                            const saving = hotelVerdict([{ ...entry, pairs: [pair] }], perKm, nightlyCost)?.saving;
+                            return (
+                              <li key={pair.leftAt} className="repetition__return">
+                                <div className="repetition__place">
+                                  <strong>{place.town}</strong>
+                                  {place.away ? <small>{place.away}</small> : null}
+                                </div>
+                                <Moment label="Saiu do local" time={moment(pair.leftAt, loaded.days)} detail={`ficou ${hours(pair.minutes[0])}`} />
+                                <Moment label="Esteve na base" time={moment(pair.baseAt, loaded.days)} detail={pair.base.label.replace("Base ", "")} />
+                                <Moment label="Voltou ao local" time={moment(pair.backAt, loaded.days)} detail={`ficou ${hours(pair.minutes[1])}`} />
+                                <div className="repetition__km">
+                                  <strong>{km(pair.shuttleKm)}</strong>
+                                  {saving ? <small className="repetition__save" title="Quanto um hotel perto do local sairia mais barato">hotel −{brl(saving)}</small> : perKm ? <small>{brl(pair.shuttleKm * perKm)}</small> : null}
+                                </div>
+                              </li>
+                            );
+                          })}
+                        </ul>
                         <div className="repetition__actions">
-                          <button type="button" className="compact-button" aria-pressed={id === chosenId} title="Mostrar o trajeto no mapa" onClick={() => pick(id === chosenId ? null : id)}>
+                          <button type="button" className="compact-button" aria-pressed={id === chosenId} aria-label="Mostrar no mapa" title="Mostrar no mapa" onClick={() => pick(id === chosenId ? null : id)}>
                             <MapPin size={15} aria-hidden="true" />
-                            <span>Mapa</span>
                           </button>
                           <button
                             type="button"
                             className="compact-button"
+                            aria-label="Comparar os dias desta equipe"
                             title="Comparar os dias desta equipe"
                             onClick={() => onCompare({ plate, prefix: team?.prefix ?? "", name: vehicle?.name ?? name, base: team?.base, days: entry.run.slice(-COMPARE_MAX_DAYS) })}
                           >
                             <GitCompareArrows size={15} aria-hidden="true" />
-                            <span>Comparar</span>
                           </button>
-                        </div>
-                        <div className="repetition__proof">
-                          <ul>{proofs.slice(0, RETURNS_SHOWN)}</ul>
-                          {proofs.length > RETURNS_SHOWN ? (
-                            <details>
-                              <summary>Mais {count(proofs.length - RETURNS_SHOWN, "volta", "voltas")}</summary>
-                              <ul>{proofs.slice(RETURNS_SHOWN)}</ul>
-                            </details>
-                          ) : null}
                         </div>
                       </li>
                     );

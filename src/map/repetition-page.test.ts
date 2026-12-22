@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { rankRepetitions, type RepetitionApiRow, type RepetitionPair } from "./repetition-rank";
-import { baseTotals, flowsOf, dayList, dayMarks, hotelVerdict, hours, moment, parseMoney, readChoices } from "./repetition-page";
+import { baseTotals, flowsOf, hotelVerdict, hours, moment, parseMoney, readChoices } from "./repetition-page";
 
 const spot = (label: string) => ({ latitude: -4, longitude: -44, label });
 const pair = (from: string, to: string, shuttleKm: number, site = spot("Peritoró")): RepetitionPair => ({
@@ -26,31 +26,13 @@ test("total por base, da que mais anda à que menos anda", () => {
   expect(totals).toEqual([{ base: "STI", teams: 1, km: 200 }, { base: "BCB", teams: 2, km: 130 }]);
 });
 
-test("os dias em que foi, como a gente fala", () => {
-  const week = ["2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20", "2026-12-21"];
-  expect(dayList([d1, d2], week)).toBe("terça e quarta");
-  expect(dayList([d1, d2, d4], week)).toBe("terça, quarta e sexta");
-  expect(dayList([d1, d2, d3, d4], week)).toBe("terça a sexta");
-  expect(dayList([d1, d2, d3, d4, "2026-12-20", "2026-12-21"], week)).toBe("terça a sexta, domingo e segunda");
-});
-
-test("em período com o mesmo dia da semana duas vezes, o dia do mês vai junto", () => {
-  const long = Array.from({ length: 14 }, (_, index) => `2026-12-${String(index + 8).padStart(2, "0")}`);
-  expect(dayList([d1, d2], long)).toBe("ter 15 e qua 16");
-});
-
 test("os horários da prova", () => {
   const left = Date.parse("2026-12-17T17:43:00-03:00");
   expect(moment(left, [d1, d2, d3])).toBe("qui 17:43");
-  expect(moment(left, ["2026-12-10", d3])).toBe("qui 17 às 17:43");
+  expect(moment(left, ["2026-12-10", d3])).toBe("qui 17, 17:43");
   // 22h em Fortaleza já é o dia seguinte em Londres.
   expect(moment(Date.parse("2026-12-17T22:00:00-03:00"), [d3])).toBe("qui 22:00");
   expect([45, 60, 325].map(hours)).toEqual(["45 min", "1h00", "5h25"]);
-});
-
-test("cada dia do período diz para qual região a equipe foi", () => {
-  const entry = rankRepetitions([row("A", [pair(d1, d2, 60), pair(d3, d4, 60, { latitude: -4.5, longitude: -43.9, label: "Codó" })])], 50)[0];
-  expect(dayMarks([d1, d2, d3, d4, "2026-12-19"], entry.regions).map((mark) => mark.region?.to ?? "")).toEqual(["Peritoró", "Peritoró", "Codó", "Codó", ""]);
 });
 
 test("dinheiro digitado à brasileira", () => {
@@ -59,7 +41,7 @@ test("dinheiro digitado à brasileira", () => {
 
 test("as escolhas voltam como ficaram; valor estragado cai no padrão", () => {
   const store = (value: string | null) => ({ getItem: () => value });
-  const base = { period: 7, sort: "days", minKm: 50, base: null, showMap: true };
+  const base = { period: 7, sort: "returns", minKm: 50, base: null, showMap: true };
   expect(readChoices(store(null))).toEqual(base as never);
   expect(readChoices(store('{"period":14,"sort":"km","minKm":80,"base":"STI","showMap":false}'))).toEqual({ period: 14, sort: "km", minKm: 80, base: "STI", showMap: false });
   expect(readChoices(store('{"period":99,"sort":"x","minKm":"a"}'))).toEqual(base as never);

@@ -210,73 +210,47 @@
 }
 
 .repetition__table {
-  --day: min(30px, calc(266px / var(--days)));
   container: repetition-table / inline-size;
   min-width: 0;
 }
 
+/* Cabeçalho e linhas usam as mesmas colunas: cada volta se lê da esquerda para a direita. */
 .repetition__head,
 .repetition__row {
   display: grid;
-  grid-template-columns: 24px minmax(118px, 0.85fr) minmax(150px, 1.35fr) calc(var(--day) * var(--days)) 108px auto;
-  gap: 4px 14px;
-  align-items: center;
+  grid-template-columns: minmax(112px, 0.22fr) minmax(0, 1fr) 70px;
+  gap: 0 12px;
+}
+
+.repetition__return {
+  display: grid;
+  grid-template-columns: minmax(92px, 1.2fr) repeat(3, minmax(90px, 1fr)) 82px;
+  gap: 0 17px;
 }
 
 .repetition__head {
-  padding: 0 8px 6px;
+  padding: 0 8px 7px;
   color: var(--chalk-muted);
   font-size: 12px;
 }
 
-.repetition__key {
-  display: flex;
-  grid-column: 1 / 4;
-  gap: 4px 12px;
-  align-items: center;
+.repetition__head .repetition__return > :last-child {
+  text-align: right;
 }
 
-.repetition__key span {
-  display: inline-flex;
-  gap: 5px;
-  align-items: center;
-  white-space: nowrap;
-}
-
-.repetition__key i {
-  width: 14px;
-  height: 8px;
-  border-radius: 2px;
-}
-
-.repetition__days,
-.repetition__strip {
-  display: grid;
-  grid-template-columns: repeat(var(--days), var(--day));
-}
-
-.repetition__days span {
-  display: grid;
-  line-height: 1.25;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-
-.repetition__days b {
-  color: var(--chalk);
-  font-weight: 600;
-}
-
-.repetition__list {
+.repetition__list,
+.repetition__returns {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.repetition__list {
   border-top: 1px solid var(--asphalt-700);
 }
 
 .repetition__row {
-  min-height: 56px;
-  padding: 7px 8px;
+  padding: 11px 8px;
   border-bottom: 1px solid var(--asphalt-700);
 }
 
@@ -288,20 +262,29 @@
   background: var(--selected-bg);
 }
 
-.repetition__rank {
-  color: var(--chalk-muted);
-  font-size: 12px;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
+.repetition__returns {
+  display: grid;
+  gap: 11px;
 }
 
 .repetition__who,
-.repetition__where,
+.repetition__place,
+.repetition__moment,
 .repetition__km {
   display: grid;
-  gap: 1px;
+  align-content: start;
   min-width: 0;
   font-size: 13px;
+  line-height: 1.35;
+}
+
+.repetition__row strong {
+  font-weight: 650;
+}
+
+.repetition__row small {
+  color: var(--chalk-muted);
+  font-size: 12px;
 }
 
 .repetition__who strong,
@@ -311,76 +294,35 @@
   white-space: nowrap;
 }
 
-.repetition__who strong {
-  font-weight: 650;
-}
-
-.repetition__where > span {
-  line-height: 1.3;
-}
-
-.repetition__where b {
-  color: var(--accent-text);
-}
-
-.repetition__row small {
-  color: var(--chalk-muted);
-  font-size: 12px;
-}
-
-.repetition__strip i {
-  height: 12px;
-  margin: 0 1.5px;
-  background: rgb(var(--ink-rgb) / 0.06);
-  border-radius: 2px;
-}
-
-.repetition i.is-main {
-  background: var(--went);
-}
-
-/* Segundo local: contorno, para não depender só do tom. */
-.repetition i.is-second {
-  background: color-mix(in srgb, var(--went) 22%, transparent);
-  box-shadow: inset 0 0 0 1.5px var(--went);
-}
-
-/* A prova ocupa a linha inteira, embaixo dos dados da equipe. */
-.repetition__proof {
-  grid-column: 2 / -1;
-  color: var(--chalk-muted);
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-.repetition__proof ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.repetition__proof time {
+.repetition__who .repetition__sum {
+  margin-top: 3px;
   color: var(--chalk);
-  font-weight: 600;
-  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
-.repetition__proof b {
-  color: var(--chalk);
-  font-weight: 600;
+.repetition__place strong {
+  overflow-wrap: anywhere;
 }
 
-.repetition__proof i {
-  color: var(--accent-text);
-  font-style: normal;
+.repetition__moment {
+  position: relative;
+  font-variant-numeric: tabular-nums;
 }
 
-.repetition__proof summary {
-  width: fit-content;
+.repetition__moment strong {
+  white-space: nowrap;
+}
+
+/* Local → base → local: a seta fica no vão entre as colunas. */
+.repetition__moment + .repetition__moment::before {
+  position: absolute;
+  left: -15px;
   color: var(--accent-text);
-  font-weight: 600;
-  cursor: pointer;
+  content: "→" / "";
+}
+
+.repetition__label {
+  display: none;
 }
 
 .repetition__km {
@@ -388,12 +330,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.repetition__km strong {
-  font-size: 14px;
-  font-weight: 700;
-}
-
-.repetition__save {
+.repetition__row .repetition__save {
   color: var(--field-green);
   font-weight: 650;
 }
@@ -401,11 +338,13 @@
 .repetition__actions {
   display: flex;
   gap: 6px;
+  align-items: start;
 }
 
 .repetition__actions .compact-button {
-  min-height: var(--control-small);
-  padding: 0 10px;
+  width: 32px;
+  min-height: 32px;
+  padding: 0;
 }
 
 .repetition__actions .compact-button[aria-pressed="true"] {
@@ -431,7 +370,7 @@
 /* Espaço para os dois: o mapa fica ao lado e acompanha a rolagem da lista. */
 @container repetition (min-width: 1080px) {
   .repetition__body.has-map {
-    grid-template-columns: minmax(0, 1.75fr) minmax(320px, 1fr);
+    grid-template-columns: minmax(0, 2.1fr) minmax(300px, 1fr);
   }
 
   .repetition-map {
@@ -447,53 +386,31 @@
   }
 }
 
-/* Lista apertada: os botões ficam só com o ícone. */
-@container repetition-table (max-width: 980px) {
-  .repetition__actions .compact-button {
-    width: 38px;
-    padding: 0;
-  }
-
-  .repetition__actions .compact-button span {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-}
-
-@container repetition-table (max-width: 680px) {
-  .repetition__head,
-  .repetition__row {
-    grid-template-columns: 22px minmax(0, 1fr) auto;
-  }
-
-  .repetition__key {
-    flex-wrap: wrap;
-    grid-column: 1 / -1;
-  }
-
-  .repetition__days {
+/* Celular: a equipe em cima e cada volta num bloco, com os três momentos lado a lado. */
+@container repetition-table (max-width: 639px) {
+  .repetition__head {
     display: none;
   }
 
   .repetition__row {
-    padding-block: 10px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px 12px;
+    padding-block: 13px;
   }
 
-  .repetition__rank {
-    align-self: start;
-    padding-top: 2px;
+  .repetition__returns {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    gap: 14px;
   }
 
-  .repetition__where {
-    grid-column: 2;
+  .repetition__return {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px 16px;
   }
 
-  .repetition__strip {
-    grid-column: 2 / -1;
-    margin-top: 4px;
+  .repetition__place {
+    grid-column: 1 / 3;
   }
 
   .repetition__km {
@@ -501,10 +418,14 @@
     grid-column: 3;
   }
 
-  .repetition__actions {
-    grid-row: 2;
-    grid-column: 3;
-    justify-content: end;
+  .repetition__label {
+    display: block;
+    color: var(--chalk-muted);
+    font-size: 12px;
+  }
+
+  .repetition__moment + .repetition__moment::before {
+    top: 16px;
   }
 
   .repetition__actions .compact-button {

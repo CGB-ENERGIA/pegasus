@@ -40,19 +40,15 @@ export interface RepetitionRegion {
   km: number;
   base: RepetitionPlace;
   site: RepetitionPlace;
-  returns: RepetitionPair[];
 }
 
 export interface RepetitionEntry {
   row: RepetitionApiRow;
   /** O local com mais dias primeiro. */
   regions: RepetitionRegion[];
-  /** Dias em que esteve num local repetido. */
-  days: number;
-  /** Voltas que contam: andou pelo menos o mínimo. */
+  /** Voltas que contam (andou pelo menos o mínimo), em ordem. */
   pairs: RepetitionPair[];
   totalKm: number;
-  averageKm: number;
   /** Maior sequência de dias seguidos no mesmo local, do primeiro ao último dia. */
   run: string[];
 }
@@ -61,7 +57,11 @@ const DAY_MS = 86_400_000;
 
 /** Voltas com o ponto a até essa distância são do mesmo local: a obra anda alguns metros de um dia para o outro. */
 const SITE_GROUP_M = 600;
-const sitePlace = (label: string) => label.replace(/^a \d+ km de /, "região de ");
+/** "a 21 km de Fernando Falcão": a cidade e, à parte, a distância dela. */
+export function placeParts(label: string): { town: string; away: string | null } {
+  const match = /^a (\d+ km) de (.+)$/.exec(label);
+  return match ? { town: match[2], away: `a ${match[1]} da cidade` } : { town: label, away: null };
+}
 
 function regionsOf(pairs: RepetitionPair[]): RepetitionRegion[] {
   const groups: RepetitionPair[][] = [];
@@ -75,19 +75,14 @@ function regionsOf(pairs: RepetitionPair[]): RepetitionRegion[] {
       const { base, site } = returns[0];
       return {
         from: base.label,
-        to: sitePlace(site.label),
+        to: placeParts(site.label).town,
         days: [...new Set(returns.flatMap((pair) => [pair.from, pair.to]))].sort(),
         km: returns.reduce((sum, pair) => sum + pair.shuttleKm, 0),
         base,
-        site,
-        returns
+        site
       };
     })
-    .sort((a, b) => b.days.length - a.days.length || b.km - a.km)
-    .map((region, index, all) => {
-      const same = all.slice(0, index).filter((other) => other.to === region.to).length;
-      return same ? { ...region, to: `${region.to} (${same === 1 ? "outro ponto" : `ponto ${same + 1}`})` } : region;
-    });
+    .sort((a, b) => b.days.length - a.days.length || b.km - a.km);
 }
 
 /** Dias seguidos dentro de uma lista de dias. */
@@ -102,30 +97,28 @@ export function longestStreak(days: readonly string[]): string[] {
   return best;
 }
 
-export type RepetitionSort = "days" | "run" | "km";
+export type RepetitionSort = "returns" | "run" | "km";
 
-/** Equipes com ao menos uma volta de `minKm` ou mais. Por padrão, quem esteve mais dias no local primeiro. */
-export function rankRepetitions(rows: RepetitionApiRow[], minKm: number, sort: RepetitionSort = "days"): RepetitionEntry[] {
+/** Equipes com ao menos uma volta de `minKm` ou mais. Por padrão, quem voltou mais vezes primeiro. */
+export function rankRepetitions(rows: RepetitionApiRow[], minKm: number, sort: RepetitionSort = "returns"): RepetitionEntry[] {
   const entries: RepetitionEntry[] = [];
   for (const row of rows) {
-    const pairs = row.pairs.filter((pair) => pair.shuttleKm >= minKm);
+    const pairs = row.pairs.filter((pair) => pair.shuttleKm >= minKm).sort((a, b) => a.leftAt - b.leftAt);
     if (!pairs.length) continue;
     const totalKm = pairs.reduce((sum, pair) => sum + pair.shuttleKm, 0);
     const regions = regionsOf(pairs);
     entries.push({
       row,
       regions,
-      days: new Set(regions.flatMap((region) => region.days)).size,
       pairs,
       totalKm,
-      averageKm: totalKm / pairs.length,
       run: regions.map((region) => longestStreak(region.days)).sort((a, b) => b.length - a.length)[0]
     });
   }
   const by: Record<RepetitionSort, (entry: RepetitionEntry) => number[]> = {
-    days: (entry) => [entry.days, entry.totalKm],
-    run: (entry) => [entry.run.length, entry.days, entry.totalKm],
-    km: (entry) => [entry.totalKm, entry.days]
+    returns: (entry) => [entry.pairs.length, entry.totalKm],
+    run: (entry) => [entry.run.length, entry.pairs.length, entry.totalKm],
+    km: (entry) => [entry.totalKm, entry.pairs.length]
   };
   return entries.sort((a, b) => {
     const [x, y] = [by[sort](a), by[sort](b)];

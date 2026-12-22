@@ -1,10 +1,10 @@
-import type { RepetitionEntry, RepetitionRegion, RepetitionSort } from "./repetition-rank";
+import type { RepetitionEntry, RepetitionSort } from "./repetition-rank";
 
 /** O que a página de Repetição de região calcula a partir do ranking: custo, bases, dias e escolhas guardadas. */
 
 export const PERIODS = [3, 5, 7, 14] as const;
 export const MIN_KM_OPTIONS = [30, 50, 80, 100] as const;
-const SORTS: readonly RepetitionSort[] = ["days", "run", "km"];
+const SORTS: readonly RepetitionSort[] = ["returns", "run", "km"];
 
 export interface HotelVerdict {
   /** Custo de todos os km entre a base e o local. */
@@ -51,43 +51,20 @@ export function baseTotals(entries: readonly RepetitionEntry[], baseOf: (entry: 
 }
 
 const WEEKDAYS = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
-export const weekday = (day: string) => WEEKDAYS[new Date(`${day}T12:00:00Z`).getUTCDay()];
+const weekday = (day: string) => WEEKDAYS[new Date(`${day}T12:00:00Z`).getUTCDay()];
 
 const weekdayRepeats = (period: readonly string[]) => new Set(period.map(weekday)).size < period.length;
 const CLOCK = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Fortaleza" });
 const DAY_OF = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Fortaleza" });
 
-/** "qui 17:43"; em período com duas quintas, "qui 17 às 17:43". */
+/** "qui 17:43"; em período com duas quintas, "qui 17, 17:43". */
 export function moment(timestamp: number, period: readonly string[]): string {
   const day = DAY_OF.format(timestamp);
   const name = weekday(day).slice(0, 3);
-  return weekdayRepeats(period) ? `${name} ${Number(day.slice(8, 10))} às ${CLOCK.format(timestamp)}` : `${name} ${CLOCK.format(timestamp)}`;
+  return weekdayRepeats(period) ? `${name} ${Number(day.slice(8, 10))}, ${CLOCK.format(timestamp)}` : `${name} ${CLOCK.format(timestamp)}`;
 }
 
 export const hours = (minutes: number) => (minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)}h${String(minutes % 60).padStart(2, "0")}`);
-
-/** Os dias como a gente fala: "segunda, terça e quarta"; quatro ou mais seguidos viram "segunda a quinta". */
-export function dayList(days: readonly string[], period: readonly string[]): string {
-  // Período com duas segundas: só o nome não diz qual foi.
-  const repeats = weekdayRepeats(period);
-  const name = (day: string) => (repeats ? `${weekday(day).slice(0, 3)} ${Number(day.slice(8, 10))}` : weekday(day));
-  const streaks: string[][] = [];
-  for (const day of days) {
-    const last = streaks.at(-1);
-    if (last && Date.parse(day) - Date.parse(last[last.length - 1]) === 86_400_000) last.push(day);
-    else streaks.push([day]);
-  }
-  const parts = streaks.flatMap((streak) => (streak.length > 3 ? [`${name(streak[0])} a ${name(streak[streak.length - 1])}`] : streak.map(name)));
-  return parts.length > 1 ? `${parts.slice(0, -1).join(", ")} e ${parts[parts.length - 1]}` : (parts[0] ?? "");
-}
-
-/** Para cada dia do período, o local repetido em que a equipe esteve; `rank` 0 é a principal. */
-export function dayMarks(period: readonly string[], regions: readonly RepetitionRegion[]) {
-  return period.map((day) => {
-    const rank = regions.findIndex((region) => region.days.includes(day));
-    return { day, rank, region: regions[rank] ?? null };
-  });
-}
 
 /** "1.200,50", "1,20" ou "1.2"; vazio, texto ou negativo dá zero. */
 export function parseMoney(text: string): number {
@@ -115,7 +92,7 @@ export function readChoices(storage: Pick<Storage, "getItem"> | undefined): Repe
   const oneOf = <T,>(options: readonly T[], value: unknown, other: T) => (options.includes(value as T) ? (value as T) : other);
   return {
     period: oneOf(PERIODS, saved.period, 7),
-    sort: oneOf(SORTS, saved.sort, "days"),
+    sort: oneOf(SORTS, saved.sort, "returns"),
     minKm: oneOf(MIN_KM_OPTIONS, saved.minKm, 50),
     base: typeof saved.base === "string" && saved.base ? saved.base : null,
     showMap: saved.showMap !== false
