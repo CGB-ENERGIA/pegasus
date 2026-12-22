@@ -3097,7 +3097,7 @@ export default function App() {
             ) : null}
 
             {alertsView === "repeticao" ? (
-              <RepetitionRanking vehicles={data.vehicles} onCompare={startCompare} />
+              <RepetitionRanking vehicles={data.vehicles} theme={theme} onCompare={startCompare} />
             ) : alertsView === "todos" ? (
               <div className="alerts-table" role="list">
                 {filteredAlerts.length ? (

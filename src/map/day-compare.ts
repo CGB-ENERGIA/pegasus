@@ -55,7 +55,10 @@ export interface PairSummary {
   sharedShare: number | null;
   centerKm: number | null;
   slept: SleepKind | null;
-  /** Km andados entre a área e o lugar de dormir: a volta do primeiro dia mais a ida do segundo. */
+  /** Onde dormiu entre os dois dias, e o centro do trabalho do segundo. */
+  bed: (Place & { label: string }) | null;
+  area: Place | null;
+  /** Km entre a área e o lugar de dormir, sem os desvios: a volta do primeiro dia mais a ida do segundo. */
   shuttleKm: number | null;
   hotelNear: { name: string; km: number } | null;
 }
@@ -97,6 +100,20 @@ function pathKm(route: Coordinate[], from: number, to: number): number {
     meters += distanceMeters(a.latitude, a.longitude, b.latitude, b.longitude);
   }
   return meters / 1000;
+}
+
+/** Quanto a estrada passa da linha reta: 1,3 vez na mediana dos trechos da frota, e até 1,8 em 85% deles. */
+const ROAD_FACTOR = 1.8;
+const ROAD_SLACK_KM = 3;
+
+/**
+ * Km de um trecho entre dormir e trabalhar. O que passa do caminho razoável é desvio (ir à base, buscar material), que um
+ * hotel perto da área não evitaria. Com falha de sinal, vale ao menos a linha reta: a equipe esteve nas duas pontas.
+ */
+function commuteKm(driven: number, from: Place | null | undefined, to: Place | null | undefined): number {
+  if (!from || !to) return driven;
+  const straight = distanceMeters(from.latitude, from.longitude, to.latitude, to.longitude) / 1000;
+  return Math.max(straight, Math.min(driven, straight * ROAD_FACTOR + ROAD_SLACK_KM));
 }
 
 function sleepPlace(place: Place | null, hotels: Hotel[]): { kind: SleepKind | null; label: string } {
@@ -179,7 +196,12 @@ function pair(a: DaySummary, b: DaySummary, hotels: Hotel[]): PairSummary {
     sharedShare,
     centerKm,
     slept: a.bedKind,
-    shuttleKm: a.backKm !== null && b.outKm !== null ? a.backKm + b.outKm : null,
+    bed: a.bed && { ...a.bed, label: a.bedLabel },
+    area: b.center,
+    shuttleKm:
+      a.backKm !== null && b.outKm !== null
+        ? commuteKm(a.backKm, a.workStops[a.workStops.length - 1], a.bed) + commuteKm(b.outKm, b.wake, b.workStops[0])
+        : null,
     hotelNear
   };
 }

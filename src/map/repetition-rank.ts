@@ -1,3 +1,9 @@
+export interface RepetitionPlace {
+  latitude: number;
+  longitude: number;
+  label: string;
+}
+
 /** Uma troca de dia em que a equipe repetiu a região, como o servidor devolve. */
 export interface RepetitionPair {
   from: string;
@@ -5,6 +11,9 @@ export interface RepetitionPair {
   shuttleKm: number;
   slept: "base" | "hotel" | "other" | null;
   sharedShare: number;
+  bed: RepetitionPlace | null;
+  /** Centro do trabalho do segundo dia. */
+  area: RepetitionPlace | null;
 }
 
 export interface RepetitionApiRow {
@@ -41,13 +50,14 @@ export function longestRun(pairs: RepetitionPair[]): string[] {
   return best;
 }
 
+export type SleptFilter = "all" | "base" | "other";
 export type RepetitionSort = "nights" | "run" | "km";
 
 export interface RepetitionOptions {
   /** Como ordenar: mais noites fora de hotel (padrão), maior sequência de dias seguidos ou mais km. */
   sort?: RepetitionSort;
-  /** Conta só as noites em que a equipe dormiu na base. */
-  onlyBase?: boolean;
+  /** Que noites contam: todas fora de hotel, só na base, ou só em lugar que o Pegasus não reconhece. */
+  slept?: SleptFilter;
 }
 
 /**
@@ -55,10 +65,11 @@ export interface RepetitionOptions {
  * e só entra quem andou pelo menos `minKm` entre dormir e a área. Por padrão, quem voltou mais vezes primeiro.
  */
 export function rankRepetitions(rows: RepetitionApiRow[], minKm: number, options: RepetitionOptions = {}): RepetitionEntry[] {
-  const { sort = "nights", onlyBase = false } = options;
+  const { sort = "nights", slept = "all" } = options;
+  const counts = (pair: RepetitionPair) => pair.slept !== "hotel" && (slept === "all" || (pair.slept ?? "other") === slept);
   const entries: RepetitionEntry[] = [];
   for (const row of rows) {
-    const pairs = row.pairs.filter((pair) => pair.slept !== "hotel" && (!onlyBase || pair.slept === "base") && pair.shuttleKm >= minKm);
+    const pairs = row.pairs.filter((pair) => counts(pair) && pair.shuttleKm >= minKm);
     if (!pairs.length) continue;
     const totalKm = pairs.reduce((sum, pair) => sum + pair.shuttleKm, 0);
     entries.push({ row, pairs, totalKm, averageKm: totalKm / pairs.length, nights: pairs.length, run: longestRun(pairs) });

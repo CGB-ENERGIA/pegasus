@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { longestRun, rankRepetitions, type RepetitionApiRow, type RepetitionPair } from "./repetition-rank";
 
-const pair = (from: string, to: string, shuttleKm: number, slept: RepetitionPair["slept"] = "base"): RepetitionPair => ({ from, to, shuttleKm, slept, sharedShare: 1 });
+const pair = (from: string, to: string, shuttleKm: number, slept: RepetitionPair["slept"] = "base"): RepetitionPair => ({ from, to, shuttleKm, slept, sharedShare: 1, bed: null, area: null });
 const row = (plate: string, pairs: RepetitionPair[]): RepetitionApiRow => ({ id: plate, plate, name: `${plate} · MA-TST`, days: 7, pairs });
 
 test("a maior sequência de trocas seguidas dá os dias da comparação", () => {
@@ -67,7 +67,7 @@ test("ordena pela maior sequência de dias seguidos", () => {
 
 test("só base: conta apenas as noites em que dormiu na base", () => {
   const rows = [row("MISTA11", [pair("2026-12-11", "2026-12-12", 60, "base"), pair("2026-12-12", "2026-12-13", 60, "other")]), row("OUTRO22", [pair("2026-12-11", "2026-12-12", 60, "other")])];
-  const out = rankRepetitions(rows, 30, { onlyBase: true });
+  const out = rankRepetitions(rows, 30, { slept: "base" });
   expect(out.map((entry) => [entry.row.plate, entry.nights])).toEqual([["MISTA11", 1]]);
 });
 
