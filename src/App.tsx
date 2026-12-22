@@ -2433,7 +2433,7 @@ export default function App() {
                         : alertsView === "foraDoCampo"
                           ? "Parado fora do campo"
                           : alertsView === "repeticao"
-                            ? "Repetiu a região"
+                            ? "Repetição de região"
                             : "Alertas";
 
   const vehicleOrientations = useMemo(() => {
@@ -3027,7 +3027,7 @@ export default function App() {
                   ["paradas", "Atividade em campo"],
                   ["menosProdutivas", "Menos produtivas"],
                   ["foraDoCampo", "Parado fora do campo"],
-                  ["repeticao", "Repetiu a região"],
+                  ["repeticao", "Repetição de região"],
                   ["semParada", "Cartão sem parada"],
                   ["postoSemCartao", "Posto sem cartão"],
                   ["consumo", "Consumo"],
