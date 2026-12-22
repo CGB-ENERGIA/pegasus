@@ -12,6 +12,7 @@ import { ruleTrace, type RawDay } from "../map/rule-trace";
 import { formatWorkdayDuration, markWorkday } from "../map/workday";
 import { plateKey } from "../map/checklist";
 import { CHOICES_KEY, MIN_KM_OPTIONS, hours, readChoices, type RepetitionChoices } from "../map/repetition-page";
+import { DayChecklistButton, useChecklistDays } from "./Checklist";
 import { DayInsightsModal } from "./DayInsightsModal";
 import type { CompareLayer } from "./OperationsMap";
 import "./day-compare.css";
@@ -330,6 +331,7 @@ function readOpenDays(): string[] {
 
 export function ComparePanel({ selection, loading, days, pairs, missing, hidden, onToggleDay, shownAt, onShow, onClose, onChange, formatDay }: PanelProps) {
   const sortedDays = [...selection.days].sort();
+  const checklists = useChecklistDays(selection.days);
   const [infoOpen, setInfoOpen] = useState(false);
   const infoButton = useRef<HTMLButtonElement>(null);
   const closeInfo = useCallback(() => {
@@ -421,6 +423,15 @@ export function ComparePanel({ selection, loading, days, pairs, missing, hidden,
                 </button>
                 <p className="compare-day__title">
                   <strong>{formatDay(day)}</strong>
+                  <DayChecklistButton
+                    key={`${selection.plate}-${day}`}
+                    load={loading ? "loading" : checklists.of(day)}
+                    day={day}
+                    label={formatDay(day)}
+                    plate={selection.plate}
+                    moved={Boolean(summary)}
+                    onRetry={() => checklists.retry(day)}
+                  />
                   {summary ? <small>{km(summary.km)}{summary.workday ? ` · ${formatWorkdayDuration(summary.workday.minutes)}` : ""}</small> : null}
                 </p>
                 {summary ? (

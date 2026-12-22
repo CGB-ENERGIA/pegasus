@@ -337,12 +337,16 @@
 .compare-day__title {
   display: flex;
   flex: 1;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 0 8px;
   align-items: baseline;
-  justify-content: space-between;
   min-height: 28px;
   margin: 0;
   line-height: 28px;
+}
+
+.compare-day__title small {
+  margin-left: auto;
 }
 
 .compare-day__title strong {
@@ -359,6 +363,7 @@
 .compare-day__toggle {
   --day-color: var(--chalk-muted);
   display: flex;
+  align-self: flex-start;
   flex: none;
   align-items: center;
   gap: 6px;
