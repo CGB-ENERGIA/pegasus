@@ -50,19 +50,10 @@ export function baseTotals(entries: readonly RepetitionEntry[], baseOf: (entry: 
   return [...totals.values()].sort((a, b) => b.km - a.km);
 }
 
-const WEEKDAYS = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
-const weekday = (day: string) => WEEKDAYS[new Date(`${day}T12:00:00Z`).getUTCDay()];
-
-const weekdayRepeats = (period: readonly string[]) => new Set(period.map(weekday)).size < period.length;
 const CLOCK = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Fortaleza" });
-const DAY_OF = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Fortaleza" });
+const DATE = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "America/Fortaleza" });
 
-/** "qui 17:43"; em período com duas quintas, "qui 17, 17:43". */
-export function moment(timestamp: number, period: readonly string[]): string {
-  const day = DAY_OF.format(timestamp);
-  const name = weekday(day).slice(0, 3);
-  return weekdayRepeats(period) ? `${name} ${Number(day.slice(8, 10))}, ${CLOCK.format(timestamp)}` : `${name} ${CLOCK.format(timestamp)}`;
-}
+export const moment = (timestamp: number) => ({ date: DATE.format(timestamp), time: CLOCK.format(timestamp) });
 
 export const hours = (minutes: number) => (minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)}h${String(minutes % 60).padStart(2, "0")}`);
 

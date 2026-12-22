@@ -76,12 +76,16 @@ function useStoredText(key: string) {
   return [text, update] as const;
 }
 
-/** Um momento da volta: o rótulo só aparece no celular, onde não há cabeçalho de coluna. */
-function Moment({ label, time, detail }: { label: string; time: string; detail: string }) {
+/** Um momento da volta. O marcador é o mesmo do mapa: ponto cheio no local, anel na base. */
+function Moment({ label, at, detail, base = false }: { label: string; at: number; detail: string; base?: boolean }) {
+  const { date, time } = moment(at);
   return (
     <div className="repetition__moment">
       <span className="repetition__label">{label}</span>
-      <strong>{time}</strong>
+      <span className="repetition__when">
+        <i className={base ? "is-base" : ""} aria-hidden="true" />
+        <strong>{date}</strong> {time}
+      </span>
       <small>{detail}</small>
     </div>
   );
@@ -267,14 +271,11 @@ export function RepetitionRanking({ vehicles, theme, onCompare }: Props) {
             {shown.length ? (
               <div className="repetition__table">
                 <div className="repetition__head" aria-hidden="true">
-                  <span>Equipe</span>
-                  <div className="repetition__return">
-                    <span>Local</span>
-                    <span>Saiu do local</span>
-                    <span>Esteve na base</span>
-                    <span>Voltou ao local</span>
-                    <span>Ida e volta</span>
-                  </div>
+                  <span>Local</span>
+                  <span>Saiu do local</span>
+                  <span>Esteve na base</span>
+                  <span>Voltou ao local</span>
+                  <span>Ida e volta</span>
                 </div>
                 <ol ref={list} className="repetition__list">
                   {shown.map((entry) => {
@@ -283,11 +284,29 @@ export function RepetitionRanking({ vehicles, theme, onCompare }: Props) {
                     const team = vehicle?.team;
                     return (
                       <li key={id} data-id={id} className={`repetition__row${id === chosenId ? " is-chosen" : ""}`} onMouseEnter={() => setHovered(id)} onMouseLeave={() => setHovered(null)}>
-                        <div className="repetition__who">
-                          <strong>{team?.prefix || name.split(" · ")[1] || name}</strong>
-                          <small>{plate}</small>
-                          {team?.supervisor ? <small title={team.supervisor}>{team.supervisor}</small> : null}
-                          {entry.pairs.length > 1 ? <small className="repetition__sum">{entry.pairs.length} voltas, {km(entry.totalKm)}</small> : null}
+                        <div className="repetition__team">
+                          <div className="repetition__who">
+                            <strong>{team?.prefix || name.split(" · ")[1] || name}</strong>
+                            <small>{[plate, team?.supervisor].filter(Boolean).join(" · ")}</small>
+                          </div>
+                          <div className="repetition__actions">
+                            <button type="button" className="compact-button" aria-pressed={id === chosenId} aria-label="Mostrar no mapa" title="Mostrar no mapa" onClick={() => pick(id === chosenId ? null : id)}>
+                              <MapPin size={15} aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              className="compact-button"
+                              aria-label="Comparar os dias desta equipe"
+                              title="Comparar os dias desta equipe"
+                              onClick={() => onCompare({ plate, prefix: team?.prefix ?? "", name: vehicle?.name ?? name, base: team?.base, days: entry.run.slice(-COMPARE_MAX_DAYS) })}
+                            >
+                              <GitCompareArrows size={15} aria-hidden="true" />
+                            </button>
+                          </div>
+                          <div className="repetition__sum">
+                            <strong>{km(entry.totalKm)}</strong>
+                            <small>{count(entry.pairs.length, "volta", "voltas")}</small>
+                          </div>
                         </div>
                         <ul className="repetition__returns">
                           {entry.pairs.map((pair) => {
@@ -299,9 +318,9 @@ export function RepetitionRanking({ vehicles, theme, onCompare }: Props) {
                                   <strong>{place.town}</strong>
                                   {place.away ? <small>{place.away}</small> : null}
                                 </div>
-                                <Moment label="Saiu do local" time={moment(pair.leftAt, loaded.days)} detail={`ficou ${hours(pair.minutes[0])}`} />
-                                <Moment label="Esteve na base" time={moment(pair.baseAt, loaded.days)} detail={pair.base.label.replace("Base ", "")} />
-                                <Moment label="Voltou ao local" time={moment(pair.backAt, loaded.days)} detail={`ficou ${hours(pair.minutes[1])}`} />
+                                <Moment label="Saiu do local" at={pair.leftAt} detail={`ficou ${hours(pair.minutes[0])}`} />
+                                <Moment label="Esteve na base" base at={pair.baseAt} detail={pair.base.label.replace("Base ", "")} />
+                                <Moment label="Voltou ao local" at={pair.backAt} detail={`ficou ${hours(pair.minutes[1])}`} />
                                 <div className="repetition__km">
                                   <strong>{km(pair.shuttleKm)}</strong>
                                   {saving ? <small className="repetition__save" title="Quanto um hotel perto do local sairia mais barato">hotel −{brl(saving)}</small> : perKm ? <small>{brl(pair.shuttleKm * perKm)}</small> : null}
@@ -310,20 +329,6 @@ export function RepetitionRanking({ vehicles, theme, onCompare }: Props) {
                             );
                           })}
                         </ul>
-                        <div className="repetition__actions">
-                          <button type="button" className="compact-button" aria-pressed={id === chosenId} aria-label="Mostrar no mapa" title="Mostrar no mapa" onClick={() => pick(id === chosenId ? null : id)}>
-                            <MapPin size={15} aria-hidden="true" />
-                          </button>
-                          <button
-                            type="button"
-                            className="compact-button"
-                            aria-label="Comparar os dias desta equipe"
-                            title="Comparar os dias desta equipe"
-                            onClick={() => onCompare({ plate, prefix: team?.prefix ?? "", name: vehicle?.name ?? name, base: team?.base, days: entry.run.slice(-COMPARE_MAX_DAYS) })}
-                          >
-                            <GitCompareArrows size={15} aria-hidden="true" />
-                          </button>
-                        </div>
                       </li>
                     );
                   })}

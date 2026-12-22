@@ -27,11 +27,9 @@ test("total por base, da que mais anda à que menos anda", () => {
 });
 
 test("os horários da prova", () => {
-  const left = Date.parse("2026-12-17T17:43:00-03:00");
-  expect(moment(left, [d1, d2, d3])).toBe("qui 17:43");
-  expect(moment(left, ["2026-12-10", d3])).toBe("qui 17, 17:43");
+  expect(moment(Date.parse("2026-12-17T17:43:00-03:00"))).toEqual({ date: "17/12", time: "17:43" });
   // 22h em Fortaleza já é o dia seguinte em Londres.
-  expect(moment(Date.parse("2026-12-17T22:00:00-03:00"), [d3])).toBe("qui 22:00");
+  expect(moment(Date.parse("2026-12-17T22:00:00-03:00"))).toEqual({ date: "17/12", time: "22:00" });
   expect([45, 60, 325].map(hours)).toEqual(["45 min", "1h00", "5h25"]);
 });
 
