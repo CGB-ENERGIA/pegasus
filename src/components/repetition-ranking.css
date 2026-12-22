@@ -548,9 +548,3 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-
-/* No ranking, o resumo e o recorte Dia/Período/Mês da análise não se aplicam. */
-.alerts-page.is-repetition .alerts-page-summary,
-.alerts-page.is-repetition .analysis-toolbar {
-  display: none;
-}

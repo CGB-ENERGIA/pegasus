@@ -41,7 +41,6 @@ interface ParsedRouteReport {
 }
 
 const MAX_ROUTE_POINTS = 120;
-const MAX_STOP_ALERTS = 80;
 const MAX_MAP_STOPS = 12;
 /** Abaixo disso o relatório só diverge no GPS do mesmo lugar. */
 const JUMP_METERS = 3000;
@@ -111,7 +110,7 @@ function clippedSegmentMinutes(segment: RouteSegment, day: string | null) {
 function formatStopLabel(minutes: number) {
   if (minutes >= 60) {
     const hours = minutes / 60;
-    return `${hours >= 10 ? hours.toFixed(0) : hours.toFixed(1)} h`;
+    return `${hours >= 10 ? hours.toFixed(0) : hours.toFixed(1).replace(".", ",")} h`;
   }
   return `${Math.max(1, Math.round(minutes))} min`;
 }
@@ -472,7 +471,7 @@ export function routeReportToDashboard(
     });
   }
 
-  const stopAlerts = day ? historyStopAlerts(vehicles, day, Date.now()).slice(0, MAX_STOP_ALERTS) : [];
+  const stopAlerts = day ? historyStopAlerts(vehicles, day, Date.now()) : [];
 
   return {
     source: "import",

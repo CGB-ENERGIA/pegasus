@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { StopPoint, Vehicle } from "../src/types";
-import { historyStopAlerts, liveStopAlertable } from "./stop-alerts";
+import { alertsWithPlan, historyStopAlerts, liveStopAlertable } from "./stop-alerts";
 
 const at = (hhmm: string, day = "2026-12-16") => Date.parse(`${day}T${hhmm}:00-03:00`);
 const CASA: [number, number] = [-3.6816, -45.3965];
@@ -93,4 +93,12 @@ test("parada no lugar onde a equipe descansa é ponto de apoio e não alerta", (
   ];
   const alerts = historyStopAlerts([vehicle(stops)], "2026-12-16", now);
   expect(alerts.map((alert) => alert.detail)).toEqual(["45 min parado · ABC1D23", "2.0 h parado · ABC1D23"]);
+});
+
+test("nenhuma parada do dia some: a mais longa aparece mesmo com mais de cem depois dela", () => {
+  const long = { ...vehicle([stop(CASA, "00:00", "07:00"), stop(OBRA, "08:00", "13:00"), stop(CASA, "18:00", "23:59")]), id: "longa" };
+  const others = Array.from({ length: 150 }, (_, index) => ({ ...vehicle([stop(CASA, "00:00", "07:00"), stop(OBRA, "15:00", "16:00"), stop(CASA, "18:00", "23:59")]), id: `v${index}` }));
+  const alerts = alertsWithPlan({ source: "import", vehicles: [long, ...others], alerts: [], generatedAt: now } as never, "2026-12-16", now, () => null);
+  expect(alerts.length).toBeGreaterThan(150);
+  expect(alerts.some((alert) => alert.vehicleId === "longa" && alert.severity === "critical")).toBe(true);
 });

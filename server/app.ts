@@ -71,7 +71,7 @@ async function withSpeedingAlerts(route: DashboardData | null): Promise<Dashboar
   if (!route) return null;
   const day = route.selectedDay;
   const excessAlerts = day ? await speedingAlertsForDay(day) : [];
-  const alerts = [...excessAlerts, ...route.alerts].sort((a, b) => b.occurredAt - a.occurredAt).slice(0, 120);
+  const alerts = [...excessAlerts, ...route.alerts].sort((a, b) => b.occurredAt - a.occurredAt);
   return { ...route, alerts, generatedAt: Date.now() };
 }
 

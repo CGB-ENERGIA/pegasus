@@ -634,7 +634,7 @@ export async function buildRangeAnalytics(
             events: []
           };
         }
-        const fieldLabel = minutes >= 60 ? `${(minutes / 60).toFixed(1)} h` : `${Math.round(minutes)} min`;
+        const fieldLabel = minutes >= 60 ? `${(minutes / 60).toFixed(1).replace(".", ",")} h` : `${Math.round(minutes)} min`;
         const workedLabel = `${workedDays} de ${days.length} dias`;
         if (field) {
           return {

@@ -14,7 +14,6 @@ const NEW_FIELDS = {
   sidebarOpen: false,
   page: "alertas" as const,
   alertsView: "repeticao" as const,
-  alertSeverity: "critical" as const,
   analysisScope: "range" as const,
   analysisFrom: "2026-12-01",
   analysisTo: "2026-12-15",
@@ -140,7 +139,6 @@ test("estado salvo por uma versão antiga (sem os campos novos) ganha os padrõe
   expect(state.sidebarOpen).toBeNull();
   expect(state.page).toBe("operacao");
   expect(state.alertsView).toBe("todos");
-  expect(state.alertSeverity).toBe("all");
   expect(state.analysisScope).toBe("day");
   expect(state.analysisFrom).toBeNull();
   expect(state.analysisMonth).toBeNull();
@@ -154,9 +152,8 @@ test("só as páginas voltam (gavetas como histórico e configurações não), e
   for (const ruim of ["historico", "equipes", "analises", "configuracoes", "marte", 3, null]) {
     expect(parseViewState(JSON.stringify({ page: ruim })).page).toBe("operacao");
   }
-  expect(parseViewState(JSON.stringify({ alertsView: "marte", alertSeverity: "grave", analysisScope: "ano", timeRange: "2h" }))).toMatchObject({
+  expect(parseViewState(JSON.stringify({ alertsView: "marte", analysisScope: "ano", timeRange: "2h" }))).toMatchObject({
     alertsView: "todos",
-    alertSeverity: "all",
     analysisScope: "day",
     timeRange: "today"
   });
@@ -173,4 +170,8 @@ test("datas da análise só valem no formato certo", () => {
 test("mapa maximizado só volta na visão operacional (as outras páginas mostram o mapa de volta ao tamanho normal)", () => {
   expect(parseViewState(JSON.stringify({ page: "operacao", mapMaximized: true })).mapMaximized).toBe(true);
   expect(parseViewState(JSON.stringify({ page: "alertas", mapMaximized: true })).mapMaximized).toBe(false);
+});
+
+test("a aba Análise da página de Alertas volta como ficou", () => {
+  expect(parseViewState(JSON.stringify({ page: "alertas", alertsView: "resumo", analysisScope: "month" }))).toMatchObject({ page: "alertas", alertsView: "resumo", analysisScope: "month" });
 });

@@ -5,16 +5,13 @@ import {
   BedDouble,
   Bell,
   BusFront,
-  CarFront,
   ChevronDown,
   ChevronRight,
   ChevronLeft,
   ChevronUp,
   Clock3,
-  Download,
   Fuel,
   GitCompareArrows,
-  LocateFixed,
   Map,
   Maximize2,
   Menu,
@@ -42,7 +39,12 @@ import {
   normalizePlate,
   refillInsightsByPlate
 } from "./map/fuel-refills";
-import { buildFuelAudit, type FuelAudit } from "./map/fuel-audit";
+import { buildFuelAudit } from "./map/fuel-audit";
+import { SEEN_KEY, attentionCount, buildInbox, readSeen, type SeenAlert } from "./map/alert-inbox";
+import type { AnalysisViewId } from "./map/analysis-views";
+import { eventFromStop, mergeOutsideField, stayMinutes, type AnalyticsEventRow, type RangeAnalyticsPayload, type StopInsightRow, type StopInsights } from "./map/insights";
+import { formatDayLabel, formatDurationMinutes, formatEventTime, formatMonthLabel, formatNumber } from "./format";
+import type { AnalysisScope } from "./components/alerts/AlertsPage";
 import { vehicleMoved } from "./map/movement";
 import { lunchKm, lunchTrips as computeLunchTrips } from "./map/lunch";
 import { annotateStopsWithBases, BASES, nearestBase } from "./map/bases";
@@ -66,6 +68,7 @@ import { PlaybackPoints, ScrubMarks } from "./components/PlaybackPoints";
 import { IDLE_TRACE, loadTrace, traceNotice, type DayTrace, type TraceState } from "./map/trace-load";
 import { OdometerSuspects, type OdometerSuspect } from "./components/OdometerSuspects";
 import { describeSelection, filterBySelection, toggleSelection } from "./map/group-selection";
+import { keepsSelection, withOpened } from "./map/open-vehicle";
 import { liveAvailableFrom, nextSelection, vehicleTitle } from "./map/live-state";
 import {
   applyTeamFilters,
@@ -88,7 +91,6 @@ import type { BasemapId } from "./map/basemaps";
 import {
   TimeAllocationDonut,
   type TimeSlice,
-  type TimeSliceId
 } from "./components/TimeAllocationDonut";
 import { MileageStrip } from "./components/MileageStrip";
 import { PlanList } from "./components/PlanList";
@@ -109,7 +111,7 @@ import {
   type CompareVehicleOption
 } from "./components/DayCompare";
 import { readViewState, writeViewState } from "./map/view-state";
-import { ALL_STATUS_IDS, isAllStatusSelected, type StatusId } from "./map/status-filter";
+import { isAllStatusSelected, type StatusId } from "./map/status-filter";
 import { distanceToRouteMeters } from "./map/plan-deviation";
 import { filterMotos } from "./map/vehicle-type";
 import { isTat } from "./map/team-groups";
@@ -117,7 +119,6 @@ import { filterOptionalGroups } from "./map/team-groups";
 import { StatusFilterMenu } from "./components/StatusFilterMenu";
 import { AuthContext } from "./auth/AuthGate";
 import type {
-  AlertSeverity,
   Coordinate,
   DashboardData,
   DayPlan,
@@ -129,6 +130,7 @@ import type {
   VehicleStatus
 } from "./types";
 
+const AlertsPage = lazy(() => import("./components/alerts/AlertsPage"));
 const OperationsMap = lazy(() =>
   import("./components/OperationsMap").then((module) => ({
     default: module.OperationsMap
@@ -211,61 +213,7 @@ function formatClock(timestamp: number) {
   return new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" }).format(timestamp);
 }
 
-function formatEventTime(timestamp: number) {
-  if (!Number.isFinite(timestamp) || timestamp <= 0) return "—";
-  const date = new Intl.DateTimeFormat("pt-BR", {
-    day: "2-digit",
-    month: "2-digit"
-  }).format(timestamp);
-  const time = new Intl.DateTimeFormat("pt-BR", {
-    hour: "2-digit",
-    minute: "2-digit"
-  }).format(timestamp);
-  return `${date} · ${time}`;
-}
-
-function formatDayLabel(day: string | null | undefined) {
-  if (!day) return "Período";
-  const stamp = Date.parse(`${day}T12:00:00-03:00`);
-  if (!Number.isFinite(stamp)) return day;
-  return new Intl.DateTimeFormat("pt-BR", {
-    weekday: "short",
-    day: "2-digit",
-    month: "short"
-  }).format(stamp);
-}
-
-function formatMonthLabel(monthId: string | null | undefined) {
-  if (!monthId) return "Mês";
-  const stamp = Date.parse(`${monthId}-15T12:00:00-03:00`);
-  if (!Number.isFinite(stamp)) return monthId;
-  return new Intl.DateTimeFormat("pt-BR", {
-    month: "long",
-    year: "numeric"
-  }).format(stamp);
-}
-
-function formatPeriodLabel(from: string | null, to: string | null) {
-  if (!from || !to) return "Período";
-  if (from === to) return formatDayLabel(from);
-  return `${formatDayLabel(from)} → ${formatDayLabel(to)}`;
-}
-
-type AnalysisScope = "day" | "range" | "month";
-type AlertsInsightView =
-  | "todos"
-  | "deslocamento"
-  | "postos"
-  | "hoteis"
-  | "paradas"
-  | "semParada"
-  | "postoSemCartao"
-  | "consumo"
-  | "hodometro"
-  | "jornada"
-  | "menosProdutivas"
-  | "foraDoCampo"
-  | "repeticao";
+type AlertsInsightView = "todos" | "resumo" | AnalysisViewId | "repeticao";
 const TEAM_FILTERS_KEY = "pegasus.teamFilters";
 
 function loadTeamFilters(): TeamFilters {
@@ -301,195 +249,6 @@ type DayRankRow = {
   fuelStops: number;
   hotelStops: number;
 };
-
-type AnalyticsEventRow = {
-  day: string;
-  placeName: string;
-  arrivedAt: number;
-  departedAt: number;
-  durationMinutes: number;
-  countedMinutes?: number;
-  liters?: number;
-  latitude?: number;
-  longitude?: number;
-  kind?: "stop" | "refill" | "moving-day" | "shift" | "odometer";
-};
-
-type StopInsightRow = {
-  vehicleId: string;
-  plate: string;
-  name: string;
-  placeName: string;
-  durationMinutes: number;
-  totalMinutes: number;
-  stopCount: number;
-  timestamp: number;
-  liters?: number;
-  days?: number;
-  metricLabel?: string;
-  sortValue?: number;
-  events: AnalyticsEventRow[];
-};
-
-type RangeAnalyticsPayload = {
-  from: string;
-  to: string;
-  days: string[];
-  dayCount: number;
-  teamCount: number;
-  alertCritical: number;
-  alertWarning: number;
-  alertInfo: number;
-  totals: {
-    movingMinutes: number;
-    fuelMinutes: number;
-    hotelMinutes: number;
-    fieldMinutes: number;
-    totalMinutes: number;
-    distanceKm: number;
-    liters: number;
-    spend: number;
-    refillCount: number;
-    fuelTeams: number;
-    hotelTeams: number;
-  };
-  deslocamento?: StopInsightRow[];
-  postos: StopInsightRow[];
-  hoteis: StopInsightRow[];
-  paradas: StopInsightRow[];
-  menosProdutivas?: StopInsightRow[];
-  audit?: FuelAudit;
-  placesReady?: boolean;
-  availableMonths?: Array<{
-    id: string;
-    label: string;
-    from: string;
-    to: string;
-    dayCount: number;
-  }>;
-};
-
-function mergeOutsideField(postos: StopInsightRow[], hoteis: StopInsightRow[]): StopInsightRow[] {
-  const rows = new globalThis.Map<string, StopInsightRow>();
-  for (const source of [...postos, ...hoteis]) {
-    const current = rows.get(source.vehicleId);
-    if (!current) {
-      rows.set(source.vehicleId, {
-        ...source,
-        events: [...(source.events ?? [])]
-      });
-      continue;
-    }
-    rows.set(source.vehicleId, {
-      ...current,
-      placeName: current.totalMinutes >= source.totalMinutes ? current.placeName : source.placeName,
-      durationMinutes: Math.max(current.durationMinutes, source.durationMinutes),
-      totalMinutes: current.totalMinutes + source.totalMinutes,
-      stopCount: current.stopCount + source.stopCount,
-      timestamp: Math.max(current.timestamp, source.timestamp),
-      events: [...(current.events ?? []), ...(source.events ?? [])]
-    });
-  }
-  return [...rows.values()]
-    .map((row) => ({
-      ...row,
-      metricLabel:
-        row.totalMinutes >= 60
-          ? `${(row.totalMinutes / 60).toFixed(1)} h`
-          : `${Math.round(row.totalMinutes)} min`,
-      events: [...(row.events ?? [])].sort((a, b) => b.arrivedAt - a.arrivedAt)
-    }))
-    .sort((a, b) => b.totalMinutes - a.totalMinutes || b.durationMinutes - a.durationMinutes);
-}
-
-function stayMinutes(stop: StopPoint) {
-  return Math.max(stop.stayMinutes ?? stop.durationMinutes, 0);
-}
-
-function eventFromStop(stop: StopPoint, day: string, placeName: string): AnalyticsEventRow {
-  const stay = stayMinutes(stop);
-  return {
-    day,
-    placeName,
-    arrivedAt: stop.timestamp,
-    departedAt: stop.timestamp + stay * 60_000,
-    durationMinutes: stay,
-    countedMinutes: stop.durationMinutes,
-    liters: stop.fuelLiters ?? undefined,
-    latitude: stop.latitude,
-    longitude: stop.longitude,
-    kind: "stop"
-  };
-}
-
-function insightVehicleLabel(plate: string, name: string) {
-  const team = name.trim();
-  if (!team) return plate;
-  if (team.toUpperCase().startsWith(plate.toUpperCase())) return team;
-  return `${plate} · ${team}`;
-}
-
-function downloadCsv(filename: string, rows: string[][]) {
-  const csv = rows
-    .map((row) =>
-      row
-        .map((cell) => `"${String(cell ?? "").replace(/"/g, '""')}"`)
-        .join(";")
-    )
-    .join("\n");
-  const blob = new Blob([`\uFEFF${csv}`], { type: "text/csv;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  link.click();
-  URL.revokeObjectURL(url);
-}
-
-type OrientationNote = {
-  id: string;
-  vehicleId: string;
-  plate: string;
-  slice: AlertsInsightView;
-  note: string;
-  createdAt: number;
-};
-
-const ORIENTATION_KEY = "pegasus-orientations";
-
-function loadOrientations(): OrientationNote[] {
-  try {
-    const raw = localStorage.getItem(ORIENTATION_KEY);
-    const parsed = raw ? (JSON.parse(raw) as OrientationNote[]) : [];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-function formatNumber(value: number, digits = 0) {
-  return new Intl.NumberFormat("pt-BR", {
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits
-  }).format(value);
-}
-
-function formatDurationMinutes(minutes: number) {
-  if (!Number.isFinite(minutes) || minutes <= 0) return "0 min";
-  if (minutes >= 60) {
-    const hours = minutes / 60;
-    return `${hours >= 10 ? hours.toFixed(0) : hours.toFixed(1)} h`;
-  }
-  return `${Math.round(minutes)} min`;
-}
-
-function formatCurrency(value: number) {
-  return new Intl.NumberFormat("pt-BR", {
-    style: "currency",
-    currency: "BRL",
-    maximumFractionDigits: 0
-  }).format(value);
-}
 
 function estimateMovingMinutes(
   route: Coordinate[],
@@ -543,8 +302,7 @@ export default function App() {
   const [activeSection, setActiveSection] = useState<
     "operacao" | "equipes" | "controle" | "historico" | "analises" | "alertas" | "configuracoes"
   >(initialView.page);
-  const [alertSeverityFilter, setAlertSeverityFilter] = useState<AlertSeverity | "all">(initialView.alertSeverity);
-  const [alertSearch, setAlertSearch] = useState("");
+
   const [alertsView, setAlertsView] = useState<AlertsInsightView>(initialView.alertsView);
   const [filters, setFilters] = useState<TeamFilters>(loadTeamFilters);
   const [groupSelection, setGroupSelection] = useState<string[]>(initialView.groupSelection);
@@ -554,15 +312,23 @@ export default function App() {
   );
   const [lunchLayer, setLunchLayer] = useState(initialView.lunchLayer);
   const [teamsConfigured, setTeamsConfigured] = useState(false);
-  const [insightVehicleId, setInsightVehicleId] = useState<string | null>(null);
-  const [orientations, setOrientations] = useState<OrientationNote[]>(() => loadOrientations());
-  const [orientationDraft, setOrientationDraft] = useState("");
+  const [seenAlerts, setSeenAlerts] = useState<SeenAlert[]>(() => readSeen(window.localStorage, Date.now()));
+  const saveSeenAlerts = (next: SeenAlert[]) => {
+    setSeenAlerts(next);
+    try {
+      localStorage.setItem(SEEN_KEY, JSON.stringify(next));
+    } catch {
+      // Sem armazenamento: vale só enquanto a tela está aberta.
+    }
+  };
   const [analysisScope, setAnalysisScope] = useState<AnalysisScope>(initialView.analysisScope);
   const [analysisFrom, setAnalysisFrom] = useState<string | null>(initialView.analysisFrom);
   const [analysisTo, setAnalysisTo] = useState<string | null>(initialView.analysisTo);
   const [analysisMonth, setAnalysisMonth] = useState<string | null>(initialView.analysisMonth);
   const [rangeAnalytics, setRangeAnalytics] = useState<RangeAnalyticsPayload | null>(null);
   const [rangeLoading, setRangeLoading] = useState(false);
+  const [rangeFailed, setRangeFailed] = useState(false);
+  const [rangeTry, setRangeTry] = useState(0);
   const [timeRange, setTimeRange] = useState<"today" | "4h" | "1h" | string>(initialView.timeRange);
   const [selectedDay, setSelectedDay] = useState<string | null>(initialView.selectedDay);
   const [liveAvailable, setLiveAvailable] = useState(false);
@@ -637,7 +403,6 @@ export default function App() {
       sidebarOpen: isCompact ? initialView.sidebarOpen : sidebarOpen,
       page: activeSection === "controle" || activeSection === "alertas" ? activeSection : "operacao",
       alertsView,
-      alertSeverity: alertSeverityFilter,
       analysisScope,
       analysisFrom,
       analysisTo,
@@ -646,7 +411,7 @@ export default function App() {
       mapMaximized,
       summaryMinimized
     });
-  }, [selectedId, selectedDay, counterFocus, sideMenuOpen, lunchLayer, showFuelStations, showHotels, showBases, showPlan, basemap, statusFilters, includeMotos, includeGroups, groupSelection, compare, isCompact, initialView.sidebarOpen, sidebarOpen, activeSection, alertsView, alertSeverityFilter, analysisScope, analysisFrom, analysisTo, analysisMonth, timeRange, mapMaximized, summaryMinimized]);
+  }, [selectedId, selectedDay, counterFocus, sideMenuOpen, lunchLayer, showFuelStations, showHotels, showBases, showPlan, basemap, statusFilters, includeMotos, includeGroups, groupSelection, compare, isCompact, initialView.sidebarOpen, sidebarOpen, activeSection, alertsView, analysisScope, analysisFrom, analysisTo, analysisMonth, timeRange, mapMaximized, summaryMinimized]);
 
   const loadDashboard = useCallback(
     async (background = false, day = selectedDay) => {
@@ -966,6 +731,8 @@ export default function App() {
     return () => window.cancelAnimationFrame(frame);
   }, [playing, playbackRoute]);
 
+  /** Veículo que outra página mandou abrir: aparece mesmo escondido pelos filtros do mapa. */
+  const [askedId, setAskedId] = useState<string | null>(null);
   const selectedVehicle = data.vehicles.find((vehicle) => vehicle.id === selectedId) ?? null;
   const selectedIdle = Boolean(selectedVehicle && !vehicleMoved(selectedVehicle));
 
@@ -1000,13 +767,12 @@ export default function App() {
           ? Date.now() - 4 * 60 * 60_000
           : 0;
     // O veículo escolhido na lista aparece mesmo se estiver fora dos grupos marcados.
-    const outside = treeVehicles.find((vehicle) => vehicle.id === selectedId && !visibleVehicles.includes(vehicle));
-    return [...visibleVehicles, ...(outside ? [outside] : [])].map((vehicle) => ({
+    return withOpened(visibleVehicles, treeVehicles, data.vehicles, selectedId, askedId).map((vehicle) => ({
       ...vehicle,
       stops: vehicle.stops ?? [],
       route: cutoff ? vehicle.route.filter((point) => point.timestamp >= cutoff) : vehicle.route
     }));
-  }, [selectedId, timeRange, treeVehicles, visibleVehicles]);
+  }, [askedId, data.vehicles, selectedId, timeRange, treeVehicles, visibleVehicles]);
 
   const counts = useMemo(() => countRodaram(scopedVehicles), [scopedVehicles]);
   const highlightIds = useMemo(
@@ -1397,6 +1163,7 @@ export default function App() {
 
     const controller = new AbortController();
     setRangeLoading(true);
+    setRangeFailed(false);
 
     const loadAnalytics = async () => {
       const response = await fetch(
@@ -1425,6 +1192,7 @@ export default function App() {
         if (!controller.signal.aborted) {
           setRangeAnalytics(null);
           setRangeLoading(false);
+          setRangeFailed(true);
         }
       }
     })();
@@ -1435,7 +1203,8 @@ export default function App() {
     analysisMonth,
     analysisScope,
     analysisTo,
-    availableMonths
+    availableMonths,
+    rangeTry
   ]);
 
   const metrics = useMemo(() => {
@@ -1477,10 +1246,10 @@ export default function App() {
 
   // Só age depois da primeira carga: antes disso a lista está vazia e apagaria a seleção salva.
   useEffect(() => {
-    if (data.vehicles.length && selectedId && !teamVehicles.some((vehicle) => vehicle.id === selectedId)) {
+    if (data.vehicles.length && selectedId && !keepsSelection(selectedId, teamVehicles, askedId)) {
       setSelectedId(null);
     }
-  }, [data.vehicles.length, selectedId, teamVehicles]);
+  }, [askedId, data.vehicles.length, selectedId, teamVehicles]);
 
   const selectVehicle = (id: string) => {
     setCompare(null);
@@ -1519,12 +1288,10 @@ export default function App() {
   /** Página de Alertas na visão geral; o ranking de repetição tem atalho próprio no menu. */
   const openAlertsPage = () => {
     if (alertsView === "repeticao") setAlertsView("todos");
-    setInsightVehicleId(null);
     goToSection("alertas");
   };
   const openRepetitionRanking = () => {
     setAlertsView("repeticao");
-    setInsightVehicleId(null);
     goToSection("alertas");
   };
 
@@ -1568,23 +1335,11 @@ export default function App() {
     return { byStatus, topDistance, topStops, alertBreakdown };
   }, [data.alerts, data.vehicles]);
 
-  const filteredAlerts = useMemo(() => {
-    const term = alertSearch.trim().toLocaleLowerCase("pt-BR");
-    return data.alerts.filter((alert) => {
-      const matchesSeverity = alertSeverityFilter === "all" || alert.severity === alertSeverityFilter;
-      if (!matchesSeverity) return false;
-      if (!term) return true;
-      const vehicle = data.vehicles.find((item) => item.id === alert.vehicleId);
-      const haystack = `${alert.title} ${alert.detail} ${vehicle?.name ?? ""} ${vehicle?.plate ?? ""}`;
-      return haystack.toLocaleLowerCase("pt-BR").includes(term);
-    });
-  }, [alertSearch, alertSeverityFilter, data.alerts, data.vehicles]);
+  // As mesmas regras da página de Alertas dão o número do sino.
+  const alertInbox = useMemo(() => buildInbox(data), [data]);
+  const alertsWaiting = useMemo(() => attentionCount(alertInbox, seenAlerts), [alertInbox, seenAlerts]);
 
-  const stopInsights = useMemo(() => {
-    const term = alertSearch.trim().toLocaleLowerCase("pt-BR");
-    const matchTerm = (row: StopInsightRow) =>
-      !term ||
-      `${row.plate} ${row.name} ${row.placeName}`.toLocaleLowerCase("pt-BR").includes(term);
+  const stopInsights = useMemo((): StopInsights => {
     const byTotal = (a: StopInsightRow, b: StopInsightRow) =>
       b.totalMinutes - a.totalMinutes || b.durationMinutes - a.durationMinutes;
     const withEvents = (rows: StopInsightRow[]) =>
@@ -1596,21 +1351,21 @@ export default function App() {
     if (analysisScope !== "day") {
       if (rangeAnalytics) {
         return {
-          deslocamento: withEvents(rangeAnalytics.deslocamento ?? []).filter(matchTerm),
-          postos: withEvents(rangeAnalytics.postos).filter(matchTerm),
-          hoteis: withEvents(rangeAnalytics.hoteis).filter(matchTerm),
-          paradas: withEvents(rangeAnalytics.paradas).filter(matchTerm),
-          menosProdutivas: withEvents(rangeAnalytics.menosProdutivas ?? []).filter(matchTerm),
+          deslocamento: withEvents(rangeAnalytics.deslocamento ?? []),
+          postos: withEvents(rangeAnalytics.postos),
+          hoteis: withEvents(rangeAnalytics.hoteis),
+          paradas: withEvents(rangeAnalytics.paradas),
+          menosProdutivas: withEvents(rangeAnalytics.menosProdutivas ?? []),
           foraDoCampo: mergeOutsideField(
-            withEvents(rangeAnalytics.postos).filter(matchTerm),
-            withEvents(rangeAnalytics.hoteis).filter(matchTerm)
+            withEvents(rangeAnalytics.postos),
+            withEvents(rangeAnalytics.hoteis)
           ),
           audit: {
-            semParada: (rangeAnalytics.audit?.semParada ?? []).filter(matchTerm),
-            postoSemCartao: (rangeAnalytics.audit?.postoSemCartao ?? []).filter(matchTerm),
-            consumo: (rangeAnalytics.audit?.consumo ?? []).filter(matchTerm),
-            hodometro: (rangeAnalytics.audit?.hodometro ?? []).filter(matchTerm),
-            jornada: (rangeAnalytics.audit?.jornada ?? []).filter(matchTerm),
+            semParada: (rangeAnalytics.audit?.semParada ?? []),
+            postoSemCartao: (rangeAnalytics.audit?.postoSemCartao ?? []),
+            consumo: (rangeAnalytics.audit?.consumo ?? []),
+            hodometro: (rangeAnalytics.audit?.hodometro ?? []),
+            jornada: (rangeAnalytics.audit?.jornada ?? []),
             unmatchedCount: rangeAnalytics.audit?.unmatchedCount ?? 0,
             stationOnlyCount: rangeAnalytics.audit?.stationOnlyCount ?? 0,
             fleetKmPerLiter: rangeAnalytics.audit?.fleetKmPerLiter ?? 0,
@@ -1621,10 +1376,7 @@ export default function App() {
             teamCount: rangeAnalytics.teamCount,
             dayCount: rangeAnalytics.dayCount,
             from: rangeAnalytics.from,
-            to: rangeAnalytics.to,
-            alertCritical: rangeAnalytics.alertCritical,
-            alertWarning: rangeAnalytics.alertWarning,
-            alertInfo: rangeAnalytics.alertInfo
+            to: rangeAnalytics.to
           }
         };
       }
@@ -1664,10 +1416,7 @@ export default function App() {
           teamCount: 0,
           dayCount: 0,
           from: analysisFrom ?? "",
-          to: analysisTo ?? "",
-          alertCritical: 0,
-          alertWarning: 0,
-          alertInfo: 0
+          to: analysisTo ?? ""
         }
       };
     }
@@ -1840,10 +1589,10 @@ export default function App() {
     const totalMinutes = movingMinutes + fuelMinutes + hotelMinutes + fieldMinutes;
 
     return {
-      deslocamento: withEvents([...movingRows.values()].sort(byTotal)).filter(matchTerm),
-      postos: withEvents([...fuelRows.values()].sort(byTotal)).filter(matchTerm),
-      hoteis: withEvents(hotelRows.sort(byTotal)).filter(matchTerm),
-      paradas: withEvents(fieldRows.sort(byTotal)).filter(matchTerm),
+      deslocamento: withEvents([...movingRows.values()].sort(byTotal)),
+      postos: withEvents([...fuelRows.values()].sort(byTotal)),
+      hoteis: withEvents(hotelRows.sort(byTotal)),
+      paradas: withEvents(fieldRows.sort(byTotal)),
       menosProdutivas: data.vehicles
         .map((vehicle): StopInsightRow => {
           const worked = vehicleMoved(vehicle);
@@ -1863,12 +1612,12 @@ export default function App() {
             metricLabel: !worked
               ? "Não trabalhou"
               : minutes >= 60
-                ? `${(minutes / 60).toFixed(1)} h`
+                ? `${(minutes / 60).toFixed(1).replace(".", ",")} h`
                 : `${Math.round(minutes)} min`,
             events: field?.events ?? []
           };
         })
-        .filter(matchTerm)
+        
         .sort((a, b) => {
           const idleA = a.metricLabel === "Não trabalhou" ? 0 : 1;
           const idleB = b.metricLabel === "Não trabalhou" ? 0 : 1;
@@ -1877,7 +1626,7 @@ export default function App() {
       foraDoCampo: mergeOutsideField(
         withEvents([...fuelRows.values()]),
         withEvents(hotelRows)
-      ).filter(matchTerm),
+      ),
       audit: (() => {
         const built = buildFuelAudit([
           {
@@ -1889,11 +1638,11 @@ export default function App() {
         ]);
         return {
           ...built,
-          semParada: built.semParada.filter(matchTerm),
-          postoSemCartao: built.postoSemCartao.filter(matchTerm),
-          consumo: built.consumo.filter(matchTerm),
-          hodometro: built.hodometro.filter(matchTerm),
-          jornada: built.jornada.filter(matchTerm)
+          semParada: built.semParada,
+          postoSemCartao: built.postoSemCartao,
+          consumo: built.consumo,
+          hodometro: built.hodometro,
+          jornada: built.jornada
         };
       })(),
       totals: {
@@ -1913,20 +1662,13 @@ export default function App() {
         teamCount: data.vehicles.length,
         dayCount: 1,
         from: dayKey,
-        to: dayKey,
-        alertCritical: analytics.alertBreakdown.critical,
-        alertWarning: analytics.alertBreakdown.warning,
-        alertInfo: analytics.alertBreakdown.info
+        to: dayKey
       }
     };
   }, [
-    alertSearch,
     analysisFrom,
     analysisScope,
     analysisTo,
-    analytics.alertBreakdown.critical,
-    analytics.alertBreakdown.info,
-    analytics.alertBreakdown.warning,
     data.selectedDay,
     data.vehicles,
     fuelRefills,
@@ -2097,180 +1839,8 @@ export default function App() {
     ];
   }, [dayRankings, hotelsReady, isLiveView, planDay, planDeviationRows, stationsReady, scopedVehicles]);
 
-  const timeSlices = useMemo<TimeSlice[]>(
-    () => [
-      {
-        id: "moving",
-        label: "Deslocamento",
-        minutes: stopInsights.totals.movingMinutes,
-        color: "#61c3d0"
-      },
-      {
-        id: "fuel",
-        label: "Postos",
-        minutes: stopInsights.totals.fuelMinutes,
-        color: "#79b889"
-      },
-      {
-        id: "hotel",
-        label: "Hotéis",
-        minutes: stopInsights.totals.hotelMinutes,
-        color: "#c9a46a"
-      },
-      {
-        id: "field",
-        label: "Atividade em campo",
-        minutes: stopInsights.totals.fieldMinutes,
-        color: "#f2c94c"
-      }
-    ],
-    [stopInsights.totals]
-  );
-
-  const analystNotes = useMemo(() => {
-    const {
-      movingMinutes,
-      fuelMinutes,
-      hotelMinutes,
-      fieldMinutes,
-      totalMinutes,
-      distanceKm,
-      liters,
-      spend,
-      refillCount,
-      fuelTeams,
-      hotelTeams
-    } = stopInsights.totals;
-    const supportMinutes = fuelMinutes + hotelMinutes;
-    const movingShare = totalMinutes > 0 ? (movingMinutes / totalMinutes) * 100 : 0;
-    const fieldShare = totalMinutes > 0 ? (fieldMinutes / totalMinutes) * 100 : 0;
-    const supportShare = totalMinutes > 0 ? (supportMinutes / totalMinutes) * 100 : 0;
-    const hotelShareOfSupport = supportMinutes > 0 ? (hotelMinutes / supportMinutes) * 100 : 0;
-    const fuelShareOfSupport = supportMinutes > 0 ? (fuelMinutes / supportMinutes) * 100 : 0;
-    const kmPerLiter = liters > 0 ? distanceKm / liters : 0;
-    const costPerKm = distanceKm > 0 && spend > 0 ? spend / distanceKm : 0;
-    const costPerLiter = liters > 0 && spend > 0 ? spend / liters : 0;
-
-    const facts: Array<{
-      key: string;
-      text: string;
-      detail?: string;
-      view?: AlertsInsightView;
-    }> = [];
-    const lead =
-      totalMinutes > 0
-        ? `${fieldShare.toFixed(0)}% em campo · ${movingShare.toFixed(0)}% em deslocamento · ${supportShare.toFixed(0)}% em posto e hotel`
-        : "Sem tempo operacional neste recorte.";
-
-    if (stopInsights.audit.unmatchedCount > 0) {
-      const top = stopInsights.audit.semParada[0];
-      facts.push({
-        key: "sem-parada",
-        text: `${formatNumber(stopInsights.audit.unmatchedCount)} abastecimentos sem parada GPS`,
-        detail: top ? insightVehicleLabel(top.plate, top.name) : undefined,
-        view: "semParada"
-      });
-    }
-    if (stopInsights.audit.stationOnlyCount > 0) {
-      const top = stopInsights.audit.postoSemCartao[0];
-      facts.push({
-        key: "posto-sem-cartao",
-        text: `${formatNumber(stopInsights.audit.stationOnlyCount)} paradas em posto sem cartão`,
-        detail: top ? insightVehicleLabel(top.plate, top.name) : undefined,
-        view: "postoSemCartao"
-      });
-    }
-
-    const idleTeams = stopInsights.menosProdutivas.filter(
-      (row) =>
-        row.metricLabel === "Não trabalhou" ||
-        row.placeName.startsWith("Não trabalhou") ||
-        row.placeName.includes("não trabalhou")
-    ).length;
-    if (idleTeams) {
-      const idle = stopInsights.menosProdutivas.find(
-        (row) =>
-          row.metricLabel === "Não trabalhou" ||
-          row.placeName.startsWith("Não trabalhou") ||
-          row.placeName.includes("não trabalhou")
-      );
-      facts.push({
-        key: "sem-movimento",
-        text:
-          analysisScope === "day"
-            ? `${formatNumber(idleTeams)} equipes sem movimentação`
-            : `${formatNumber(idleTeams)} equipes com dia sem movimentação`,
-        detail: idle ? insightVehicleLabel(idle.plate, idle.name) : undefined,
-        view: "menosProdutivas"
-      });
-    } else if (stopInsights.menosProdutivas[0]) {
-      const least = stopInsights.menosProdutivas[0];
-      facts.push({
-        key: "menor-campo",
-        text: "Menor atividade em campo",
-        detail: `${insightVehicleLabel(least.plate, least.name)} · ${least.metricLabel || formatDurationMinutes(least.totalMinutes)}`,
-        view: "menosProdutivas"
-      });
-    }
-
-    if (facts.length < 3 && stopInsights.foraDoCampo[0]) {
-      const parked = stopInsights.foraDoCampo[0];
-      facts.push({
-        key: "fora-do-campo",
-        text: "Mais tempo parado fora do campo",
-        detail: `${insightVehicleLabel(parked.plate, parked.name)} · ${parked.metricLabel || formatDurationMinutes(parked.totalMinutes)}`,
-        view: "foraDoCampo"
-      });
-    }
-
-    let caveat: string | null = null;
-    if (stopInsights.audit.gpsUntil > 0 && stopInsights.audit.unmatchedCount > 0) {
-      const later = stopInsights.audit.semParada.some((row) =>
-        row.events.some((event) => event.arrivedAt > stopInsights.audit.gpsUntil)
-      );
-      if (later) {
-        caveat = `GPS até ${formatEventTime(stopInsights.audit.gpsUntil)}. Abastecimentos depois disso entram sem parada.`;
-      }
-    }
-
-    return {
-      lead,
-      facts: facts.slice(0, 3),
-      caveat,
-      movingShare,
-      fieldShare,
-      supportShare,
-      kmPerLiter,
-      costPerKm,
-      costPerLiter,
-      fieldMinutes,
-      supportMinutes
-    };
-  }, [analysisScope, stopInsights.audit, stopInsights.foraDoCampo, stopInsights.menosProdutivas, stopInsights.totals]);
-
-  const analysisPeriodLabel = useMemo(() => {
-    if (analysisScope === "month") {
-      return formatMonthLabel(analysisMonth ?? rangeAnalytics?.from.slice(0, 7));
-    }
-    if (analysisScope === "range") {
-      return formatPeriodLabel(
-        rangeAnalytics?.from ?? analysisFrom,
-        rangeAnalytics?.to ?? analysisTo
-      );
-    }
-    return formatDayLabel(selectedDay ?? data.selectedDay);
-  }, [
-    analysisFrom,
-    analysisMonth,
-    analysisScope,
-    analysisTo,
-    data.selectedDay,
-    rangeAnalytics?.from,
-    rangeAnalytics?.to,
-    selectedDay
-  ]);
-
   const openAlertOnMap = (vehicleId: string) => {
+    setAskedId(vehicleId);
     selectVehicle(vehicleId);
     setActiveSection("operacao");
   };
@@ -2366,135 +1936,8 @@ export default function App() {
       setPlaying(false);
       setSelectedDay(day);
     }
+    setAskedId(vehicle.id);
     selectVehicle(vehicle.id);
-  };
-
-  const insightPanelRef = useRef<HTMLDivElement | null>(null);
-
-  const openInsightView = (view: AlertsInsightView) => {
-    setAlertsView(view);
-    setInsightVehicleId(null);
-    if (view !== "todos") {
-      window.requestAnimationFrame(() => {
-        insightPanelRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-      });
-    }
-  };
-
-  const insightRows = useMemo(() => {
-    if (alertsView === "deslocamento") return stopInsights.deslocamento;
-    if (alertsView === "postos") return stopInsights.postos;
-    if (alertsView === "hoteis") return stopInsights.hoteis;
-    if (alertsView === "paradas") return stopInsights.paradas;
-    if (alertsView === "semParada") return stopInsights.audit.semParada;
-    if (alertsView === "postoSemCartao") return stopInsights.audit.postoSemCartao;
-    if (alertsView === "consumo") return stopInsights.audit.consumo;
-    if (alertsView === "hodometro") return stopInsights.audit.hodometro;
-    if (alertsView === "jornada") return stopInsights.audit.jornada;
-    if (alertsView === "menosProdutivas") return stopInsights.menosProdutivas ?? [];
-    if (alertsView === "foraDoCampo") return stopInsights.foraDoCampo ?? [];
-    return [] as StopInsightRow[];
-  }, [alertsView, stopInsights]);
-
-  const insightSliceTotal = useMemo(() => {
-    if (alertsView === "deslocamento") return stopInsights.totals.movingMinutes;
-    if (alertsView === "postos") return stopInsights.totals.fuelMinutes;
-    if (alertsView === "hoteis") return stopInsights.totals.hotelMinutes;
-    if (alertsView === "paradas") return stopInsights.totals.fieldMinutes;
-    return 0;
-  }, [alertsView, stopInsights.totals]);
-
-  const selectedInsight = useMemo(
-    () => insightRows.find((row) => row.vehicleId === insightVehicleId) ?? null,
-    [insightRows, insightVehicleId]
-  );
-
-  const insightViewLabel =
-    alertsView === "deslocamento"
-      ? "Deslocamento"
-      : alertsView === "postos"
-        ? "Paradas em postos"
-        : alertsView === "hoteis"
-          ? "Paradas em hotéis"
-          : alertsView === "paradas"
-            ? "Atividade em campo"
-            : alertsView === "semParada"
-              ? "Cartão sem parada"
-              : alertsView === "postoSemCartao"
-                ? "Posto sem cartão"
-                : alertsView === "consumo"
-                  ? "Consumo"
-                  : alertsView === "hodometro"
-                    ? "Hodômetro e GPS"
-                    : alertsView === "jornada"
-                      ? "Saída e chegada"
-                      : alertsView === "menosProdutivas"
-                        ? "Menos produtivas"
-                        : alertsView === "foraDoCampo"
-                          ? "Parado fora do campo"
-                          : alertsView === "repeticao"
-                            ? "Repetição de região"
-                            : "Alertas";
-
-  const vehicleOrientations = useMemo(() => {
-    if (!selectedInsight) return [] as OrientationNote[];
-    return orientations
-      .filter(
-        (item) => item.vehicleId === selectedInsight.vehicleId && item.slice === alertsView
-      )
-      .sort((a, b) => b.createdAt - a.createdAt);
-  }, [alertsView, orientations, selectedInsight]);
-
-  const exportRankingCsv = () => {
-    downloadCsv(`pegasus-ranking-${alertsView}.csv`, [
-      ["Posicao", "Placa", "Equipe", "Local", "Leitura", "TotalMin", "MaiorBlocoMin", "Eventos", "Fatia"],
-      ...insightRows.map((row, index) => [
-        String(index + 1),
-        row.plate,
-        insightVehicleLabel(row.plate, row.name),
-        row.placeName,
-        row.metricLabel ?? "",
-        String(Math.round(row.totalMinutes)),
-        String(Math.round(row.durationMinutes)),
-        String(row.events?.length || row.stopCount),
-        insightViewLabel
-      ])
-    ]);
-  };
-
-  const exportVehicleCsv = () => {
-    if (!selectedInsight) return;
-    downloadCsv(`pegasus-${selectedInsight.plate}-${alertsView}.csv`, [
-      ["Placa", "Equipe", "Local", "Dia", "Entrou", "Saiu", "DuracaoMin", "NoRecorteMin"],
-      ...(selectedInsight.events ?? []).map((event) => [
-        selectedInsight.plate,
-        insightVehicleLabel(selectedInsight.plate, selectedInsight.name),
-        event.placeName,
-        event.day,
-        event.kind === "moving-day" ? "" : formatEventTime(event.arrivedAt),
-        event.kind === "moving-day" ? "" : formatEventTime(event.departedAt),
-        String(Math.round(event.durationMinutes)),
-        String(Math.round(event.countedMinutes ?? event.durationMinutes))
-      ])
-    ]);
-  };
-
-  const saveOrientation = () => {
-    if (!selectedInsight) return;
-    const note = orientationDraft.trim();
-    if (!note) return;
-    const next: OrientationNote = {
-      id: `${selectedInsight.vehicleId}-${Date.now()}`,
-      vehicleId: selectedInsight.vehicleId,
-      plate: selectedInsight.plate,
-      slice: alertsView,
-      note,
-      createdAt: Date.now()
-    };
-    const list = [next, ...orientations].slice(0, 200);
-    setOrientations(list);
-    localStorage.setItem(ORIENTATION_KEY, JSON.stringify(list));
-    setOrientationDraft("");
   };
 
   return (
@@ -2690,7 +2133,7 @@ export default function App() {
               onClick={openAlertsPage}
             >
               <Bell size={18} />
-              {data.alerts.length > 0 && <span>{data.alerts.length}</span>}
+              {alertsWaiting > 0 && <span>{alertsWaiting}</span>}
             </button>
             <ThemeToggle theme={theme} onToggle={toggleTheme} />
           </div>
@@ -2699,849 +2142,54 @@ export default function App() {
         {activeSection === "controle" ? (
           <TeamControlPage onSaved={() => void loadDashboard(true)} />
         ) : activeSection === "alertas" ? (
-          <section className={`alerts-page${alertsView === "repeticao" ? " is-repetition" : ""}`} aria-label="Alertas da operação">
-            <div className="alerts-page-header">
-              <div className="alerts-page-heading">
-                <div className="alerts-page-copy">
-                  <h2>
-                    {alertsView === "repeticao"
-                      ? "Repetição de região"
-                      : analysisScope === "month"
-                        ? "Análise do mês"
-                        : analysisScope === "range"
-                          ? "Análise do período"
-                          : "Análise do dia"}
-                  </h2>
-                  <p>
-                    {alertsView === "repeticao"
-                      ? "Equipes que trabalharam num local, voltaram à base e foram ao mesmo local no dia seguinte."
-                      : "Tempo, combustível, cartão contra o GPS e atividade em campo · "}
-                    {alertsView === "repeticao" ? null : (<>
-                    {formatNumber(stopInsights.meta.teamCount)} equipes
-                    {stopInsights.meta.dayCount > 1
-                      ? ` · ${stopInsights.meta.dayCount} dias`
-                      : ""}
-                    {rangeLoading
-                      ? " · agregando…"
-                      : rangeAnalytics?.placesReady === false
-                        ? " · atualizando postos e hotéis…"
-                        : ""}
-                    </>)}
-                  </p>
-                </div>
-                <div className="alerts-page-summary">
-                  <span className="critical">
-                    <b>
-                      {analysisScope === "day"
-                        ? analytics.alertBreakdown.critical
-                        : stopInsights.meta.alertCritical}
-                    </b>
-                    <small>Críticos</small>
-                  </span>
-                  <span className="warning">
-                    <b>{stopInsights.postos.length}</b>
-                    <small>Em postos</small>
-                  </span>
-                  <span className="info">
-                    <b>{stopInsights.hoteis.length}</b>
-                    <small>Em hotéis</small>
-                  </span>
-                </div>
+          alertsView === "repeticao" ? (
+            <section className="alerts-page is-repetition" aria-label="Repetição de região">
+              <div className="alerts-page-header">
+                <h2>Repetição de região</h2>
+                <p>Equipes que trabalharam num local, voltaram à base e foram ao mesmo local no dia seguinte.</p>
               </div>
-
-              <div className="analysis-toolbar">
-                <div className="analysis-scope" role="tablist" aria-label="Recorte da análise">
-                  {(
-                    [
-                      ["day", "Dia"],
-                      ["range", "Período"],
-                      ["month", "Mês"]
-                    ] as const
-                  ).map(([value, label]) => (
-                    <button
-                      key={value}
-                      type="button"
-                      role="tab"
-                      aria-selected={analysisScope === value}
-                      className={analysisScope === value ? "active" : undefined}
-                      onClick={() => {
-                        setAnalysisScope(value);
-                        setInsightVehicleId(null);
-                      }}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-
-                <div className="analysis-controls">
-                  {analysisScope === "day" && availableDays.length > 0 && (
-                    <label className="analysis-picker">
-                      <span className="sr-only">Selecionar dia</span>
-                      <select
-                        value={selectedDay ?? data.selectedDay ?? ""}
-                        aria-label="Selecionar dia da análise"
-                        onChange={(event) => {
-                          const day = event.target.value;
-                          // Vazio = "Hoje · ao vivo" (só existe com a Open API disponível).
-                          if (!day) {
-                            if (trackceoLive && data.source !== "trackceo") switchMapDay(null);
-                            return;
-                          }
-                          if (day === (selectedDay ?? data.selectedDay)) return;
-                          switchMapDay(day);
-                        }}
-                      >
-                        {trackceoLive ? <option value="">Hoje · ao vivo</option> : null}
-                        {availableDays
-                          .slice()
-                          .reverse()
-                          .map((day) => (
-                            <option key={`analysis-day-${day}`} value={day}>
-                              {formatDayLabel(day)}
-                            </option>
-                          ))}
-                      </select>
-                    </label>
-                  )}
-
-                  {analysisScope === "month" && (
-                    <label className="analysis-picker">
-                      <span className="sr-only">Selecionar mês</span>
-                      <select
-                        value={analysisMonth ?? ""}
-                        aria-label="Selecionar mês da análise"
-                        onChange={(event) => setAnalysisMonth(event.target.value || null)}
-                      >
-                        {availableMonths.map((month) => (
-                          <option key={month.id} value={month.id}>
-                            {month.label} · {month.dayCount} dias
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-
-                  {analysisScope === "range" && (
-                    <div className="analysis-range-pickers">
-                      <label className="analysis-picker">
-                        <span>De</span>
-                        <select
-                          value={analysisFrom ?? ""}
-                          aria-label="Início do período"
-                          onChange={(event) => {
-                            const next = event.target.value || null;
-                            setAnalysisFrom(next);
-                            if (next && analysisTo && next > analysisTo) setAnalysisTo(next);
-                          }}
-                        >
-                          {availableDays.map((day) => (
-                            <option key={`from-${day}`} value={day}>
-                              {formatDayLabel(day)}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <span className="analysis-range-sep" aria-hidden="true">
-                        →
-                      </span>
-                      <label className="analysis-picker">
-                        <span>Até</span>
-                        <select
-                          value={analysisTo ?? ""}
-                          aria-label="Fim do período"
-                          onChange={(event) => {
-                            const next = event.target.value || null;
-                            setAnalysisTo(next);
-                            if (next && analysisFrom && next < analysisFrom) {
-                              setAnalysisFrom(next);
-                            }
-                          }}
-                        >
-                          {availableDays.map((day) => (
-                            <option key={`to-${day}`} value={day}>
-                              {formatDayLabel(day)}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {alertsView === "todos" ? (
-              <>
-            <div className="alerts-analytics">
-
-              <div className="alerts-analytics-hero">
-                <TimeAllocationDonut
-                  slices={timeSlices}
-                  centerLabel="Tempo total"
-                  activeId={null}
-                  onSelect={(id: TimeSliceId) => {
-                    if (id === "moving") openInsightView("deslocamento");
-                    else if (id === "fuel") openInsightView("postos");
-                    else if (id === "hotel") openInsightView("hoteis");
-                    else if (id === "field") openInsightView("paradas");
-                  }}
-                />
-              </div>
-
-              <div className="alerts-analytics-side">
-                <div className="alerts-kpi-grid">
-                  <button
-                    type="button"
-                    className="alerts-kpi-card"
-                    onClick={() => openInsightView("deslocamento")}
-                  >
-                    <small>Deslocamento</small>
-                    <b>{formatDurationMinutes(stopInsights.totals.movingMinutes)}</b>
-                    <span>{analystNotes.movingShare.toFixed(0)}% do tempo · detalhar</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="alerts-kpi-card"
-                    onClick={() => openInsightView("postos")}
-                  >
-                    <small>Parado em postos</small>
-                    <b>{formatDurationMinutes(stopInsights.totals.fuelMinutes)}</b>
-                    <span>{stopInsights.totals.fuelTeams} equipes · detalhar</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="alerts-kpi-card"
-                    onClick={() => openInsightView("hoteis")}
-                  >
-                    <small>Parado em hotéis</small>
-                    <b>{formatDurationMinutes(stopInsights.totals.hotelMinutes)}</b>
-                    <span>{stopInsights.totals.hotelTeams} equipes · detalhar</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="alerts-kpi-card"
-                    onClick={() => openInsightView("paradas")}
-                  >
-                    <small>Atividade em campo</small>
-                    <b>{formatDurationMinutes(stopInsights.totals.fieldMinutes)}</b>
-                    <span>{analystNotes.fieldShare.toFixed(0)}% · detalhar</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="alerts-kpi-card"
-                    onClick={() => openInsightView("semParada")}
-                  >
-                    <small>Cartão sem parada</small>
-                    <b>{formatNumber(stopInsights.audit.unmatchedCount)}</b>
-                    <span>{stopInsights.audit.semParada.length} equipes · detalhar</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="alerts-kpi-card"
-                    onClick={() => openInsightView("postoSemCartao")}
-                  >
-                    <small>Posto sem cartão</small>
-                    <b>{formatNumber(stopInsights.audit.stationOnlyCount)}</b>
-                    <span>{stopInsights.audit.postoSemCartao.length} equipes · detalhar</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="alerts-kpi-card"
-                    onClick={() => openInsightView("consumo")}
-                  >
-                    <small>Consumo por equipe</small>
-                    <b>
-                      {stopInsights.audit.fleetKmPerLiter > 0
-                        ? `${formatNumber(stopInsights.audit.fleetKmPerLiter, 1)} km/L`
-                        : "—"}
-                    </b>
-                    <span>{stopInsights.audit.consumo.length} equipes com cartão · detalhar</span>
-                  </button>
-                  <article>
-                    <small>Gasto combustível</small>
-                    <b>
-                      {stopInsights.totals.spend > 0
-                        ? formatCurrency(stopInsights.totals.spend)
-                        : "—"}
-                    </b>
-                    <span>
-                      {stopInsights.totals.liters > 0
-                        ? `${formatNumber(stopInsights.totals.liters, 0)} L · ${stopInsights.totals.refillCount} txs`
-                        : "Sem cartão no recorte"}
-                    </span>
-                  </article>
-                  <article>
-                    <small>Eficiência</small>
-                    <b>
-                      {analystNotes.kmPerLiter > 0
-                        ? `${formatNumber(analystNotes.kmPerLiter, 1)} km/L`
-                        : `${formatNumber(stopInsights.totals.distanceKm, 0)} km`}
-                    </b>
-                    <span>
-                      {analystNotes.costPerKm > 0
-                        ? `${formatCurrency(analystNotes.costPerKm)}/km`
-                        : analystNotes.costPerLiter > 0
-                          ? `${formatCurrency(analystNotes.costPerLiter)}/L`
-                          : "Distância do recorte"}
-                    </span>
-                  </article>
-                </div>
-
-                <div className="alerts-analyst-notes">
-                  <strong>Resumo</strong>
-                  <p className="alerts-analyst-lead">{analystNotes.lead}</p>
-                  {analystNotes.facts.length ? (
-                    <ul>
-                      {analystNotes.facts.map((fact) => (
-                        <li key={fact.key}>
-                          {fact.view ? (
-                            <button type="button" onClick={() => openInsightView(fact.view!)}>
-                              <span>{fact.text}</span>
-                              {fact.detail ? <small>{fact.detail}</small> : null}
-                            </button>
-                          ) : (
-                            <>
-                              <span>{fact.text}</span>
-                              {fact.detail ? <small>{fact.detail}</small> : null}
-                            </>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                  ) : null}
-                  {analystNotes.caveat ? (
-                    <p className="alerts-analyst-caveat">{analystNotes.caveat}</p>
-                  ) : null}
-                </div>
-              </div>
-            </div>
-
-            <div className="alerts-views" aria-label="Visões de alertas">
-              {(
-                [
-                  ["todos", "Todos os alertas"],
-                  ["deslocamento", "Deslocamento"],
-                  ["postos", "Paradas em postos"],
-                  ["hoteis", "Paradas em hotéis"],
-                  ["paradas", "Atividade em campo"],
-                  ["menosProdutivas", "Menos produtivas"],
-                  ["foraDoCampo", "Parado fora do campo"],
-                  ["repeticao", "Repetição de região"],
-                  ["semParada", "Cartão sem parada"],
-                  ["postoSemCartao", "Posto sem cartão"],
-                  ["consumo", "Consumo"],
-                  ["hodometro", "Hodômetro e GPS"],
-                  ["jornada", "Saída e chegada"]
-                ] as const
-              ).map(([value, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  className={alertsView === value ? "active" : ""}
-                  onClick={() => openInsightView(value)}
-                >
-                  {value === "postos" ? (
-                    <Fuel size={15} />
-                  ) : value === "hoteis" ? (
-                    <BedDouble size={15} />
-                  ) : value === "paradas" || value === "menosProdutivas" || value === "foraDoCampo" ? (
-                    <Clock3 size={15} />
-                  ) : value === "deslocamento" ? (
-                    <Route size={15} />
-                  ) : value === "consumo" || value === "hodometro" ? (
-                    <Fuel size={15} />
-                  ) : value === "jornada" ? (
-                    <Clock3 size={15} />
-                  ) : value === "semParada" || value === "postoSemCartao" ? (
-                    <Fuel size={15} />
-                  ) : (
-                    <Bell size={15} />
-                  )}
-                  <span>{label}</span>
-                </button>
-              ))}
-            </div>
-
-            <div className="alerts-toolbar">
-              <label className="search-field alerts-search">
-                <Search size={17} />
-                <input
-                  type="search"
-                  placeholder="Buscar placa, equipe ou detalhe"
-                  value={alertSearch}
-                  onChange={(event) => setAlertSearch(event.target.value)}
-                />
-              </label>
-              <div className="status-filters" aria-label="Filtrar alertas por severidade">
-                {(
-                  [
-                    ["all", "Todos"],
-                    ["critical", "Críticos"],
-                    ["warning", "Alertas"],
-                    ["info", "Info"]
-                  ] as const
-                ).map(([value, label]) => (
-                  <button
-                    key={value}
-                    type="button"
-                    className={alertSeverityFilter === value ? "active" : ""}
-                    onClick={() => setAlertSeverityFilter(value)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </div>
-              </>
-            ) : null}
-
-            {alertsView === "repeticao" ? (
               <RepetitionRanking vehicles={data.vehicles} theme={theme} onCompare={startCompare} />
-            ) : alertsView === "todos" ? (
-              <div className="alerts-table" role="list">
-                {filteredAlerts.length ? (
-                  filteredAlerts.map((alert) => {
-                    const vehicle = data.vehicles.find((item) => item.id === alert.vehicleId);
-                    return (
-                      <article
-                        className={`alerts-row ${alert.severity}`}
-                        key={alert.id}
-                        role="listitem"
-                      >
-                        <span className="severity-icon">
-                          {alert.severity === "critical" ? (
-                            <AlertTriangle size={17} />
-                          ) : alert.severity === "warning" ? (
-                            <Clock3 size={17} />
-                          ) : (
-                            <Route size={17} />
-                          )}
-                        </span>
-                        <div className="alerts-row-copy">
-                          <strong>{alert.title}</strong>
-                          <span>{vehicle?.name ?? alert.vehicleId}</span>
-                          <small>{alert.detail}</small>
-                        </div>
-                        <div className="alerts-row-meta">
-                          <time dateTime={new Date(alert.occurredAt).toISOString()}>
-                            {formatEventTime(alert.occurredAt)}
-                          </time>
-                          <button type="button" onClick={() => openAlertOnMap(alert.vehicleId)}>
-                            Ver no mapa
-                          </button>
-                        </div>
-                      </article>
-                    );
-                  })
-                ) : (
-                  <div className="clear-state alerts-empty">
-                    <Bell size={28} />
-                    <strong>Nenhum alerta neste filtro</strong>
-                    <span>Ajuste a busca ou a severidade para ver outros registros.</span>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div className="insight-page" ref={insightPanelRef}>
-                <div className="insight-page-head">
-                  <button
-                    type="button"
-                    className="insight-back"
-                    onClick={() =>
-                      selectedInsight ? setInsightVehicleId(null) : openInsightView("todos")
-                    }
-                  >
-                    <ChevronLeft size={16} />
-                    {selectedInsight ? "Voltar ao ranking" : "Voltar à análise"}
-                  </button>
-                  <div className="insight-page-title">
-                    <strong>
-                      {selectedInsight
-                        ? insightVehicleLabel(selectedInsight.plate, selectedInsight.name)
-                        : `Ranking · ${insightViewLabel}`}
-                    </strong>
-                    <span>
-                      {selectedInsight
-                        ? `${insightViewLabel} · ${selectedInsight.metricLabel || formatDurationMinutes(selectedInsight.totalMinutes)} · ${selectedInsight.events?.length ?? 0} eventos`
-                          : alertsView === "jornada"
-                          ? `${insightRows.length} equipes · só dias com movimentação`
-                          : alertsView === "menosProdutivas"
-                            ? `${insightRows.length} equipes · sem movimentação não trabalhou`
-                            : alertsView === "foraDoCampo"
-                              ? `${insightRows.length} equipes · mais tempo parado em posto e hotel`
-                          : alertsView === "consumo"
-                            ? `${insightRows.length} equipes · menor km/L primeiro`
-                            : alertsView === "hodometro"
-                              ? `${insightRows.length} equipes · maior diferença entre hodômetro e GPS primeiro`
-                              : alertsView === "semParada" || alertsView === "postoSemCartao"
-                                ? `${insightRows.length} equipes no recorte · clique para abrir os registros`
-                            : `${insightRows.length} veículos · ${formatDurationMinutes(insightSliceTotal)} no recorte · clique para ver entrou/saiu`}
-                    </span>
-                  </div>
-                  <label className="search-field alerts-search insight-page-search">
-                    <Search size={17} />
-                    <input
-                      type="search"
-                      placeholder="Buscar placa, equipe ou local"
-                      value={alertSearch}
-                      onChange={(event) => setAlertSearch(event.target.value)}
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    className="insight-map-btn"
-                    onClick={selectedInsight ? exportVehicleCsv : exportRankingCsv}
-                  >
-                    <Download size={15} />
-                    Exportar CSV
-                  </button>
-                </div>
-
-            {selectedInsight ? (
-              <div className="insight-detail">
-                <div className="insight-detail-head">
-                  <div className="insight-detail-title">
-                    <strong>
-                      {alertsView === "jornada"
-                        ? "Primeira saída e última chegada"
-                        : alertsView === "hodometro"
-                          ? "Leituras de hodômetro"
-                          : alertsView === "consumo"
-                            ? "Distância, litros e consumo"
-                            : "Horários de parada e saída"}
-                    </strong>
-                    <span>
-                      {selectedInsight.durationMinutes > 0
-                        ? `Maior bloco ${formatDurationMinutes(selectedInsight.durationMinutes)}`
-                        : "Eventos do período"}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    className="insight-map-btn"
-                    onClick={() => openAlertOnMap(selectedInsight.vehicleId)}
-                  >
-                    Ver no mapa
-                  </button>
-                </div>
-
-                <div className="insight-events" role="list">
-                  {(selectedInsight.events ?? []).length ? (
-                    (selectedInsight.events ?? []).map((event, index) => (
-                      <article
-                        className="insight-event-row"
-                        key={`${selectedInsight.vehicleId}-${event.arrivedAt}-${index}`}
-                        role="listitem"
-                      >
-                        <div className="insight-event-place">
-                          <strong>{event.placeName}</strong>
-                          <span>
-                            {event.kind === "moving-day"
-                              ? formatDayLabel(event.day)
-                              : event.day
-                                ? formatDayLabel(event.day)
-                                : "—"}
-                            {event.liters && event.liters > 0
-                              ? ` · ${event.liters.toLocaleString("pt-BR", {
-                                  maximumFractionDigits: 1
-                                })} L`
-                              : ""}
-                          </span>
-                        </div>
-                        <div className="insight-event-times">
-                          {event.kind === "moving-day" ? (
-                            alertsView === "consumo" ? (
-                              <>
-                                <span>
-                                  <small>Leitura</small>
-                                  <b>{event.placeName}</b>
-                                </span>
-                                <span>
-                                  <small>Consumo</small>
-                                  <b>{selectedInsight.metricLabel || "—"}</b>
-                                </span>
-                              </>
-                            ) : (
-                              <>
-                                <span>
-                                  <small>Dia</small>
-                                  <b>{formatDayLabel(event.day)}</b>
-                                </span>
-                                <span>
-                                  <small>Tempo</small>
-                                  <b>{formatDurationMinutes(event.durationMinutes)}</b>
-                                </span>
-                              </>
-                            )
-                          ) : event.kind === "shift" ? (
-                            <>
-                              <span>
-                                <small>Saída</small>
-                                <b>{formatEventTime(event.arrivedAt)}</b>
-                              </span>
-                              <span>
-                                <small>Chegada</small>
-                                <b>{formatEventTime(event.departedAt)}</b>
-                              </span>
-                            </>
-                          ) : event.kind === "odometer" ? (
-                            <>
-                              <span>
-                                <small>Cartão</small>
-                                <b>{formatEventTime(event.arrivedAt)}</b>
-                              </span>
-                              <span>
-                                <small>Hodômetro</small>
-                                <b>{event.placeName.split("hodômetro ").at(-1) || event.placeName}</b>
-                              </span>
-                            </>
-                          ) : event.kind === "refill" ? (
-                            <>
-                              <span>
-                                <small>Cartão</small>
-                                <b>{formatEventTime(event.arrivedAt)}</b>
-                              </span>
-                              <span>
-                                <small>Litros</small>
-                                <b>
-                                  {event.liters && event.liters > 0
-                                    ? `${event.liters.toLocaleString("pt-BR", {
-                                        maximumFractionDigits: 1
-                                      })} L`
-                                    : "—"}
-                                </b>
-                              </span>
-                            </>
-                          ) : (
-                            <>
-                              <span>
-                                <small>Entrou</small>
-                                <b>{formatEventTime(event.arrivedAt)}</b>
-                              </span>
-                              <span>
-                                <small>Saiu</small>
-                                <b>{formatEventTime(event.departedAt)}</b>
-                              </span>
-                              <span>
-                                <small>Duração</small>
-                                <b>{formatDurationMinutes(event.durationMinutes)}</b>
-                              </span>
-                              {event.countedMinutes != null &&
-                              event.countedMinutes !== event.durationMinutes ? (
-                                <span>
-                                  <small>No recorte</small>
-                                  <b>{formatDurationMinutes(event.countedMinutes)}</b>
-                                </span>
-                              ) : null}
-                            </>
-                          )}
-                        </div>
-                        {event.day
-                          ? (() => {
-                              const traceVehicle = findTraceVehicle(
-                                selectedInsight.vehicleId,
-                                selectedInsight.plate
-                              );
-                              const label = traceVehicle
-                                ? `Ver percurso do veículo em ${formatDayLabel(event.day)}`
-                                : "Placa fora do relatório de GPS: sem percurso para exibir";
-                              return (
-                                <button
-                                  type="button"
-                                  className="insight-trace-btn"
-                                  title={label}
-                                  aria-label={label}
-                                  disabled={!traceVehicle}
-                                  onClick={() =>
-                                    openEventTrace(
-                                      selectedInsight.vehicleId,
-                                      selectedInsight.plate,
-                                      event.day
-                                    )
-                                  }
-                                >
-                                  <CarFront size={18} aria-hidden="true" />
-                                </button>
-                              );
-                            })()
-                          : null}
-                      </article>
-                    ))
-                  ) : (
-                    <div className="clear-state alerts-empty">
-                      <Clock3 size={28} />
-                      <strong>Sem eventos detalhados</strong>
-                      <span>Não há horários de entrada/saída para este veículo nesta fatia.</span>
-                    </div>
-                  )}
-                </div>
-
-                <form
-                  className="insight-orientation"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    saveOrientation();
-                  }}
-                >
-                  <strong>Registrar orientação</strong>
-                  <textarea
-                    value={orientationDraft}
-                    onChange={(event) => setOrientationDraft(event.target.value)}
-                    placeholder="O que foi orientado, combinado ou justificado nesta equipe"
-                    rows={3}
-                  />
-                  <button type="submit" disabled={!orientationDraft.trim()}>
-                    Salvar orientação
-                  </button>
-                  {vehicleOrientations.length ? (
-                    <ul>
-                      {vehicleOrientations.map((item) => (
-                        <li key={item.id}>
-                          <time dateTime={new Date(item.createdAt).toISOString()}>
-                            {formatEventTime(item.createdAt)}
-                          </time>
-                          <span>{item.note}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <small>Nenhuma orientação registrada para esta equipe nesta fatia.</small>
-                  )}
-                </form>
-              </div>
-            ) : (
-              <div className="alerts-table insight-ranking" role="list">
-                {insightRows.length ? (
-                  insightRows.map((row, index) => {
-                    const share =
-                      insightSliceTotal > 0
-                        ? (row.totalMinutes / insightSliceTotal) * 100
-                        : 0;
-                    return (
-                      <article
-                        className={`alerts-row insight-row is-clickable ${
-                          alertsView === "postos"
-                            ? "fuel"
-                            : alertsView === "hoteis"
-                              ? "hotel"
-                              : alertsView === "deslocamento"
-                                ? "moving"
-                                : "warning"
-                        }`}
-                        key={`${alertsView}-${row.vehicleId}`}
-                        role="listitem"
-                        onClick={() => setInsightVehicleId(row.vehicleId)}
-                        onKeyDown={(event) => {
-                          if (event.key === "Enter" || event.key === " ") {
-                            event.preventDefault();
-                            setInsightVehicleId(row.vehicleId);
-                          }
-                        }}
-                        tabIndex={0}
-                      >
-                        <span className="insight-rank">{index + 1}</span>
-                        <div className="alerts-row-copy">
-                          <strong>
-                            {insightVehicleLabel(row.plate, row.name)}
-                          </strong>
-                          <span>{insightViewLabel}</span>
-                          <small>
-                            {row.placeName}
-                            {alertsView === "postos" && row.liters && row.liters > 0
-                              ? ` · ${row.liters.toLocaleString("pt-BR", {
-                                  maximumFractionDigits: 1
-                                })} L`
-                              : ""}
-                            {row.durationMinutes > 0
-                              ? ` · maior ${formatDurationMinutes(row.durationMinutes)}`
-                              : ""}
-                            {` · ${row.events?.length || row.stopCount} eventos`}
-                            {share > 0 ? ` · ${share.toFixed(1)}% da fatia` : ""}
-                          </small>
-                        </div>
-                        <div className="alerts-row-meta">
-                          <strong className="insight-total">
-                            {row.metricLabel || formatDurationMinutes(row.totalMinutes)}
-                          </strong>
-                          <button
-                            type="button"
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              openAlertOnMap(row.vehicleId);
-                            }}
-                          >
-                            Ver no mapa
-                          </button>
-                        </div>
-                      </article>
-                    );
-                  })
-                ) : (
-                  <div className="clear-state alerts-empty">
-                    {alertsView === "postos" ? (
-                      <Fuel size={28} />
-                    ) : alertsView === "hoteis" ? (
-                      <BedDouble size={28} />
-                    ) : alertsView === "deslocamento" ? (
-                      <Route size={28} />
-                    ) : (
-                      <Clock3 size={28} />
-                    )}
-                    <strong>
-                      {alertsView === "postos"
-                        ? "Nenhuma parada em posto encontrada"
-                        : alertsView === "hoteis"
-                          ? "Nenhuma parada em hotel encontrada"
-                            : alertsView === "deslocamento"
-                              ? "Nenhum deslocamento encontrado"
-                              : alertsView === "semParada"
-                                ? "Nenhum abastecimento sem parada"
-                                : alertsView === "postoSemCartao"
-                                  ? "Nenhuma parada em posto sem cartão"
-                                  : alertsView === "consumo"
-                                    ? "Nenhum consumo para calcular"
-                                    : alertsView === "hodometro"
-                                      ? "Sem duas leituras de hodômetro"
-                                      : alertsView === "jornada"
-                                        ? "Nenhuma equipe se movimentou no recorte"
-                                        : alertsView === "menosProdutivas"
-                                          ? "Nenhuma equipe no recorte"
-                                          : alertsView === "foraDoCampo"
-                                            ? "Nenhuma parada fora do campo"
-                                            : "Nenhuma atividade em campo encontrada"}
-                    </strong>
-                    <span>
-                      {alertsView === "postos"
-                        ? "Usa cartão de combustível e proximidade GPS com postos."
-                        : alertsView === "hoteis"
-                          ? "A correlação usa proximidade GPS com hotéis do mapa."
-                          : alertsView === "deslocamento"
-                            ? "Soma o tempo em movimento reportado por equipe no recorte."
-                            : alertsView === "semParada"
-                              ? "Lista o cartão quando o GPS não registra parada no horário do abastecimento."
-                              : alertsView === "postoSemCartao"
-                                ? "Paradas no posto sem transação do cartão no mesmo horário."
-                                : alertsView === "consumo"
-                                  ? "Divide a distância do GPS pelos litros do cartão em cada equipe."
-                                  : alertsView === "hodometro"
-                                    ? "A diferença aparece quando a equipe tem pelo menos dois abastecimentos com hodômetro."
-                                    : alertsView === "jornada"
-                                      ? "Marca a primeira saída e a última chegada só nos dias em que o carro se movimentou."
-                                      : alertsView === "menosProdutivas"
-                                        ? "Sem movimentação, a equipe não trabalhou no dia. Depois vem o menor tempo em campo."
-                                        : alertsView === "foraDoCampo"
-                                          ? "Soma o tempo parado em posto e em hotel."
-                                          : "Paradas fora de posto/hotel entram como atividade em campo."}
-                    </span>
-                  </div>
-                )}
-              </div>
-            )}
-              </div>
-            )}
-
-          </section>
+            </section>
+          ) : (
+            <Suspense fallback={<GateLoader label="Abrindo os alertas" />}>
+              <AlertsPage
+                view={alertsView}
+                onView={setAlertsView}
+                inbox={alertInbox}
+                seen={seenAlerts}
+                onSeen={saveSeenAlerts}
+                now={data.generatedAt}
+                insights={stopInsights}
+                error={error}
+                onRetry={() => void loadDashboard()}
+                waiting={!data.vehicles.length || ((loading || refreshing) && (selectedDay === null ? data.source === "import" && trackceoLive : data.selectedDay !== selectedDay))}
+                loading={analysisScope !== "day" && (rangeLoading || !rangeAnalytics)}
+                failed={analysisScope !== "day" && rangeFailed}
+                onRetryPeriod={() => setRangeTry((count) => count + 1)}
+                placesReady={rangeAnalytics?.placesReady !== false}
+                vehicles={data.vehicles}
+                onMap={openAlertOnMap}
+                onTrace={openEventTrace}
+                period={{
+                  days: availableDays,
+                  months: availableMonths,
+                  day: selectedDay ?? (data.source === "import" && !loading && !refreshing ? (data.selectedDay ?? null) : null),
+                  liveAvailable: trackceoLive,
+                  onDay: switchMapDay,
+                  scope: analysisScope,
+                  onScope: setAnalysisScope,
+                  from: analysisFrom,
+                  to: analysisTo,
+                  onRange: (from, to) => {
+                    setAnalysisFrom(from);
+                    setAnalysisTo(to);
+                  },
+                  month: analysisMonth,
+                  onMonth: setAnalysisMonth
+                }}
+              />
+            </Suspense>
+          )
         ) : (
           <>
         {error && (

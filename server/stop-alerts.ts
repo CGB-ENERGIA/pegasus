@@ -10,8 +10,6 @@ const MIN = 60_000;
 const HOUR = 60 * MIN;
 const ALERT_FROM_MIN = 30;
 const CRITICAL_FROM_MIN = 180;
-const MAX_STOP_ALERTS = 80;
-const MAX_ALERTS = 120;
 
 /** Paradas prolongadas de um dia do histórico: só dentro da jornada, sem o almoço e fora da obra programada. */
 export function historyStopAlerts(vehicles: Vehicle[], day: string, now: number, worksOf: WorksOf = () => null): OperationAlert[] {
@@ -55,7 +53,7 @@ export function liveStopAlertable(now: number, stoppedMinutes: number): boolean 
   return !looksLikeLunch;
 }
 
-/** Alertas do painel refeitos com a programação do dia: fora da obra primeiro na disputa pelas vagas. */
+/** Alertas do painel refeitos com a programação do dia. */
 export function alertsWithPlan(dashboard: DashboardData, day: string, now: number, worksOf: WorksOf): OperationAlert[] {
   if (dashboard.source === "trackceo") {
     const vehicles = new Map(dashboard.vehicles.map((vehicle) => [vehicle.id, vehicle]));
@@ -71,10 +69,7 @@ export function alertsWithPlan(dashboard: DashboardData, day: string, now: numbe
     });
   }
 
-  const stops = historyStopAlerts(dashboard.vehicles, day, now, worksOf);
-  const outside = stops.filter((alert) => alert.title === "Parada fora da programação");
-  const others = stops.filter((alert) => alert.title !== "Parada fora da programação");
-  const kept = [...outside, ...others].slice(0, MAX_STOP_ALERTS);
+  // Sem corte: a lista já foi limitada às 80 mais recentes, e as paradas mais longas do dia sumiam.
   const rest = dashboard.alerts.filter((alert) => !alert.id.startsWith("stop-"));
-  return [...rest, ...kept].sort((a, b) => b.occurredAt - a.occurredAt).slice(0, MAX_ALERTS);
+  return [...rest, ...historyStopAlerts(dashboard.vehicles, day, now, worksOf)].sort((a, b) => b.occurredAt - a.occurredAt);
 }

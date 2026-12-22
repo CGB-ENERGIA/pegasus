@@ -16,10 +16,9 @@ export interface SavedCompare {
 /** Páginas que voltam ao recarregar. As gavetas (equipes, histórico, análises, configurações) abrem de novo só quando o usuário pedir. */
 export const PAGES = ["operacao", "controle", "alertas"] as const;
 export const ALERTS_VIEWS = [
-  "todos", "deslocamento", "postos", "hoteis", "paradas", "semParada", "postoSemCartao",
+  "todos", "resumo", "deslocamento", "postos", "hoteis", "paradas", "semParada", "postoSemCartao",
   "consumo", "hodometro", "jornada", "menosProdutivas", "foraDoCampo", "repeticao"
 ] as const;
-export const ALERT_SEVERITIES = ["all", "critical", "warning", "info"] as const;
 export const ANALYSIS_SCOPES = ["day", "range", "month"] as const;
 export const TIME_RANGES = ["today", "4h", "1h"] as const;
 
@@ -52,9 +51,8 @@ export interface ViewState {
   sidebarOpen: boolean | null;
   /** Página em que o usuário estava. */
   page: (typeof PAGES)[number];
-  /** Página de Alertas: o recorte escolhido, a severidade e o período da análise. */
+  /** Página de Alertas: a aba ou análise escolhida e o período da análise. */
   alertsView: (typeof ALERTS_VIEWS)[number];
-  alertSeverity: (typeof ALERT_SEVERITIES)[number];
   analysisScope: (typeof ANALYSIS_SCOPES)[number];
   analysisFrom: string | null;
   analysisTo: string | null;
@@ -86,7 +84,6 @@ export const DEFAULT_VIEW: ViewState = {
   sidebarOpen: null,
   page: "operacao",
   alertsView: "todos",
-  alertSeverity: "all",
   analysisScope: "day",
   analysisFrom: null,
   analysisTo: null,
@@ -161,7 +158,6 @@ export function parseViewState(raw: string | null): ViewState {
     sidebarOpen: typeof d.sidebarOpen === "boolean" ? d.sidebarOpen : null,
     page,
     alertsView: pick(d.alertsView, ALERTS_VIEWS, DEFAULT_VIEW.alertsView),
-    alertSeverity: pick(d.alertSeverity, ALERT_SEVERITIES, DEFAULT_VIEW.alertSeverity),
     analysisScope: pick(d.analysisScope, ANALYSIS_SCOPES, DEFAULT_VIEW.analysisScope),
     analysisFrom: dateText(d.analysisFrom, /^\d{4}-\d{2}-\d{2}$/),
     analysisTo: dateText(d.analysisTo, /^\d{4}-\d{2}-\d{2}$/),

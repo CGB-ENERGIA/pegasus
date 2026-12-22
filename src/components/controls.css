@@ -93,10 +93,6 @@
 .compact-button,
 .menu-toggle-button,
 .op-side__handle,
-.insight-back,
-.insight-map-btn,
-.insight-orientation button,
-.alerts-row-meta button,
 .settings-actions button,
 .settings-form button[type="button"],
 .error-banner button,
@@ -121,10 +117,6 @@
 .compact-button:hover,
 .menu-toggle-button:hover,
 .op-side__handle:hover,
-.insight-back:hover,
-.insight-map-btn:hover,
-.insight-orientation button:hover:not(:disabled),
-.alerts-row-meta button:hover,
 .settings-actions button:hover:not(:disabled),
 .settings-form button[type="button"]:hover:not(:disabled),
 .error-banner button:hover,
@@ -137,10 +129,6 @@
   border-color: var(--border-hover);
 }
 
-.alerts-row-meta button,
-.insight-orientation button,
-.insight-back,
-.insight-map-btn,
 .team-control__message button,
 .error-banner button {
   padding: 0 14px;
@@ -226,8 +214,7 @@
 /* ---------- Opções lado a lado e camadas ---------- */
 
 .segmented,
-.layer-group,
-.analysis-scope {
+.layer-group {
   display: inline-flex;
   flex: none;
   gap: 0;
@@ -239,8 +226,7 @@
 }
 
 .segmented button,
-.layer-toggle,
-.analysis-scope button {
+.layer-toggle {
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -260,14 +246,12 @@
 }
 
 .segmented button + button,
-.layer-toggle + .layer-toggle,
-.analysis-scope button + button {
+.layer-toggle + .layer-toggle {
   box-shadow: inset 1px 0 var(--asphalt-700);
 }
 
 .segmented button:hover,
-.layer-toggle:hover,
-.analysis-scope button:hover {
+.layer-toggle:hover {
   color: var(--chalk);
   background: rgb(var(--ink-rgb) / 0.05);
 }
@@ -276,9 +260,7 @@
   color: var(--chalk);
 }
 
-.segmented button[aria-pressed="true"],
-.analysis-scope button.active,
-.analysis-scope button[aria-selected="true"] {
+.segmented button[aria-pressed="true"] {
   color: var(--selected-text);
   background: var(--selected-bg);
 }
@@ -306,30 +288,6 @@
   transform: rotate(45deg);
 }
 
-/* ---------- Selecionado: chips, contadores e filtros ---------- */
-
-.alerts-views button,
-.status-filters button {
-  min-height: var(--control);
-  padding: 0 12px;
-  color: var(--chalk-muted);
-  font-size: 13px;
-  font-weight: 550;
-  background: transparent;
-  border: 1px solid var(--asphalt-700);
-  border-radius: var(--control-radius);
-  transition: background 160ms var(--ease), border-color 160ms var(--ease), color 160ms var(--ease);
-}
-
-.alerts-views button:hover,
-.status-filters button:hover {
-  color: var(--chalk);
-  background: rgb(var(--ink-rgb) / 0.05);
-  border-color: var(--control-line);
-}
-
-.alerts-views button.active,
-.status-filters button.active,
 .op-counter[aria-pressed="true"],
 .op-tag,
 .op-select[data-active="true"] select {
@@ -406,9 +364,9 @@
 }
 
 .op-select select,
-.analysis-picker select,
 .team-control__filters select,
-.repetition__select select {
+.repetition__select select,
+.alerts-select select {
   width: 100%;
   height: var(--control);
   min-height: var(--control);
@@ -428,18 +386,18 @@
   transition: border-color 160ms var(--ease), background-color 160ms var(--ease);
 }
 
-.analysis-picker select,
 .team-control__filters select,
-.repetition__select select {
+.repetition__select select,
+.alerts-select select {
   width: auto;
   height: var(--control-field);
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%239a8f92' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2.5 4.5 3.5 3.5 3.5-3.5'/%3E%3C/svg%3E");
 }
 
 .op-select select:hover:not(:disabled),
-.analysis-picker select:hover,
 .team-control__filters select:hover,
-.repetition__select select:hover {
+.repetition__select select:hover,
+.alerts-select select:hover {
   background-color: var(--asphalt-800);
   border-color: var(--border-hover);
 }
@@ -485,34 +443,28 @@
 /* Navegador novo: a lista aberta também é do Pegasus. Nos outros, abre a do sistema. */
 @supports (appearance: base-select) {
   .op-select select,
-  .analysis-picker select,
   .team-control__filters select {
     display: inline-block;
     line-height: calc(var(--control) - 2px);
   }
 
-  .analysis-picker select,
   .team-control__filters select {
     line-height: calc(var(--control-field) - 2px);
   }
 
   .op-select select,
   .op-select select::picker(select),
-  .analysis-picker select,
-  .analysis-picker select::picker(select),
   .team-control__filters select,
   .team-control__filters select::picker(select) {
     appearance: base-select;
   }
 
   .op-select select::picker-icon,
-  .analysis-picker select::picker-icon,
   .team-control__filters select::picker-icon {
     display: none;
   }
 
   .op-select select::picker(select),
-  .analysis-picker select::picker(select),
   .team-control__filters select::picker(select) {
     max-height: 320px;
     margin-block: 6px;
@@ -527,7 +479,6 @@
   }
 
   .op-select option,
-  .analysis-picker option,
   .team-control__filters option {
     display: flex;
     align-items: center;
@@ -541,8 +492,6 @@
 
   .op-select option:hover,
   .op-select option:focus-visible,
-  .analysis-picker option:hover,
-  .analysis-picker option:focus-visible,
   .team-control__filters option:hover,
   .team-control__filters option:focus-visible {
     background: var(--asphalt-800);
@@ -550,14 +499,12 @@
   }
 
   .op-select option:checked,
-  .analysis-picker option:checked,
   .team-control__filters option:checked {
     color: var(--selected-text);
     background: var(--selected-bg);
   }
 
   .op-select option::checkmark,
-  .analysis-picker option::checkmark,
   .team-control__filters option::checkmark {
     width: 7px;
     height: 7px;
