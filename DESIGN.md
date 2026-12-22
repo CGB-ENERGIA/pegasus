@@ -254,3 +254,13 @@ Corners are contained and practical: 6px for controls, menus, and compact summar
 - **Don't** use pills for ordinary rectangular controls or containers.
 - **Don't** add ornamental textures, gradients, or oversized display typography.
 - **Don't** expose a status using color as its only signal.
+
+## Login: "A Decolagem"
+
+The login is the one expressive surface in Pegasus; everything after it returns to the operate rules above. It is always nocturnal, regardless of the chosen theme, and uses fixed colors in `src/auth/auth.css`.
+
+- **Scene:** a live Three.js scene (`src/auth/scene/`), loaded only on the login. The brand mark is rebuilt from its 66 facets; the wine diamond is the gate; wine light trails are vehicles on the city grid.
+- **State is the animation:** one diamond facet lights per typed character, a refused password shatters and rebuilds the mark, an accepted one opens the gate onto the real system. Every state also has text.
+- **Layout is CSS:** `.login-hero` and `.login-gate` reserve the places; the scene measures them. Change position and size there, not in the scene.
+- **Glow stays wine.** Trails and lit facets must read as wine, never neon pink; the mark stays the brightest object.
+- **Never in the way:** the field works before the scene loads, any click or key skips the exit, and reduced motion or missing WebGL2 gets the still version of the same composition.
