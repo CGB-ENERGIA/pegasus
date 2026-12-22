@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import maplibregl, { LngLatBounds, type ExpressionSpecification, type GeoJSONSource, type Map } from "maplibre-gl";
 import { MapRuler } from "./MapRuler";
 import { ALERT_BLINK_MS, ALERT_BLINK_LEVELS, ALERT_RED, ALERT_RING, alertOpacityExpression, blinkLevel, hasLostSignal } from "../map/vehicle-alert";
+import { TRAIL_PULSE, trailFeatures, trailGradient } from "../map/trail";
 import { paintStreets } from "../map/street-map";
 import { fleetFrame } from "../map/fleet-frame";
 import { GROUP_INK, groupIcon, serveGroupIcons } from "../map/group-icon";
@@ -733,6 +734,10 @@ async function installOperationalLayers(map: Map) {
     }
     if (map.getSource("vehicles")) map.removeSource("vehicles");
   }
+  if (!map.getSource("vehicle-trails")) {
+    // lineMetrics: sem ele o MapLibre não sabe em que ponto da linha está, e a luz não tem começo nem fim.
+    map.addSource("vehicle-trails", { type: "geojson", data: empty, lineMetrics: true });
+  }
   if (!map.getSource("vehicle-groups")) {
     map.addSource("vehicle-groups", { type: "geojson", data: empty });
   }
@@ -1236,6 +1241,30 @@ async function installOperationalLayers(map: Map) {
   });
   applyRoutePaint(map);
 
+  // Rastro de luz de quem está em movimento, por baixo dos veículos: um brilho largo e o traço.
+  add({
+    id: "vehicle-trail-glow",
+    type: "line",
+    source: "vehicle-trails",
+    layout: { "line-cap": "round", "line-join": "round" },
+    paint: {
+      "line-width": ["interpolate", ["linear"], ["zoom"], 6, 7, 12, 14],
+      "line-blur": ["interpolate", ["linear"], ["zoom"], 6, 6, 12, 12],
+      "line-opacity": 0.5,
+      "line-gradient": trailGradient("dark") as ExpressionSpecification
+    }
+  });
+  add({
+    id: "vehicle-trail",
+    type: "line",
+    source: "vehicle-trails",
+    layout: { "line-cap": "round", "line-join": "round" },
+    paint: {
+      "line-width": ["interpolate", ["linear"], ["zoom"], 6, 2.2, 12, 4],
+      "line-gradient": trailGradient("dark") as ExpressionSpecification
+    }
+  });
+
   // Frota por último (acima de postos/paradas).
   // Anel de pulso vermelho em volta do veículo sem sinal (animado por um temporizador no componente).
   add({
@@ -1283,7 +1312,8 @@ async function installOperationalLayers(map: Map) {
         "fleet-car-service",
         "fleet-car-offline"
       ],
-      "icon-size": ["case", ["get", "selected"], 0.92, 0.72],
+      // Sem comunicação recua: quem está rodando é que precisa saltar aos olhos.
+      "icon-size": ["case", ["get", "selected"], 0.92, ["==", ["get", "icon"], "offline"], 0.62, 0.72],
       "icon-rotate": ["coalesce", ["get", "heading"], 0],
       "icon-rotation-alignment": "map",
       "icon-pitch-alignment": "map",
@@ -1291,7 +1321,7 @@ async function installOperationalLayers(map: Map) {
       "icon-ignore-placement": true,
       "icon-anchor": "center"
     },
-    paint: { "icon-opacity": ["case", ["==", ["get", "dim"], 1], 0.28, 1] }
+    paint: { "icon-opacity": ["case", ["==", ["get", "dim"], 1], 0.28, ["all", ["==", ["get", "icon"], "offline"], ["!", ["get", "selected"]], ["!", ["get", "alert"]]], 0.72, 1] }
   });
   // Veículo sem comunicação: triângulo de alerta ao lado dele (o piscar vem de um temporizador no componente).
   add({
@@ -1392,6 +1422,13 @@ interface FleetPoint extends FleetSpot {
   };
 }
 
+function paintTrail(map: Map, tone: Theme, phase?: number) {
+  if (!map.getLayer("vehicle-trail") || !map.getLayer("vehicle-trail-glow")) return;
+  const gradient = trailGradient(tone, phase) as ExpressionSpecification;
+  map.setPaintProperty("vehicle-trail", "line-gradient", gradient);
+  map.setPaintProperty("vehicle-trail-glow", "line-gradient", gradient);
+}
+
 /** Folga ao enquadrar a frota: em cima ficam os filtros; embaixo, a legenda. */
 const fleetPadding = (map: Map) => {
   const { clientHeight, clientWidth } = map.getContainer();
@@ -1452,6 +1489,7 @@ export function OperationsMap({
   const fleetRef = useRef<FleetPoint[]>([]);
   const groupsRef = useRef<FleetGroup<FleetPoint>[]>([]);
   const groupZoomRef = useRef(Number.NaN);
+  const trailCountRef = useRef(0);
   const basesRef = useRef(bases);
   basesRef.current = bases;
   const highlightRef = useRef(highlightIds);
@@ -1467,6 +1505,12 @@ export function OperationsMap({
       ? { groups: [], singles: fleetRef.current }
       : groupVehicles(fleetRef.current, basesRef.current, zoom);
     groupsRef.current = groups;
+    // Com um veículo escolhido o mapa já mostra o percurso inteiro dele.
+    const lit = highlightRef.current;
+    const trails = selectedId ? [] : trailFeatures(vehiclesRef.current.filter((vehicle) => !lit || lit.has(vehicle.id)));
+    trailCountRef.current = trails.length;
+    (map.getSource("vehicle-trails") as GeoJSONSource | undefined)?.setData({ type: "FeatureCollection", features: trails });
+    paintTrail(map, tone);
     (map.getSource("vehicles") as GeoJSONSource).setData({
       type: "FeatureCollection",
       features: singles.map((point) => point.feature)
@@ -1523,8 +1567,9 @@ export function OperationsMap({
     // Só em desenvolvimento: permite inspecionar o mapa no console e nos testes no navegador.
     if (import.meta.env.DEV) (window as unknown as { __pegasusMap?: Map }).__pegasusMap = map;
 
-    const markUserMove = () => {
-      userMovedMap.current = true;
+    // Enquadramento automático também dispara estes eventos, mas sem gesto: não pode travar o próximo enquadramento.
+    const markUserMove = (event: { originalEvent?: unknown }) => {
+      if (event.originalEvent) userMovedMap.current = true;
     };
     map.on("dragstart", markUserMove);
     map.on("zoomstart", markUserMove);
@@ -1637,6 +1682,7 @@ export function OperationsMap({
         new LngLatBounds([first.longitude, first.latitude], [first.longitude, first.latitude])
       );
       const fit = map.cameraForBounds(bounds, { padding: 90, maxZoom: 16 });
+      userMovedMap.current = true;
       map.easeTo({
         center: bounds.getCenter(),
         zoom: Math.max(split, fit?.zoom ?? split),
@@ -1877,6 +1923,19 @@ export function OperationsMap({
     lastFitId.current = null;
   }, [selectedId]);
 
+  // Um pulso de luz percorre os rastros de tempos em tempos. Sem rastro ou com a aba escondida, nada é redesenhado.
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let elapsed = 0;
+    const timer = window.setInterval(() => {
+      elapsed = (elapsed + TRAIL_PULSE.stepMs) % TRAIL_PULSE.everyMs;
+      if (elapsed > TRAIL_PULSE.runMs + TRAIL_PULSE.stepMs || document.hidden || !trailCountRef.current) return;
+      const map = mapRef.current;
+      if (map) paintTrail(map, paintThemeFor(basemapRef.current), elapsed / TRAIL_PULSE.runMs);
+    }, TRAIL_PULSE.stepMs);
+    return () => window.clearInterval(timer);
+  }, []);
+
   // Alerta dos veículos sem comunicação: o triângulo pisca em vermelho (aceso/apagado, com transição suave) e um anel
   // vermelho nasce junto do veículo e se expande a cada piscada.
   useEffect(() => {
@@ -2112,10 +2171,11 @@ export function OperationsMap({
           const panelWide = window.innerWidth >= 900;
           map.fitBounds(bounds, {
             padding: {
-              top: 96,
-              right: 80,
-              bottom: 120,
-              left: panelWide ? 360 : 48
+              // O cartão do veículo fica à direita: a rota inteira cabe ao lado dele.
+              top: 140,
+              right: panelWide ? 500 : 60,
+              bottom: 80,
+              left: panelWide ? 80 : 48
             },
             maxZoom: 12.2,
             duration: reducedMotion ? 0 : 650
@@ -2275,6 +2335,8 @@ export function OperationsMap({
     );
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     map.fitBounds(bounds, { padding: 90, maxZoom: focus.close ? 14.5 : 12.5, duration: reducedMotion ? 0 : 600 });
+    // Ponto escolhido por alguém: o mapa fica nele.
+    userMovedMap.current = true;
   }, [focus?.latitude, focus?.longitude, focus?.label, focus?.close, focus?.key, selectedId, layersEpoch]);
 
   useEffect(() => {

@@ -87,6 +87,9 @@ export interface Hotel {
   longitude: number;
 }
 
+/** Onde o veículo esteve há pouco: [longitude, latitude, instante]. */
+export type TrailPoint = [number, number, number];
+
 export interface Vehicle {
   id: string;
   imei: string;
@@ -104,6 +107,8 @@ export interface Vehicle {
   distanceTodayKm: number;
   /** O hodômetro da TrackCEO falhou neste dia: o km foi medido pelo GPS. */
   distanceByGps?: boolean;
+  /** Caminho dos últimos minutos, só no painel ao vivo. */
+  trail?: TrailPoint[];
   route: Coordinate[];
   stops: StopPoint[];
   repeatedSegments: number;

@@ -1043,6 +1043,19 @@ button {
   cursor: wait;
 }
 
+/* Situação do percurso: idade do que está na tela, demora ou falha da consulta. */
+.trace-note {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  align-items: center;
+  margin: 8px 0 0;
+  color: var(--chalk-muted);
+  font-size: 12px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+
 .playback-scrub {
   display: grid;
   min-width: 0;

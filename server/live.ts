@@ -1,5 +1,6 @@
 import type { DashboardData } from "../src/types";
-import { getJson, onVercel, putJson } from "./storage";
+import { withTrails } from "../src/map/trail";
+import { getJson, onVercel, putJson, store } from "./storage";
 import { refreshTodayKm, withTodayKm } from "./today-movement";
 import { getTrackceoDashboard, isApiOwner } from "./trackceo";
 
@@ -27,7 +28,9 @@ let inflight: Promise<DashboardData> | null = null;
 export async function refreshLiveDashboard(): Promise<DashboardData> {
   inflight ??= getTrackceoDashboard()
     .then(async (raw) => {
-      const value = await withTodayKm(raw);
+      // A tarefa agendada pode começar sem memória: o rastro continua do que ela gravou na volta anterior.
+      const before = memory?.value ?? (onVercel ? (await getJson<StoredLive>(LIVE_KEY).catch(() => null))?.dashboard : null);
+      const value = await withTodayKm({ ...raw, vehicles: withTrails(before?.vehicles ?? null, raw.vehicles, Date.now()) });
       const savedAt = Date.now();
       memory = { value, savedAt, checkedAt: savedAt };
       if (onVercel) {
@@ -52,7 +55,8 @@ export async function getLiveDashboard(): Promise<DashboardData> {
   if (isApiOwner()) {
     const value = memory && Date.now() - memory.savedAt < OWNER_CACHE_MS ? memory.value : await refreshLiveDashboard();
     // Local: o km de hoje é calculado em segundo plano. No Vercel quem chama é a tarefa agendada, com prazo.
-    if (!onVercel) void refreshTodayKm(value).catch(() => undefined);
+    // Se o local usa o armazenamento da produção, a tarefa de lá já calcula: repetir aqui estoura o limite da conta.
+    if (!onVercel && store.kind === "fs") void refreshTodayKm(value).catch(() => undefined);
     return withTodayKm(value);
   }
 

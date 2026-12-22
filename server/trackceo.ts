@@ -132,6 +132,12 @@ let lastCallAt = 0;
  */
 let callGapMs = 900;
 
+/** Espera antes de insistir quando a conta está no limite; null = desistir (acabaram as tentativas ou o prazo). */
+export function retryWait(attempt: number, now: number, deadlineAt = Number.POSITIVE_INFINITY) {
+  const wait = 1000 * (attempt + 1);
+  return attempt < RATE_LIMIT_RETRIES && now + wait < deadlineAt ? wait : null;
+}
+
 function isRateLimited(payload: { code: number; message?: string }) {
   return payload.code === 10009 || /TPS limit|too frequen/i.test(payload.message ?? "");
 }
@@ -139,27 +145,32 @@ function isRateLimited(payload: { code: number; message?: string }) {
 /**
  * GET na Open API com token. Espaça as chamadas (ritmo adaptativo ao limite de requisições),
  * repete se houver limite de taxa e renova o token se ele foi invalidado (um novo token, pedido
- * por outro processo, invalida o anterior).
+ * por outro processo, invalida o anterior). Com `deadlineAt`, desiste no prazo em vez de insistir:
+ * é o caso de quem abriu um veículo e está esperando na tela.
  */
 async function apiGet<T extends { code: number; message?: string }>(
   path: string,
-  params: Record<string, string>
+  params: Record<string, string>,
+  deadlineAt = Number.POSITIVE_INFINITY
 ): Promise<T> {
   for (let attempt = 0; ; attempt += 1) {
     const wait = lastCallAt + callGapMs - Date.now();
+    if (Date.now() + Math.max(wait, 0) >= deadlineAt) throw new Error("A TrackCEO não respondeu no prazo.");
     lastCallAt = Date.now() + Math.max(wait, 0);
     if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
 
     const token = await getAccessToken();
     const query = new URLSearchParams({ access_token: token, ...params });
-    const response = await fetch(`${API_URL}${path}?${query}`);
+    const signal = Number.isFinite(deadlineAt) ? AbortSignal.timeout(Math.max(1, deadlineAt - Date.now())) : undefined;
+    const response = await fetch(`${API_URL}${path}?${query}`, { signal });
     if (!response.ok) throw new Error(`Trackceo respondeu HTTP ${response.status}.`);
     const payload = (await response.json()) as T;
 
     if (isRateLimited(payload)) {
       callGapMs = Math.min(MAX_GAP_MS, Math.round(callGapMs * 1.6));
-      if (attempt < RATE_LIMIT_RETRIES) {
-        await new Promise((resolve) => setTimeout(resolve, 1000 * (attempt + 1)));
+      const pause = retryWait(attempt, Date.now(), deadlineAt);
+      if (pause !== null) {
+        await new Promise((resolve) => setTimeout(resolve, pause));
         continue;
       }
       return payload;
@@ -472,13 +483,14 @@ function formatStopLabel(minutes: number) {
 }
 
 /** Pontos de GPS do intervalo, paginando de 1000 em 1000 como pede a Open API. */
-export async function fetchPlaybackPoints(imei: string, beginTime: number, endTime: number) {
+export async function fetchPlaybackPoints(imei: string, beginTime: number, endTime: number, deadlineAt?: number) {
   const points: Coordinate[] = [];
   let cursor = beginTime;
   for (let page = 0; page < 20; page += 1) {
     const payload = await apiGet<{ code: number; message?: string; record?: string }>(
       "/playback",
-      { imei, begintime: String(cursor), endtime: String(endTime) }
+      { imei, begintime: String(cursor), endtime: String(endTime) },
+      deadlineAt
     );
     if (payload.code === 20023) break; // sem dados no intervalo
     if (payload.code !== 0) {
@@ -584,16 +596,21 @@ export function detectStops(route: Coordinate[]): StopPoint[] {
 }
 
 /** Percurso de hoje (fuso -03:00) de um veículo, direto da Open API. */
-export async function getLiveVehicleDay(imei: string) {
+export async function getLiveVehicleDay(imei: string, deadlineAt?: number) {
   const now = Date.now();
   const day = new Date(now - BRT_OFFSET_MS).toISOString().slice(0, 10);
   const startOfDay = Date.parse(`${day}T00:00:00-03:00`);
   const route = await fetchPlaybackPoints(
     imei,
     Math.floor(startOfDay / 1000),
-    Math.floor(now / 1000)
+    Math.floor(now / 1000),
+    deadlineAt
   );
+  return describeDay(day, route);
+}
 
+/** Paradas, tempo rodando e km de um percurso do dia. */
+export function describeDay(day: string, route: Coordinate[]) {
   let movingMs = 0;
   for (let index = 1; index < route.length; index += 1) {
     const gapMs = route[index].timestamp - route[index - 1].timestamp;

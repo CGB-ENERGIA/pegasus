@@ -845,6 +845,22 @@ input[type="range"]:disabled {
   min-height: var(--control-small);
 }
 
+.trace-note button {
+  min-height: var(--control-small);
+  padding: 0;
+  color: var(--accent-text, var(--accent));
+  font-size: 12px;
+  font-weight: 650;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.trace-note button:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 /* Barra do mapa em duas linhas: em cima o que muda o mapa todo; embaixo as camadas, com nome e do tamanho do dedo. */
 @container map-panel (max-width: 639px) {
   .map-actions {
