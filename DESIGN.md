@@ -2,12 +2,12 @@
 name: Pegasus Operations
 description: A near-black control surface with a wine brand accent for live fleet routes, status, and exceptions.
 colors:
-  asphalt-deep: "#121010"
-  asphalt-base: "#191617"
-  asphalt-raised: "#201c1d"
-  asphalt-active: "#272123"
-  asphalt-line: "#393133"
-  asphalt-stroke: "#50484a"
+  asphalt-deep: "#0f0c0d"
+  asphalt-base: "#161113"
+  asphalt-raised: "#1c1618"
+  asphalt-active: "#291e22"
+  asphalt-line: "#3d2e33"
+  asphalt-stroke: "#5a464c"
   chalk: "#f5f4f4"
   chalk-muted: "#b0abac"
   wine: "#b82054"
@@ -264,3 +264,13 @@ The login is the one expressive surface in Pegasus; everything after it returns 
 - **Layout is CSS:** `.login-hero` and `.login-gate` reserve the places; the scene measures them. Change position and size there, not in the scene.
 - **Glow stays wine.** Trails and lit facets must read as wine, never neon pink; the mark stays the brightest object.
 - **Never in the way:** the field works before the scene loads, any click or key skips the exit, and reduced motion or missing WebGL2 gets the still version of the same composition.
+
+## The login's identity inside the panel
+
+The panel shares the login's world at working volume: same night, same wine, same facets, almost no motion.
+
+- **Night map** (`src/map/night-map.ts`): the dark basemap is painted near-black with wine streets, brighter the larger the road, and a soft glow on trunk roads. Streets stay well below the brightness of routes and vehicles; a test guards that.
+- **Night sidebar** (`.night`): dark in both themes. Its foot carries the login's own city (`public/brand/cidade.webp`, rendered from the login scene) with four lights running on its streets, compositor-only.
+- **Facet material** (`--facet`): hard-cut neighboring wines, never a smooth gradient. Only for the active navigation item, switched-on map layers, primary buttons and the avatar.
+- **Diamond marks:** status dots are small diamonds; the text beside them still carries the meaning. Vehicle and chart colors are unchanged.
+- **Gate loader** (`GateLoader`): the eight facets light in turn while the map loads. While data syncs, a light trail runs along the base of the top bar.

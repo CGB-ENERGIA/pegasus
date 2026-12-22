@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import maplibregl, { LngLatBounds, type ExpressionSpecification, type GeoJSONSource, type Map } from "maplibre-gl";
 import { MapRuler } from "./MapRuler";
 import { ALERT_BLINK_MS, ALERT_BLINK_LEVELS, ALERT_RED, ALERT_RING, alertOpacityExpression, blinkLevel, hasLostSignal } from "../map/vehicle-alert";
+import { applyNightMap } from "../map/night-map";
 import { applyBasemap, BASEMAPS, mapSurface, type BasemapId, type MapSurface } from "../map/basemaps";
 import { applyMapTheme, paintThemeFor } from "../map/map-theme";
 import type { Theme } from "../theme/theme";
@@ -1604,6 +1605,7 @@ export function OperationsMap({
       map.resize();
       void installOperationalLayers(map).then(() => {
         bindInteractions();
+        applyNightMap(map);
         applyBasemap(map, basemapRef.current);
         applyMapTheme(map, paintThemeFor(basemapRef.current));
         // installOperationalLayers é async: os dados só podem ir para o mapa depois das sources.

@@ -49,6 +49,8 @@ import { annotateStopsWithBases, BASES, nearestBase } from "./map/bases";
 import { nearestHotel } from "./map/hotels";
 import { hasPosition } from "./map/position";
 import { formatWorkdayDuration, markWorkday } from "./map/workday";
+import { GateLoader } from "./components/GateLoader";
+import { SidebarCity } from "./components/SidebarCity";
 import { ThemeToggle } from "./components/ThemeToggle";
 import { useTheme } from "./theme/useTheme";
 import { annotateStopsWithPlan } from "./map/plan-stops";
@@ -2446,10 +2448,11 @@ export default function App() {
       }`}
     >
       <aside
-        className={`sidebar ${sidebarOpen ? "is-open" : ""}`}
+        className={`sidebar night ${sidebarOpen ? "is-open" : ""}`}
         aria-hidden={!sidebarOpen}
         inert={!sidebarOpen ? true : undefined}
       >
+        <SidebarCity />
         <div className="brand-row">
           <div className="brand">
             <img className="brand-logo" src="/brand/pegasus.png" alt="" aria-hidden="true" width="44" height="37" />
@@ -2529,7 +2532,7 @@ export default function App() {
       )}
 
       <main className="workspace" id="operacao">
-        <header className="topbar">
+        <header className="topbar" data-syncing={refreshing || Boolean(syncStatus?.running || fuelSync?.running) || undefined}>
           <div className="topbar-leading">
             {!sidebarOpen && (
               <button
@@ -3677,13 +3680,9 @@ export default function App() {
               />
             ) : null}
             {loading ? (
-              <div className="map-skeleton" aria-label="Carregando mapa">
-                <span />
-                <span />
-                <span />
-              </div>
+              <GateLoader label="Carregando a operação" />
             ) : data.vehicles.length ? (
-              <Suspense fallback={<div className="map-skeleton" aria-label="Carregando mapa" />}>
+              <Suspense fallback={<GateLoader label="Carregando o mapa" />}>
                 <OperationsMap
                   vehicles={compare ? NO_VEHICLES : mappedVehicles}
                   selectedId={compare ? null : selectedId}

@@ -5,7 +5,7 @@ export type Theme = "dark" | "light";
 export const THEME_KEY = "pegasus-theme";
 
 /** Cor da barra do navegador (meta theme-color) em cada tema: o fundo da página. */
-export const THEME_COLORS: Record<Theme, string> = { dark: "#121010", light: "#f1ecec" };
+export const THEME_COLORS: Record<Theme, string> = { dark: "#0f0c0d", light: "#f1ecec" };
 
 type Leitura = Pick<Storage, "getItem">;
 type Gravacao = Pick<Storage, "setItem">;
