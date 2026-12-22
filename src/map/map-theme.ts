@@ -1,6 +1,7 @@
 import type { Map } from "maplibre-gl";
 import type { Theme } from "../theme/theme";
 import type { MapSurface } from "./basemaps";
+import { vehicleIcon } from "./vehicle-icon";
 
 /**
  * Cores do mapa que dependem do tema. Os rótulos do Pegasus (bases, postos, hotéis, programação…) foram desenhados
@@ -46,6 +47,8 @@ export function applyMapTheme(map: Map, theme: Theme): void {
     map.setPaintProperty(layer.id, "text-halo-color", light ? LIGHT_HALO : halo);
   }
 
-  // Disco atrás de cada veículo: escuro no mapa escuro, branco no claro.
+  for (const id of ["vehicle-points", "playback-point"]) if (map.getLayer(id)) map.setLayoutProperty(id, "icon-image", vehicleIcon(theme));
+
+  // Disco atrás do veículo escolhido: escuro no mapa escuro, branco no claro.
   if (map.getLayer("vehicle-halo")) map.setPaintProperty("vehicle-halo", "circle-color", light ? LIGHT_HALO : DARK_HALO);
 }

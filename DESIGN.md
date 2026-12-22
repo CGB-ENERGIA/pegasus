@@ -283,6 +283,10 @@ The panel shares the login's world at working volume: same night, same wine, sam
 - **Legend** always names the colors on screen, with counts. The filter counter and the framing follow the "Rodaram / Não rodaram" choice.
 - **Light trail** (`src/map/trail.ts`): the real path of the last 30 minutes behind each moving vehicle, never a decorative tail. Cyan, the color of "moving", transparent at the oldest end and lit at the vehicle, with a short pulse running toward it every few seconds. It restarts after a signal gap instead of inventing a path. Vehicles without signal step back: smaller and slightly faded.
 - **Opening a vehicle** (`src/map/trace-load.ts`): the stored path of the day shows at once and is replaced when a newer one arrives. One line under the card heading says the age of the path, a slow answer or a failure (with "Tentar de novo"); it is silent when the path is current.
+- **Vehicles** (`src/map/vehicle-icon.ts`): one silhouette per fleet type, seen from above. The body carries the state color; glass, cargo, boom and basket stay neutral, so shape says the type and color says the state. Headlights light the ground only at night and only when moving. They grow with zoom.
+- **Motion** (`src/map/glide.ts`): a vehicle glides from the previous signal to the last one along its trail, never ahead of it. Signal gaps and impossible jumps are not animated. A ring opens when it leaves and closes when it stops. Nothing moves with reduced motion.
+- **Right click** opens a small window: "Ver em preview" and "Marcar ponto".
+- **Preview** (`src/map/preview/`): a window with the place in 3D, tilted satellite over real relief and the fleet as faceted models, larger than life so they can be seen. It opens as the losango, dives once and turns slowly; the choice to turn is remembered. Opened on a vehicle, the camera follows it. Labels never cover each other.
 - **Framing** (`src/map/fleet-frame.ts`) follows the operation; a few far-away vehicles do not set the zoom.
 
 ## Controls
