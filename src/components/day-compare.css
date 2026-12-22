@@ -311,8 +311,8 @@
   padding: 9px 11px;
   font-size: 12px;
   line-height: 1.45;
-  background: rgba(242, 201, 76, 0.1);
-  border: 1px solid rgba(242, 201, 76, 0.4);
+  background: var(--selected-bg);
+  border: 1px solid var(--selected-line);
   border-radius: 10px;
 }
 
@@ -370,14 +370,14 @@
 .compare-pair {
   margin: 2px 0 8px 36px;
   padding: 8px 10px;
-  font-size: 11px;
+  font-size: 12px;
   background: rgb(var(--ink-rgb) / 0.03);
   border: 1px solid var(--asphalt-700);
   border-radius: 9px;
 }
 
-.compare-pair.is-repeated {
-  border-color: rgba(242, 201, 76, 0.45);
+.compare-pair.is-returned {
+  border-color: var(--selected-line);
 }
 
 .compare-pair strong {
@@ -389,26 +389,78 @@
 
 .compare-pair strong small {
   color: var(--chalk-muted);
+  white-space: nowrap;
   font-weight: 500;
 }
 
 .compare-pair p {
-  margin: 4px 0 0;
+  margin: 5px 0 0;
+  color: var(--chalk-muted);
   line-height: 1.45;
 }
 
-.compare-pair__detail {
+.compare-pair b,
+.compare-panel__summary b {
+  color: var(--chalk);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+/* O trajeto da volta, com os marcadores do mapa: ponto cheio no local, anel na base. */
+.compare-proof {
+  margin: 7px 0 0;
+  padding: 0;
   color: var(--chalk-muted);
+  line-height: 1.35;
+  list-style: none;
 }
 
-.compare-pair__flag {
-  color: #f2c94c;
-  font-weight: 600;
+.compare-proof li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 78px 1fr;
+  gap: 8px;
+  padding: 0 0 7px 17px;
 }
 
-.compare-pair__ok {
-  color: #79b889;
-  font-weight: 600;
+.compare-proof li:last-child {
+  padding-bottom: 0;
+}
+
+.compare-proof li::before {
+  position: absolute;
+  top: 3px;
+  left: 0;
+  width: 5px;
+  height: 5px;
+  background: #b82054;
+  border: 2px solid #b82054;
+  border-radius: 50%;
+  content: "";
+}
+
+.compare-proof li.is-base::before {
+  background: transparent;
+}
+
+.compare-proof li:not(:last-child)::after {
+  position: absolute;
+  top: 15px;
+  bottom: -1px;
+  left: 3.5px;
+  width: 2px;
+  background: color-mix(in srgb, #b82054 38%, transparent);
+  content: "";
+}
+
+.compare-proof li > span:first-child {
+  color: var(--chalk);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.compare-pair .compare-proof strong {
+  display: inline;
 }
 
 .time-menu .time-menu-compare {
@@ -455,8 +507,9 @@
 }
 
 .compare-threshold button.is-on {
-  background: rgba(242, 201, 76, 0.14);
-  border-color: #f2c94c;
+  color: var(--selected-text);
+  background: var(--selected-bg);
+  border-color: var(--selected-line);
 }
 
 /* ---------- resumo da operação (botão i) ---------- */

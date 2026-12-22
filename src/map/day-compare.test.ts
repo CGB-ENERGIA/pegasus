@@ -39,31 +39,33 @@ function day(d: string, from: P, area: P, sleep: P): DayTrace {
 }
 const hotel = (name: string, place: P): Hotel => ({ id: name, name, brand: null, latitude: place[0], longitude: place[1] });
 
-test("dormiu na base e voltou para a mesma área: repetiu, com o deslocamento de ida e volta", () => {
+test("dormiu na base e voltou ao mesmo local: a prova é a mesma da Repetição de região", () => {
   const out = compareDays([day(D15, BASE, AREA, BASE), day(D16, BASE, AREA, BASE)], []);
   const [pair] = out.pairs;
-  expect(pair).toMatchObject({ from: D15, to: D16, consecutive: true, verdict: "repeated", slept: "base" });
-  expect(pair.sharedShare).toBe(1);
+  expect(pair).toMatchObject({ from: D15, to: D16, consecutive: true, verdict: "returned", slept: "base", minutes: [480, 480] });
+  expect(pair.proof).toMatchObject({ leftAt: at(D15, "16:00"), baseAt: at(D15, "17:00"), backAt: at(D16, "08:00"), base: { name: "Bacabal" } });
   expect(pair.centerKm).toBeLessThan(0.1);
   // volta do dia 1 (~30 km) + ida do dia 2 (~30 km)
-  expect(pair.shuttleKm).toBeGreaterThan(55);
-  expect(pair.shuttleKm).toBeLessThan(65);
+  expect(pair.proof!.km).toBeGreaterThan(55);
+  expect(pair.proof!.km).toBeLessThan(65);
   expect(out.days[0]).toMatchObject({ bedLabel: "Base Bacabal", wakeLabel: "Base Bacabal" });
 });
 
-test("dormiu em hotel perto da área: o deslocamento é curto e o lugar é o hotel", () => {
+test("dormiu em hotel perto: é o mesmo local, sem volta à base", () => {
   const HOTEL: P = [-3.955, -44.7761];
   const out = compareDays([day(D15, BASE, AREA, HOTEL), day(D16, HOTEL, AREA, HOTEL)], [hotel("Avenida", HOTEL)]);
-  const [pair] = out.pairs;
-  expect(pair.slept).toBe("hotel");
-  expect(pair.shuttleKm!).toBeLessThan(3);
+  expect(out.pairs[0]).toMatchObject({ verdict: "same", proof: null, slept: "hotel" });
   expect(out.days[0].bedLabel).toBe("Hotel Avenida");
 });
 
-test("áreas diferentes nos dois dias: mudou de região", () => {
+test("o que é alojamento vem do histórico, quando ele é informado", () => {
+  const days = [day(D15, BASE, AREA, BASE), day(D16, BASE, AREA, BASE)];
+  expect(compareDays(days, [], [{ latitude: AREA[0], longitude: AREA[1] }]).pairs[0].verdict).toBe("changed");
+});
+
+test("áreas diferentes nos dois dias: mudou de local", () => {
   const out = compareDays([day(D15, BASE, AREA, BASE), day(D16, BASE, OUTRA_AREA, BASE)], []);
   expect(out.pairs[0].verdict).toBe("changed");
-  expect(out.pairs[0].sharedShare).toBe(0);
   expect(out.pairs[0].centerKm!).toBeGreaterThan(50);
 });
 
@@ -77,14 +79,13 @@ test("indica o hotel mais próximo da área do segundo dia", () => {
 
 test("dias que não são seguidos são comparados, mas avisam", () => {
   const out = compareDays([day(D15, BASE, AREA, BASE), day(D17, BASE, AREA, BASE)], []);
-  expect(out.pairs[0].consecutive).toBe(false);
+  expect(out.pairs[0]).toMatchObject({ consecutive: false, verdict: "same", proof: null });
 });
 
 test("dia sem parada de trabalho não é comparável", () => {
-  const empty: DayTrace = { ...day(D16, BASE, AREA, BASE), stops: [] };
+  const empty: DayTrace = { ...day(D16, BASE, OUTRA_AREA, BASE), stops: [] };
   const out = compareDays([day(D15, BASE, AREA, BASE), empty], []);
-  expect(out.pairs[0].verdict).toBe("unknown");
-  expect(out.pairs[0].sharedShare).toBeNull();
+  expect(out.pairs[0]).toMatchObject({ proof: null, minutes: null, centerKm: null, verdict: "unknown" });
 });
 
 test("só considera parada de trabalho: base, posto, hotel, descanso, almoço e apoio ficam de fora", () => {
@@ -100,7 +101,7 @@ test("só considera parada de trabalho: base, posto, hotel, descanso, almoço e 
   ];
   const out = compareDays([{ ...a, stops: noisy }, day(D16, BASE, AREA, BASE)], []);
   expect(out.days[0].workStops.length).toBe(1);
-  expect(out.pairs[0].verdict).toBe("repeated");
+  expect(out.pairs[0].verdict).toBe("returned");
 });
 
 test("um dia só, ou nenhum, não gera comparação", () => {
@@ -122,27 +123,29 @@ test("cada dia traz o resumo da operação, com a hora extra acima da carga do d
   });
 });
 
-test("desvio antes do serviço não é deslocamento até a área: um hotel não o evitaria", () => {
-  const TOWN: P = [-3.96, -44.77613]; // ~1 km da área
-  const early = day(D15, TOWN, AREA, TOWN);
-  // No segundo dia vai à base (~30 km), volta e só então trabalha.
-  const [start, base, arrive, leave, end] = ["07:00", "08:00", "09:00", "16:00", "16:10"].map((time) => at(D16, time));
-  const late: DayTrace = {
-    day: D16,
-    distanceKm: 62,
-    route: [...line(TOWN, BASE, start, base), ...line(BASE, AREA, base, arrive), ...line(AREA, AREA, arrive, leave), ...line(AREA, TOWN, leave, end)],
-    stops: [stop(AREA, arrive, leave)],
-    workday: { start, end, minutes: 550 }
-  };
-  const out = compareDays([early, late], []);
-  expect(out.days[1].outKm).toBeGreaterThan(50);
-  expect(out.pairs[0].shuttleKm!).toBeLessThan(12);
+test("desvio entre a base e o local não entra nos km da volta", () => {
+  const second = day(D16, BASE, AREA, BASE);
+  // Antes do serviço, vai até outra cidade (~110 km) e volta.
+  const [start, away, arrive] = [at(D16, "05:00"), at(D16, "06:30"), at(D16, "08:00")];
+  second.route = [...line(BASE, OUTRA_AREA, start, away), ...line(OUTRA_AREA, AREA, away, arrive), ...second.route.filter((point) => point.timestamp > arrive)];
+  second.workday!.start = start;
+  const { days, pairs } = compareDays([day(D15, BASE, AREA, BASE), second], []);
+  expect(days[1].outKm).toBeGreaterThan(200);
+  expect(pairs[0].proof!.km).toBeLessThan(95);
 });
 
-test("trecho sem sinal conta ao menos a linha reta entre dormir e a área", () => {
+test("trecho sem sinal conta ao menos a linha reta entre a base e o local", () => {
   const first = day(D15, BASE, AREA, BASE);
   const second = day(D16, BASE, AREA, BASE);
   second.route = second.route.map((point, index) => (index > 0 && index < 13 ? { ...point, gapBefore: true } : point));
   expect(compareDays([first, second], []).days[1].outKm).toBeLessThan(5);
-  expect(compareDays([first, second], []).pairs[0].shuttleKm!).toBeGreaterThan(55);
+  expect(compareDays([first, second], []).pairs[0].proof!.km).toBeGreaterThan(55);
+});
+
+test("a prova sai dos dias marcados pela regra, e não das marcas da tela", () => {
+  const days = [day(D15, BASE, AREA, BASE), day(D16, BASE, AREA, BASE)];
+  // Na tela, um posto ao lado da obra faz a parada virar abastecimento.
+  const screen = days.map((item) => ({ ...item, stops: item.stops.map((stop) => ({ ...stop, isFuelStop: true })) }));
+  expect(compareDays(screen, []).pairs[0].verdict).toBe("unknown");
+  expect(compareDays(screen, [], undefined, days).pairs[0].verdict).toBe("returned");
 });

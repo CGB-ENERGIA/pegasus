@@ -1,6 +1,6 @@
 import type { Coordinate, StopPoint } from "../types";
 import { nearestBase, type Base } from "./bases";
-import { commuteKm, isWork, pathKm, placeAt, type DayTrace, type Place } from "./day-compare";
+import { commuteKm, isWork, pathKm, placeAt, type DayTrace, type Place } from "./day-trace";
 import { distanceMeters } from "./fuel";
 
 /** A equipe trabalhou num local, esteve na base e voltou ao mesmo local no dia seguinte. */
@@ -109,32 +109,55 @@ export function usualBeds(beds: readonly Place[]): Place[] {
   return beds.filter((bed) => beds.filter((other) => near(bed, other, SLEEP_M)).length > 1);
 }
 
+interface SiteStay {
+  site: Place;
+  leftAt: number;
+  backAt: number;
+  minutes: [number, number];
+}
+
+/** Locais em que a equipe trabalhou nos dois dias, do de mais tempo ao de menos. */
+function sharedSites(first: DayTrace, second: DayTrace, sleeps: readonly Place[]): SiteStay[] {
+  const home = (place: Place) => sleeps.some((bed) => near(bed, place, SLEEP_M));
+  const work = [...first.stops, ...second.stops].filter((stop) => isWork(stop) && !home(stop));
+  const found = work.flatMap((center) => {
+    const spent = [first, second].map((day) => total(visitsOf(day, (place) => near(place, center) && !home(place), SITE_VISIT_MIN)));
+    const least = Math.min(...spent);
+    return least < SITE_WORK_MIN || Math.max(...spent) < SITE_LONG_MIN ? [] : [{ center, least }];
+  });
+  return found
+    .sort((a, b) => b.least - a.least)
+    .map(({ center }) => {
+      // As pontas da obra: a equipe só saiu do local depois do último ponto dela.
+      const front = work.filter((stop) => near(stop, center));
+      const atSite = (place: Place) => front.some((stop) => near(place, stop)) && !home(place);
+      const [then, now] = [visitsOf(first, atSite, SITE_VISIT_MIN), visitsOf(second, atSite, SITE_VISIT_MIN)];
+      return {
+        site: { latitude: center.latitude, longitude: center.longitude },
+        leftAt: then[then.length - 1].to,
+        backAt: now[0].from,
+        minutes: [total(then), total(now)]
+      };
+    });
+}
+
+/** O local em que a equipe trabalhou nos dois dias, tenha ou não voltado à base entre eles. */
+export function sameSite(first: DayTrace, second: DayTrace, sleeps: readonly Place[] = []): SiteStay | null {
+  return sharedSites(first, second, sleeps)[0] ?? null;
+}
+
 /**
  * Prova de que a equipe voltou à base e retornou ao mesmo local. `sleeps` são os lugares onde o veículo costuma dormir:
  * casa e alojamento não contam como local de trabalho. Havendo mais de um local, vale o de mais tempo nos dois dias.
  */
 export function baseReturn(first: DayTrace, second: DayTrace, sleeps: readonly Place[] = []): BaseReturn | null {
   if (Date.parse(second.day) - Date.parse(first.day) !== DAY_MS) return null;
-  const home = (place: Place) => sleeps.some((bed) => near(bed, place, SLEEP_M));
-  const work = [...first.stops, ...second.stops].filter((stop) => isWork(stop) && !home(stop));
-  let best: { proof: BaseReturn; minutes: number } | null = null;
-  for (const center of work) {
-    const spent = [first, second].map((day) => total(visitsOf(day, (place) => near(place, center) && !home(place), SITE_VISIT_MIN)));
-    const minutes = Math.min(...spent);
-    if (minutes < SITE_WORK_MIN || Math.max(...spent) < SITE_LONG_MIN || (best && minutes <= best.minutes)) continue;
-    // As pontas da obra: a equipe só saiu do local depois do último ponto dela.
-    const front = work.filter((stop) => near(stop, center));
-    const atSite = (place: Place) => front.some((stop) => near(place, stop)) && !home(place);
-    const [then, now] = [visitsOf(first, atSite, SITE_VISIT_MIN), visitsOf(second, atSite, SITE_VISIT_MIN)];
-    const [leftAt, backAt] = [then[then.length - 1].to, now[0].from];
-    const visit = baseBetween(first, second, leftAt, backAt);
+  for (const stay of sharedSites(first, second, sleeps)) {
+    const visit = baseBetween(first, second, stay.leftAt, stay.backAt);
     if (!visit) continue;
     const route = [...first.route, ...second.route];
-    const km = commuteKm(pathKm(route, leftAt, visit.arrive), center, visit.base) + commuteKm(pathKm(route, visit.leave, backAt), visit.base, center);
-    best = {
-      proof: { site: { latitude: center.latitude, longitude: center.longitude }, base: visit.base, leftAt, baseAt: visit.arrive, backAt, km, minutes: [total(then), total(now)] },
-      minutes
-    };
+    const km = commuteKm(pathKm(route, stay.leftAt, visit.arrive), stay.site, visit.base) + commuteKm(pathKm(route, visit.leave, stay.backAt), visit.base, stay.site);
+    return { ...stay, base: visit.base, baseAt: visit.arrive, km };
   }
-  return best?.proof ?? null;
+  return null;
 }

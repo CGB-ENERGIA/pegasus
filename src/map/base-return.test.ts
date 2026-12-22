@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { Coordinate, StopPoint } from "../types";
-import { baseReturn, usualBeds } from "./base-return";
-import type { DayTrace } from "./day-compare";
+import { baseReturn, sameSite, usualBeds } from "./base-return";
+import type { DayTrace } from "./day-trace";
 
 type P = [number, number];
 const BASE: P = [-4.22169, -44.77613]; // Base Bacabal
@@ -114,4 +114,12 @@ test("ficar alguns minutos na base vale mesmo sem parada registrada; cruzar a fr
 test("alojamento é onde se dorme mais de uma noite; uma virada na obra não a transforma em casa", () => {
   const spot = ([latitude, longitude]: P) => ({ latitude, longitude });
   expect(usualBeds([spot(HOUSE), spot(SITE), spot(HOUSE)])).toEqual([spot(HOUSE), spot(HOUSE)]);
+});
+
+test("mesmo local sem volta à base não é prova, mas é o mesmo local", () => {
+  const home: Visit = [HOUSE, "17:00", "23:00", { rest: true }];
+  const [first, second] = [day(D1, [work, home]), day(D2, [work])];
+  expect(baseReturn(first, second)).toBeNull();
+  expect(sameSite(first, second)).toMatchObject({ minutes: [480, 480] });
+  expect(sameSite(first, day(D2, [[FAR, "08:00", "16:00"]]))).toBeNull();
 });
