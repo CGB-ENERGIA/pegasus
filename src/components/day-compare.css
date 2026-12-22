@@ -250,21 +250,11 @@
 
 .compare-modal__panel footer button,
 .compare-panel footer button {
-  min-height: 36px;
-  padding: 0 16px;
-  color: #fff;
   font: inherit;
-  font-size: 12px;
-  font-weight: 650;
-  background: var(--facet);
-  border: 1px solid var(--accent);
-  border-radius: 9px;
-  cursor: pointer;
 }
 
 .compare-modal__panel footer button:disabled {
   cursor: not-allowed;
-  opacity: 0.45;
 }
 
 .compare-modal__panel footer button.is-quiet,

@@ -1,6 +1,6 @@
 import { useId, useState } from "react";
 import { ChevronDown, Filter, Settings, X } from "lucide-react";
-import { hasActiveFilters, type FilterOptions, type TeamFilters } from "../../map/team-filter";
+import { type FilterOptions, type TeamFilters } from "../../map/team-filter";
 import "./operation.css";
 
 export interface FilterBarProps {
@@ -59,7 +59,13 @@ function Select({
           </option>
         ))}
       </select>
-      <ChevronDown size={14} aria-hidden="true" />
+      {value && !disabled ? (
+        <button type="button" className="op-select__clear" aria-label={`Limpar ${label}: ${value}`} title="Limpar" onClick={() => onPick(null)}>
+          <X size={13} aria-hidden="true" />
+        </button>
+      ) : (
+        <ChevronDown size={14} aria-hidden="true" />
+      )}
     </div>
   );
 }
@@ -168,48 +174,24 @@ export function FilterBar({
                 />
               </div>
 
+              {groupLabel && (
+                <button type="button" className="op-tag" aria-label={`Remover filtro de grupos: ${groupLabel}`} onClick={onClearGroups}>
+                  <span>{groupLabel}</span>
+                  <X size={12} aria-hidden="true" />
+                </button>
+              )}
+              {active.length > 1 && (
+                <button type="button" className="op-link" onClick={onClear}>
+                  Limpar filtros
+                </button>
+              )}
+
               <p className="op-count" aria-live="polite">
                 Mostrando <strong>{shown}</strong> de <strong>{total}</strong>
               </p>
             </div>
 
-            {active.length > 0 && (
-              <div className="op-filters__active">
-                <ul className="op-tags" aria-label="Filtros ativos">
-                  {active.map((key) => (
-                    <li key={key}>
-                      <button
-                        type="button"
-                        className="op-tag"
-                        aria-label={`Remover filtro ${LABELS[key]}: ${filters[key]}`}
-                        onClick={() => onChange({ ...filters, [key]: null })}
-                      >
-                        <span>{filters[key]}</span>
-                        <X size={12} aria-hidden="true" />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-                {hasActiveFilters(filters) && (
-                  <button type="button" className="op-link" onClick={onClear}>
-                    Limpar filtros
-                  </button>
-                )}
-              </div>
-            )}
           </>
-        )}
-        {groupLabel && (
-          <div className="op-filters__active">
-            <ul className="op-tags" aria-label="Grupos marcados">
-              <li>
-                <button type="button" className="op-tag" aria-label={`Remover filtro de grupos: ${groupLabel}`} onClick={onClearGroups}>
-                  <span>{groupLabel}</span>
-                  <X size={12} aria-hidden="true" />
-                </button>
-              </li>
-            </ul>
-          </div>
         )}
       </div>
     </section>
