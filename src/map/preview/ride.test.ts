@@ -43,3 +43,12 @@ test("sem percurso não há passeio", () => {
   expect(buildRide([place(0, 0, 0)])).toBeNull();
   expect(buildRide([place(0, 0, 0), place(0, 3, 50)])).toBeNull();
 });
+
+test("as paradas do passeio dizem onde, quando e quanto durou", () => {
+  const ride = buildRide([place(0, 0, 0), place(0, 1000, 100), place(0, 1005, 1300), place(0, 2000, 1400)])!;
+  const [stop] = ride.stops();
+  expect(stop.minutes).toBe(20);
+  expect(stop.timestamp).toBe(100_000);
+  expect(ride.at(stop.distance).stoppedMinutes).toBe(20);
+  expect(ride.at(stop.distance).timestamp).toBeLessThan(110_000);
+});

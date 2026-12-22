@@ -289,6 +289,7 @@ The panel shares the login's world at working volume: same night, same wine, sam
 - **Preview** (`src/map/preview/`): a window with the place in 3D: satellite over real relief, streets at their real width, houses raised from open footprints and the fleet as faceted models. Roof colors come from the photo; wall heights, doors and windows are estimated, so it is a likeness, never a record of a building. It opens as the losango and dives once; houses rise as you get near.
 - **Moving in the preview**: "Girar em volta" (drag turns and tilts, right drag pans) or "Andar" (drag looks, W A S D, arrows, on-screen pad or a click on the ground walk; the wheel changes height). Vehicles are larger than life from above and real size on foot. "Voltar ao veículo" shows only after leaving it. Mode, spin and speed are remembered.
 - **Route in the preview**: the GPS path is matched to the streets in the browser (`road-graph.ts`); gaps in the signal are cut, never invented. The camera chases the vehicle and keeps the angle the person chose. Stops are a short pause with their duration.
+- **Playback** (card and preview): pausing keeps the place and the button reads "Retomar". The day's points (start, stops, end, last signal) are marks on the bar and a list below it; picking one jumps there and, if playing, keeps playing.
 - **Framing** (`src/map/fleet-frame.ts`) follows the operation; a few far-away vehicles do not set the zoom.
 
 ## Controls

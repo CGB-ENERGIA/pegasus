@@ -121,6 +121,13 @@ export function buildRide(route: readonly TimedPlace[]) {
   return {
     length,
     at,
+    /** Onde e quando parou, para pular direto. */
+    stops: () =>
+      steps.flatMap((step) =>
+        step.kind === "stop"
+          ? [{ distance: step.from + 1, timestamp: step.a.timestamp, minutes: Math.round((step.b.timestamp - step.a.timestamp) / 60_000) }]
+          : []
+      ),
     /** Em que ponto do passeio estava a esta hora. */
     when(timestamp: number) {
       const step = steps.find(({ b }) => timestamp <= b.timestamp);

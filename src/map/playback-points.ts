@@ -1,0 +1,56 @@
+import type { Coordinate, StopPoint } from "../types";
+import type { TimelineEntry } from "./last-signal";
+import { progressAtTimestamp, readableRoute } from "./playback";
+
+/** Os momentos do dia para pular durante a reprodução. */
+
+export interface PlaybackPoint {
+  key: string;
+  title: string;
+  timestamp: number;
+  /** Onde fica na barra, de 0 a 1. */
+  at: number;
+  /** Quanto durou a parada, quando é uma. */
+  minutes: number;
+}
+
+/** Pausou no meio: continua dali. Nunca tocou, ou chegou ao fim: começa de novo. */
+export const resumeFrom = (replaying: boolean, progress: number) => (replaying && progress > 0 && progress < 1 ? progress : 0);
+
+function placeOf(point: StopPoint, number: number | null) {
+  if (point.baseName) return point.baseName;
+  if (point.isFuelStop) return `Posto${point.fuelStationName ? ` · ${point.fuelStationName}` : ""}`;
+  if (point.isHotelStop) return `Hotel${point.hotelName ? ` · ${point.hotelName}` : ""}`;
+  return number === null ? "Parada" : `Ponto ${number}`;
+}
+
+export function playbackPoints(entries: readonly TimelineEntry[], route: readonly Coordinate[]): PlaybackPoint[] {
+  const shown = readableRoute([...route]);
+  if (shown.length < 2) return [];
+  const spot = (key: string, title: string, timestamp: number, minutes = 0): PlaybackPoint => ({
+    key,
+    title,
+    timestamp,
+    minutes,
+    at: progressAtTimestamp(shown, timestamp)
+  });
+  return entries.flatMap((entry) => {
+    if (entry.kind === "signal") return [spot("signal", "Última posição", entry.signal.timestamp)];
+    if (entry.kind !== "event") return [];
+    const { point, role, number } = entry.item;
+    const key = `${role}-${point.timestamp}-${point.index}`;
+    if (role === "start") return [spot(key, "Início", point.timestamp)];
+    if (role === "end") return [spot(key, "Fim", point.timestamp)];
+    const parked = role === "stop" || (role === "other" && !point.anchor && point.durationMinutes > 0);
+    return parked ? [spot(key, placeOf(point, number), point.timestamp, point.durationMinutes)] : [];
+  });
+}
+
+/** O último ponto que a reprodução já alcançou. */
+export function currentPoint(points: ReadonlyArray<{ at: number }>, progress: number) {
+  let current = -1;
+  points.forEach((point, index) => {
+    if (point.at <= progress + 1e-6) current = index;
+  });
+  return current;
+}

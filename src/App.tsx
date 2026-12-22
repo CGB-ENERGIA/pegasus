@@ -60,6 +60,8 @@ import { summaryPages } from "./map/summary-pages";
 import { historyTimeline, numberStops, stopPeriod, type TimelineItem } from "./map/history-timeline";
 import { lastSignal, markLastSignal, splitSilence, timelineEntries } from "./map/last-signal";
 import { chooseKm } from "./map/travel";
+import { currentPoint, playbackPoints, resumeFrom } from "./map/playback-points";
+import { PlaybackPoints, ScrubMarks } from "./components/PlaybackPoints";
 import { IDLE_TRACE, loadTrace, traceNotice, type DayTrace, type TraceState } from "./map/trace-load";
 import { OdometerSuspects, type OdometerSuspect } from "./components/OdometerSuspects";
 import { describeSelection, filterBySelection, toggleSelection } from "./map/group-selection";
@@ -575,6 +577,8 @@ export default function App() {
   const [playbackProgress, setPlaybackProgress] = useState(1);
   const playbackProgressRef = useRef(1);
   const [playing, setPlaying] = useState(false);
+  /** Em reprodução, tocando ou pausada: o carro aparece no ponto escolhido e o botão retoma dali. */
+  const [replaying, setReplaying] = useState(false);
   const [traceState, setTraceState] = useState<TraceState>(IDLE_TRACE);
   /** Aumenta a cada "Tentar de novo". */
   const [traceAttempt, setTraceAttempt] = useState(0);
@@ -864,6 +868,7 @@ export default function App() {
   useEffect(() => {
     const vehicle = data.vehicles.find((item) => item.id === selectedId);
     setPlaying(false);
+    setReplaying(false);
     setPlaybackRoute([]);
     setPlaybackStops([]);
     commitPlaybackProgress(vehicle ? 0 : 1);
@@ -931,15 +936,18 @@ export default function App() {
     if (reducedMotion) {
       commitPlaybackProgress(1);
       setPlaying(false);
+      setReplaying(false);
       return;
     }
 
     let frame = 0;
     let lastUiAt = 0;
     const durationMs = 28000;
-    const started = performance.now();
+    let last = performance.now();
     const tick = (now: number) => {
-      const progress = Math.min(1, (now - started) / durationMs);
+      // Anda a partir de onde está: retomar e pular para um ponto continuam dali.
+      const progress = Math.min(1, playbackProgressRef.current + Math.max(0, now - last) / durationMs);
+      last = now;
       playbackProgressRef.current = progress;
       // Atualiza a barra com menos frequência para o mapa continuar respondendo ao arraste.
       if (now - lastUiAt >= 80 || progress >= 1) {
@@ -950,6 +958,7 @@ export default function App() {
         frame = window.requestAnimationFrame(tick);
       } else {
         setPlaying(false);
+        setReplaying(false);
       }
     };
     frame = window.requestAnimationFrame(tick);
@@ -1117,6 +1126,9 @@ export default function App() {
     () => timelineEntries(historyItems, playbackRoute, selectedSignal),
     [historyItems, playbackRoute, selectedSignal]
   );
+
+  /** Momentos do dia para pular na reprodução. */
+  const dayPoints = useMemo(() => playbackPoints(historyEntries, playbackRoute), [historyEntries, playbackRoute]);
 
   const longestStop = useMemo(() => {
     return [...journeyPoints]
@@ -1512,11 +1524,19 @@ export default function App() {
   const togglePlayback = () => {
     if (playing) {
       setPlaying(false);
+      commitPlaybackProgress(playbackProgressRef.current);
       return;
     }
-    commitPlaybackProgress(0);
+    commitPlaybackProgress(resumeFrom(replaying, playbackProgressRef.current));
+    setReplaying(true);
     setSummaryMinimized(true);
     setPlaying(true);
+  };
+
+  /** Pula para um momento do dia; se estava tocando, continua dali. */
+  const seekPlayback = (at: number) => {
+    commitPlaybackProgress(at);
+    setReplaying(at < 1);
   };
 
   const analytics = useMemo(() => {
@@ -3697,6 +3717,7 @@ export default function App() {
                   playbackProgress={playbackProgress}
                   playbackProgressRef={playbackProgressRef}
                   playing={playing}
+                  replaying={replaying}
                   basemap={basemap}
                   theme={theme}
                   fuelStations={showFuelStations ? fuelStations : []}
@@ -3911,27 +3932,33 @@ export default function App() {
                     className="playback-toggle"
                     disabled={playbackRoute.length < 2}
                     onClick={togglePlayback}
-                    aria-label={playing ? "Pausar reprodução" : "Reproduzir percurso"}
+                    aria-label={playing ? "Pausar reprodução" : replaying ? "Retomar reprodução" : "Reproduzir percurso"}
                   >
                     {playing ? <Pause size={15} /> : <Play size={15} />}
-                    {playing ? "Pausar" : traceState.phase === "loading" ? "Carregando…" : "Reproduzir"}
+                    {playing ? "Pausar" : traceState.phase === "loading" ? "Carregando…" : replaying ? "Retomar" : "Reproduzir"}
                   </button>
                   <label className="playback-scrub">
                     <span className="sr-only">Progresso do percurso</span>
-                    <input
-                      type="range"
-                      min={0}
-                      max={1000}
-                      value={Math.round(playbackProgress * 1000)}
-                      style={{ "--fill": `${playbackProgress * 100}%` } as CSSProperties}
-                      disabled={playbackRoute.length < 2}
-                      onChange={(event) => {
-                        setPlaying(false);
-                        commitPlaybackProgress(Number(event.target.value) / 1000);
-                      }}
-                    />
+                    <span className="playback-track">
+                      <input
+                        type="range"
+                        min={0}
+                        max={1000}
+                        value={Math.round(playbackProgress * 1000)}
+                        style={{ "--fill": `${playbackProgress * 100}%` } as CSSProperties}
+                        disabled={playbackRoute.length < 2}
+                        onChange={(event) => {
+                          setPlaying(false);
+                          seekPlayback(Number(event.target.value) / 1000);
+                        }}
+                      />
+                      <ScrubMarks points={dayPoints} />
+                    </span>
                   </label>
                 </div>
+                )}
+                {summaryMinimized && (
+                  <PlaybackPoints points={dayPoints} current={currentPoint(dayPoints, playbackProgress)} onPick={(point) => seekPlayback(point.at)} />
                 )}
                 {!summaryMinimized && page.kind === "resumo" && (
                   <button className="route-action" onClick={() => goToSection("historico")}>
