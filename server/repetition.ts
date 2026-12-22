@@ -4,6 +4,7 @@ import { annotateStopsWithBases } from "../src/map/bases";
 import { compareDays, type SleepKind } from "../src/map/day-compare";
 import { annotateStopsWithHotels } from "../src/map/hotels";
 import { markWorkday } from "../src/map/workday";
+import { placeName } from "./places";
 import { getRouteAvailableDays, loadVehicleDays } from "./route-report";
 
 /**
@@ -17,12 +18,27 @@ export interface VehicleDays {
   days: Array<{ day: string; route: Coordinate[]; stops: StopPoint[]; distanceKm: number }>;
 }
 
+export interface NamedPlace {
+  latitude: number;
+  longitude: number;
+  label: string;
+}
+
+const rounded = ({ latitude, longitude }: { latitude: number; longitude: number }) => ({
+  latitude: Number(latitude.toFixed(5)),
+  longitude: Number(longitude.toFixed(5))
+});
+const UNNAMED = "local sem cidade por perto";
+
 export interface RepetitionPair {
   from: string;
   to: string;
   /** Km entre a área e o lugar de dormir: a volta do primeiro dia mais a ida do segundo. */
   shuttleKm: number;
   slept: SleepKind | null;
+  bed: NamedPlace | null;
+  /** Centro do trabalho do segundo dia. */
+  area: NamedPlace | null;
   /** Parte do trabalho do segundo dia a menos de 2 km do trabalho do primeiro. */
   sharedShare: number;
 }
@@ -55,6 +71,9 @@ export function rankRepetition(vehicles: VehicleDays[], hotels: Hotel[]): Repeti
         to: pair.to,
         shuttleKm: Number(pair.shuttleKm!.toFixed(1)),
         slept: pair.slept,
+        // Base e hotel têm nome próprio; o resto é dito pela cidade mais próxima.
+        bed: pair.bed && { ...rounded(pair.bed), label: pair.slept === "other" ? (placeName(pair.bed) ?? UNNAMED) : pair.bed.label },
+        area: pair.area && { ...rounded(pair.area), label: placeName(pair.area) ?? UNNAMED },
         sharedShare: Number((pair.sharedShare ?? 0).toFixed(2))
       }));
     if (!repeated.length) continue;

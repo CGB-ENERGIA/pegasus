@@ -77,3 +77,15 @@ test("só conta troca entre dias seguidos", () => {
   const rows = rankRepetition([vehicle("FFF6F66", [raw(D[0], BASE, AREA, BASE), raw(D[2], BASE, AREA, BASE)])], []);
   expect(rows).toEqual([]);
 });
+
+test("cada noite diz de onde a equipe saiu e para que região foi", () => {
+  const [row] = rankRepetition([vehicle("FFF6F66", [raw(D[0], BASE, AREA, BASE), raw(D[1], BASE, AREA, BASE)])], []);
+  const [pair] = row.pairs;
+  expect(pair.bed).toMatchObject({ label: "Base Bacabal" });
+  expect(pair.bed!.latitude).toBeCloseTo(BASE[0], 2);
+  expect(pair.area!.latitude).toBeCloseTo(AREA[0], 2);
+  expect(pair.area!.label).toMatch(/km de|^[A-Z]/);
+  const outside = rankRepetition([vehicle("GGG7G77", [raw(D[0], OUTRA, AREA, OUTRA), raw(D[1], OUTRA, AREA, OUTRA)])], [])[0].pairs[0];
+  expect(outside.slept).toBe("other");
+  expect(outside.bed!.label).not.toContain("Outro local");
+});

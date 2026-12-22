@@ -121,3 +121,28 @@ test("cada dia traz o resumo da operação, com a hora extra acima da carga do d
     day: D15, workedMinutes: 600, fieldMinutes: 480, movingMinutes: 120, fuelStops: 0, scheduledMinutes: 510, overtimeMinutes: 90
   });
 });
+
+test("desvio antes do serviço não é deslocamento até a área: um hotel não o evitaria", () => {
+  const TOWN: P = [-3.96, -44.77613]; // ~1 km da área
+  const early = day(D15, TOWN, AREA, TOWN);
+  // No segundo dia vai à base (~30 km), volta e só então trabalha.
+  const [start, base, arrive, leave, end] = ["07:00", "08:00", "09:00", "16:00", "16:10"].map((time) => at(D16, time));
+  const late: DayTrace = {
+    day: D16,
+    distanceKm: 62,
+    route: [...line(TOWN, BASE, start, base), ...line(BASE, AREA, base, arrive), ...line(AREA, AREA, arrive, leave), ...line(AREA, TOWN, leave, end)],
+    stops: [stop(AREA, arrive, leave)],
+    workday: { start, end, minutes: 550 }
+  };
+  const out = compareDays([early, late], []);
+  expect(out.days[1].outKm).toBeGreaterThan(50);
+  expect(out.pairs[0].shuttleKm!).toBeLessThan(12);
+});
+
+test("trecho sem sinal conta ao menos a linha reta entre dormir e a área", () => {
+  const first = day(D15, BASE, AREA, BASE);
+  const second = day(D16, BASE, AREA, BASE);
+  second.route = second.route.map((point, index) => (index > 0 && index < 13 ? { ...point, gapBefore: true } : point));
+  expect(compareDays([first, second], []).days[1].outKm).toBeLessThan(5);
+  expect(compareDays([first, second], []).pairs[0].shuttleKm!).toBeGreaterThan(55);
+});

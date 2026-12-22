@@ -293,6 +293,13 @@ The panel shares the login's world at working volume: same night, same wine, sam
 - **Playback** (card and preview): pausing keeps the place and the button reads "Retomar". The day's points (start, stops, end, last signal) are marks on the bar and a list below it; picking one jumps there and, if playing, keeps playing.
 - **Framing** (`src/map/fleet-frame.ts`) follows the operation; a few far-away vehicles do not set the zoom.
 
+## Repetição de região
+
+- Answers who came back to the same region, where, and whether a hotel was worth it. Rows are a dense list, not cards: team, "slept → worked" with town names, one block per night, km, actions.
+- **Night blocks**: wine = slept at a base, gray = a place Pegasus does not recognize, green = hotel (never counted), faint = below the chosen km. Same colors on the map arcs.
+- **Km between sleeping and working** leave detours out (`commuteKm` in `src/map/day-compare.ts`): a hotel near the work would not avoid a trip to the base. The hotel comparison is night by night and only shows with both costs filled in.
+- Bases are filters with a bar for their share. Every choice is remembered (`pegasus.repetition`).
+
 ## Controls
 
 One stylesheet, `src/components/controls.css`, loaded last, owns height, corner, color and state of every control. Screens only place them. Components: `src/components/controls.tsx`.
