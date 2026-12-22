@@ -1,0 +1,84 @@
+.sidebar-city {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.sidebar-city__scene {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 280px;
+  height: 460px;
+  background: url("/brand/cidade.webp") 0 0 / 280px 460px no-repeat;
+  mask-image: linear-gradient(transparent 4%, #000 52%);
+}
+
+/* Escurece o pé da cidade, onde ficam Configurações e o nome de quem está usando. */
+.sidebar-city::after {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 165px;
+  content: "";
+  background: linear-gradient(transparent, rgb(var(--asphalt-950-rgb) / 0.9) 46%);
+}
+
+/* offset-distance, scale e opacity rodam no compositor: não custam redesenho ao painel. */
+.sidebar-city i {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 30px;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #d8315a 62%, #ffe3e0);
+  border-radius: 2px;
+  opacity: 0;
+  offset-anchor: right center;
+  animation: city-light 13s linear infinite;
+}
+
+.sidebar-city i[data-light="1"] {
+  offset-rotate: auto 180deg;
+  animation-duration: 16s;
+  animation-delay: -6s;
+  animation-direction: reverse;
+}
+
+.sidebar-city i[data-light="2"] {
+  animation-name: city-light-across;
+  animation-duration: 11s;
+  animation-delay: -4s;
+}
+
+.sidebar-city i[data-light="3"] {
+  offset-rotate: auto 180deg;
+  animation-name: city-light-across;
+  animation-duration: 19s;
+  animation-direction: reverse;
+  scale: 0.6;
+}
+
+@keyframes city-light {
+  0% { opacity: 0; scale: 1.1; offset-distance: 0%; }
+  12% { opacity: 1; }
+  80% { opacity: 0.9; }
+  100% { opacity: 0; scale: 0.35; offset-distance: 100%; }
+}
+
+@keyframes city-light-across {
+  0% { opacity: 1; offset-distance: 0%; }
+  100% { opacity: 1; offset-distance: 100%; }
+}
+
+/* Menu recolhido em ícones: fica a cidade, sem as luzes. */
+@media (min-width: 821px) and (max-width: 1080px) {
+  .sidebar-city i { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-city i { display: none; }
+}

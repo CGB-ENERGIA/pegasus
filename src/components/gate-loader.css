@@ -1,0 +1,39 @@
+.gate-loader {
+  display: grid;
+  flex: 1 1 auto;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  place-content: center;
+  justify-items: center;
+  gap: 18px;
+  color: var(--chalk-soft);
+  font-size: 13px;
+  font-weight: 600;
+  background: var(--asphalt-950);
+}
+
+.gate-loader svg {
+  width: 92px;
+  height: 137px;
+  overflow: visible;
+}
+
+.gate-loader polygon {
+  stroke: var(--asphalt-950);
+  stroke-width: 0.05;
+  animation: gate-chase 1.12s linear infinite;
+}
+
+@keyframes gate-chase {
+  0% { opacity: 1; }
+  70%, 100% { opacity: 0.2; }
+}
+
+@media (max-width: 820px) {
+  .gate-loader { min-height: 500px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gate-loader polygon { animation: none; }
+}

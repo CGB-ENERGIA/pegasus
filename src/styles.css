@@ -1,21 +1,22 @@
 @import url("https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&display=swap");
 
-/* Tema escuro (padrão). Cada cor de superfície tem também o trio RGB, para as translucências (rgb(var(--x-rgb) / .5)). */
-:root {
+/* Tema escuro (padrão). `.night` repete a noite num pedaço da página que é escuro nos dois temas (o menu lateral). Cada cor de superfície tem também o trio RGB, para as translucências (rgb(var(--x-rgb) / .5)). */
+:root,
+.night {
   color-scheme: dark;
   font-family: "Manrope", "Segoe UI", sans-serif;
   font-synthesis: none;
-  --asphalt-950: #121010;
-  --asphalt-900: #191617;
-  --asphalt-850: #201c1d;
-  --asphalt-800: #272123;
-  --asphalt-700: #393133;
-  --asphalt-600: #50484a;
-  --asphalt-950-rgb: 18 16 16;
-  --asphalt-900-rgb: 25 22 23;
-  --asphalt-850-rgb: 32 28 29;
-  --asphalt-800-rgb: 39 33 35;
-  --asphalt-600-rgb: 80 72 74;
+  --asphalt-950: #0f0c0d;
+  --asphalt-900: #161113;
+  --asphalt-850: #1c1618;
+  --asphalt-800: #291e22;
+  --asphalt-700: #3d2e33;
+  --asphalt-600: #5a464c;
+  --asphalt-950-rgb: 15 12 13;
+  --asphalt-900-rgb: 22 17 19;
+  --asphalt-850-rgb: 28 22 24;
+  --asphalt-800-rgb: 41 30 34;
+  --asphalt-600-rgb: 90 70 76;
   /* Cor do "traço" sobre as superfícies (bordas e realces suaves): clara no escuro, escura no claro. */
   --ink-rgb: 255 255 255;
   /* Sombras e véus: pretos no escuro, tingidos e mais leves no claro (o fator multiplica a opacidade escrita em cada uso). */
@@ -39,6 +40,8 @@
   --accent-strong: #a0183c;
   --accent-text: #e0627f;
   --on-accent: #ffffff;
+  /* Material de faceta, como no losango do login: tons vizinhos do vinho com corte seco, sem degradê. */
+  --facet: linear-gradient(118deg, #bd2658 0 38%, #ab1c48 38% 71%, #961738 71%);
   --survey-cyan: #61c3d0; /* só para dados: em movimento, ao vivo */
   --works-red: #df735f;
   --field-green: #79b889;
@@ -165,7 +168,9 @@ button {
   flex-direction: column;
   min-width: 0;
   padding: 25px 14px 18px;
-  background: var(--asphalt-850);
+  isolation: isolate;
+  color: var(--chalk);
+  background: var(--asphalt-950);
   border-right: 1px solid var(--asphalt-700);
   transition:
     opacity 180ms ease,
@@ -376,13 +381,13 @@ button {
 }
 
 .nav-item.active {
-  color: var(--chalk);
-  background: var(--asphalt-800);
-  border-color: var(--asphalt-700);
+  color: #fff;
+  background: var(--facet);
+  border-color: #c9406b;
 }
 
 .nav-item.active svg {
-  color: var(--accent-text);
+  color: #fff;
 }
 
 .sidebar-bottom {
@@ -402,13 +407,13 @@ button {
 .avatar {
   display: grid;
   width: 32px;
-  height: 32px;
+  height: 42px;
   place-items: center;
   color: var(--on-accent);
   font-size: 11px;
   font-weight: 700;
-  background: var(--accent);
-  border-radius: 50%;
+  background: var(--facet);
+  clip-path: polygon(50% 0, 100% 30%, 100% 70%, 50% 100%, 0 70%, 0 30%);
 }
 
 .operator strong,
@@ -635,7 +640,7 @@ button {
   display: inline-block;
   width: 6px;
   height: 6px;
-  margin-right: 4px;
+  margin: 0 7px 0 3px;
   border-radius: 50%;
 }
 
@@ -745,12 +750,11 @@ button {
 
 .compact-button.is-active {
   color: var(--on-accent);
-  background: var(--accent);
+  background: var(--facet);
   border-color: var(--accent);
 }
 
 .operations-map,
-.map-skeleton,
 .empty-state {
   flex: 1 1 auto;
   width: 100%;
@@ -772,50 +776,6 @@ button {
 .operations-map .maplibregl-canvas-container:active,
 .operations-map .maplibregl-canvas:active {
   cursor: grabbing;
-}
-
-.map-skeleton {
-  position: relative;
-  overflow: hidden;
-  background:
-    linear-gradient(35deg, transparent 46%, var(--asphalt-800) 47%, var(--asphalt-800) 50%, transparent 51%),
-    var(--asphalt-850);
-  background-size: 180px 180px;
-}
-
-.map-skeleton::after {
-  position: absolute;
-  inset: 0;
-  content: "";
-  background: linear-gradient(90deg, transparent, rgb(var(--ink-rgb) / 0.035), transparent);
-  transform: translateX(-100%);
-  animation: skeleton-sweep 1.6s infinite;
-}
-
-.map-skeleton span {
-  position: absolute;
-  width: 250px;
-  height: 7px;
-  background: var(--asphalt-700);
-  border-radius: 8px;
-  transform: rotate(-18deg);
-}
-
-.map-skeleton span:nth-child(1) {
-  top: 45%;
-  left: 14%;
-}
-
-.map-skeleton span:nth-child(2) {
-  top: 30%;
-  left: 45%;
-  transform: rotate(38deg);
-}
-
-.map-skeleton span:nth-child(3) {
-  top: 67%;
-  left: 37%;
-  transform: rotate(4deg);
 }
 
 .empty-state,
@@ -1154,7 +1114,7 @@ button {
   color: var(--on-accent);
   font-size: 11px;
   font-weight: 700;
-  background: var(--accent);
+  background: var(--facet);
   border: 0;
   border-radius: 6px;
   cursor: pointer;
@@ -1868,7 +1828,7 @@ button {
 .analysis-scope button.active,
 .analysis-scope button[aria-selected="true"] {
   color: var(--on-accent);
-  background: var(--accent);
+  background: var(--facet);
 }
 
 .analysis-controls {
@@ -2529,7 +2489,7 @@ button {
   min-height: 42px;
   color: var(--on-accent);
   font-weight: 650;
-  background: var(--accent);
+  background: var(--facet);
   border: 0;
   border-radius: 6px;
   cursor: pointer;
@@ -2787,7 +2747,7 @@ button {
 .status-filters button.active {
   color: var(--on-accent);
   font-weight: 700;
-  background: var(--accent);
+  background: var(--facet);
   border-color: var(--accent);
 }
 
@@ -2949,12 +2909,6 @@ button {
   }
 }
 
-@keyframes skeleton-sweep {
-  to {
-    transform: translateX(100%);
-  }
-}
-
 @media (min-width: 1440px) {
   .app-shell {
     grid-template-columns: 244px minmax(0, 1fr);
@@ -3068,13 +3022,11 @@ button {
 
   .map-panel,
   .operations-map,
-  .map-skeleton,
   .empty-state {
     height: auto;
   }
 
   .operations-map,
-  .map-skeleton,
   .empty-state {
     min-height: 500px;
   }
@@ -3104,6 +3056,11 @@ button {
 
   .sidebar.is-open {
     transform: translateX(0);
+  }
+
+  .sidebar .brand-row {
+    flex-direction: row;
+    align-items: center;
   }
 
   .sidebar .brand {
@@ -3207,7 +3164,6 @@ button {
 
   .map-panel,
   .operations-map,
-  .map-skeleton,
   .empty-state {
     min-height: 540px;
   }
@@ -3218,7 +3174,6 @@ button {
   }
 
   .operations-map,
-  .map-skeleton,
   .empty-state {
     height: 540px;
   }
@@ -3493,7 +3448,7 @@ button {
   height: 32px;
   padding: 0 14px;
   color: var(--on-accent);
-  background: var(--accent);
+  background: var(--facet);
   border: 0;
   border-radius: 6px;
   font: inherit;
@@ -4045,7 +4000,7 @@ button {
 .point-focus .point-focus__back {
   padding: 0 10px;
   color: var(--on-accent);
-  background: var(--accent);
+  background: var(--facet);
 }
 
 .point-focus .point-focus__back:hover {
@@ -4218,4 +4173,52 @@ button {
 /* O balão de passar o mouse não pode roubar o clique do ponto que está embaixo dele. */
 .vehicle-hover-popup:not(.base-stop-popup) {
   pointer-events: none;
+}
+
+/* ---------- Identidade do login no painel ---------- */
+
+/* Marcas de situação em losango, a forma da marca. O texto ao lado continua dizendo o que é. */
+.topbar-chip i,
+.live-dot,
+.history-dot {
+  border-radius: 1px;
+  transform: rotate(45deg);
+}
+
+/* Enquanto os dados chegam, um rastro de luz percorre a base do cabeçalho. */
+.topbar {
+  position: relative;
+}
+
+.topbar::after {
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 2px;
+  content: "";
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--accent) 60%, #ff9db0 96%, transparent) no-repeat;
+  opacity: 0;
+  transform: translateX(-100%);
+}
+
+.topbar[data-syncing="true"] {
+  overflow-x: clip;
+}
+
+.topbar[data-syncing="true"]::after {
+  opacity: 1;
+  animation: topbar-trail 1.5s cubic-bezier(0.45, 0, 0.3, 1) infinite;
+}
+
+@keyframes topbar-trail {
+  to { transform: translateX(100%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .topbar[data-syncing="true"]::after {
+    animation: none;
+    transform: none;
+  }
 }

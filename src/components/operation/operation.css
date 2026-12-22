@@ -266,7 +266,8 @@
 .op-dot {
   width: 10px;
   height: 10px;
-  border-radius: 50%;
+  border-radius: 1px;
+  transform: rotate(45deg);
 }
 .op-dot--ran {
   background: var(--field-green);

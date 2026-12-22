@@ -256,7 +256,7 @@
   font: inherit;
   font-size: 12px;
   font-weight: 650;
-  background: var(--accent);
+  background: var(--facet);
   border: 1px solid var(--accent);
   border-radius: 9px;
   cursor: pointer;

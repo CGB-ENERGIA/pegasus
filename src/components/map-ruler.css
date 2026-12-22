@@ -94,7 +94,7 @@
 
 .map-ruler__units button[aria-pressed="true"] {
   color: var(--on-accent);
-  background: var(--accent);
+  background: var(--facet);
 }
 
 .map-ruler__close {
