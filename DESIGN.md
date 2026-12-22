@@ -299,7 +299,8 @@ The panel shares the login's world at working volume: same night, same wine, sam
 - One block per team: a tinted band with name, plate, supervisor, actions and total, then one line per return at full width: place, left the place, was at the base, came back, km. No empty columns beside a team with many returns. Columns line up across teams and the total sits over the km it sums.
 - The three moments are a path: filled dot = place, ring = base, joined by a line, same marks as the map. Dates are "15/12 15:32", never weekdays. Say each fact once: no day blocks, no sentence repeating the columns.
 - The map draws base → place in one color. Test this page with the side menu open: the table drops to about 750px.
-- **Km** go from the place to the base and back, detours left out (`commuteKm` in `src/map/day-compare.ts`). The hotel comparison is trip by trip and only shows with both costs filled in.
+- **Km** go from the place to the base and back, detours left out (`commuteKm` in `src/map/day-trace.ts`). The hotel comparison is trip by trip and only shows with both costs filled in.
+- "Comparar dias" uses the same function, the same history of where the vehicle sleeps (`sleeps` from `/api/vehicle-day`), the same minimum km and the same marks. The two screens must never disagree.
 - Bases are filters with a bar for their share. Every choice is remembered (`pegasus.repetition`).
 
 ## Controls

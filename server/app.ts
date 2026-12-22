@@ -37,7 +37,7 @@ import { fleetStatus, importFleet, withFleet } from "./fleet";
 import { withAliases } from "./name-aliases";
 import { lastKnownBefore, markMorningArrival } from "./morning-arrival";
 import { checklistSource } from "./checklists";
-import { repetitionRanking } from "./repetition";
+import { repetitionRanking, vehicleSleeps } from "./repetition";
 import { alertsWithPlan } from "./stop-alerts";
 import { buildRows, loadOverrides, saveChanges, withOverrides, type Changes } from "./team-overrides";
 import { getReconciledMileage } from "./mileage";
@@ -501,7 +501,8 @@ export async function handle(request: Request): Promise<Response | null> {
     }
     const trace = await getVehicleDayTrace(imei, day);
     if (!trace) return json({ error: "Percurso não encontrado para o dia." }, 404);
-    return json(trace);
+    // "Comparar dias" também precisa saber onde a equipe costuma dormir, o que os dias escolhidos não dizem.
+    return json(url.searchParams.get("sleeps") ? { ...trace, sleeps: await vehicleSleeps(imei) } : trace);
   }
 
   // Ponto real da equipe, do Gerenciador de Equipes (só totais por dia). A chave fica no servidor.

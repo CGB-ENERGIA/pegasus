@@ -617,11 +617,13 @@ export async function getVehicleDayTrace(imei: string, selectedDay: string | nul
  * Percurso completo e paradas de cada veículo nos últimos `count` dias do histórico, para comparar
  * dias de toda a frota. Devolve null se não há relatório importado.
  */
-export async function loadVehicleDays(count: number) {
+/** `imei` (ou placa) traz só um veículo. */
+export async function loadVehicleDays(count: number, imei?: string) {
   const parsed = await getParsed();
   if (!parsed) return null;
   const days = parsed.availableDays.slice(-Math.max(1, count));
-  const vehicles = parsed.vehicles.map((item) => ({
+  const wanted = imei ? parsed.vehicles.filter((item) => item.code === imei || item.id === imei || item.plate === imei).slice(0, 1) : parsed.vehicles;
+  const vehicles = wanted.map((item) => ({
     id: item.id,
     plate: item.plate,
     name: `${item.plate} · ${item.name}`,

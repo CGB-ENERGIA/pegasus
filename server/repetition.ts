@@ -1,11 +1,9 @@
-import hotelSeed from "../data/pois/hotels-seed.json";
-import type { Coordinate, Hotel, StopPoint } from "../src/types";
-import { annotateStopsWithBases } from "../src/map/bases";
+import type { Hotel } from "../src/types";
 import { baseReturn, usualBeds } from "../src/map/base-return";
-import { compareDays } from "../src/map/day-compare";
+import { summarizeDays } from "../src/map/day-compare";
+import type { DayTrace, Place } from "../src/map/day-trace";
 import type { RepetitionPair } from "../src/map/repetition-rank";
-import { annotateStopsWithHotels } from "../src/map/hotels";
-import { markWorkday } from "../src/map/workday";
+import { RULE_HOTELS, ruleTrace, type RawDay } from "../src/map/rule-trace";
 import { placeName } from "./places";
 import { getRouteAvailableDays, loadVehicleDays } from "./route-report";
 
@@ -17,7 +15,7 @@ export interface VehicleDays {
   id: string;
   plate: string;
   name: string;
-  days: Array<{ day: string; route: Coordinate[]; stops: StopPoint[]; distanceKm: number }>;
+  days: RawDay[];
 }
 
 const rounded = ({ latitude, longitude }: { latitude: number; longitude: number }) => ({
@@ -35,20 +33,26 @@ export interface RepetitionRow {
   pairs: RepetitionPair[];
 }
 
+const tracesOf = (vehicle: VehicleDays, hotels: Hotel[]): DayTrace[] =>
+  vehicle.days
+    .filter((day) => day.route.length > 1)
+    .map((day) => ruleTrace(day, hotels))
+    .sort((a, b) => a.day.localeCompare(b.day));
+
+const sleepsOf = (traces: DayTrace[], hotels: Hotel[]) => usualBeds(summarizeDays(traces, hotels).flatMap((day) => (day.bed ? [day.bed] : [])));
+
+/** Onde o veículo costuma dormir, pelo mesmo histórico do ranking: "Comparar dias" precisa dele para chegar ao mesmo resultado. */
+export async function vehicleSleeps(imei: string): Promise<Place[]> {
+  const vehicle = (await loadVehicleDays(HISTORY_DAYS, imei))?.vehicles[0];
+  return vehicle ? sleepsOf(tracesOf(vehicle, RULE_HOTELS), RULE_HOTELS).map(rounded) : [];
+}
+
 export function rankRepetition(vehicles: VehicleDays[], hotels: Hotel[]): RepetitionRow[] {
   const rows: RepetitionRow[] = [];
   for (const vehicle of vehicles) {
-    const traces = vehicle.days
-      .filter((day) => day.route.length > 1)
-      .map((day) => {
-        const stops = annotateStopsWithBases(annotateStopsWithHotels(day.stops, hotels), undefined);
-        const { workday, stops: marked } = markWorkday(stops, { day: day.day, now: Date.now(), moved: true, route: day.route });
-        return { day: day.day, route: day.route, stops: marked, workday, distanceKm: day.distanceKm };
-      });
+    const traces = tracesOf(vehicle, hotels);
     if (traces.length < 2) continue;
-    const { days } = compareDays(traces, hotels);
-    const sleeps = usualBeds(days.flatMap((day) => (day.bed ? [day.bed] : [])));
-    traces.sort((a, b) => a.day.localeCompare(b.day));
+    const sleeps = sleepsOf(traces, hotels);
     const pairs = traces.slice(1).flatMap((trace, index): RepetitionPair[] => {
       const proof = baseReturn(traces[index], trace, sleeps);
       if (!proof) return [];
@@ -66,7 +70,7 @@ export function rankRepetition(vehicles: VehicleDays[], hotels: Hotel[]): Repeti
       }];
     });
     if (!pairs.length) continue;
-    rows.push({ id: vehicle.id, plate: vehicle.plate, name: vehicle.name, days: days.length, pairs });
+    rows.push({ id: vehicle.id, plate: vehicle.plate, name: vehicle.name, days: traces.length, pairs });
   }
   const total = (row: RepetitionRow) => row.pairs.reduce((sum, pair) => sum + pair.shuttleKm, 0);
   return rows.sort((a, b) => total(b) - total(a) || a.plate.localeCompare(b.plate));
@@ -93,8 +97,7 @@ export async function repetitionRanking(count: number, now = Date.now()) {
   if (!cache || cache.key !== key || now - cache.at >= CACHE_MS) {
     const loaded = await loadVehicleDays(HISTORY_DAYS);
     if (!loaded) return null;
-    const hotels = Array.isArray(hotelSeed) ? (hotelSeed as Hotel[]) : [];
-    cache = { key, at: now, value: { days: loaded.days, rows: rankRepetition(loaded.vehicles, hotels) } };
+    cache = { key, at: now, value: { days: loaded.days, rows: rankRepetition(loaded.vehicles, RULE_HOTELS) } };
   }
   const days = cache.value.days.slice(-count);
   return { days, rows: inPeriod(cache.value.rows, days) };
