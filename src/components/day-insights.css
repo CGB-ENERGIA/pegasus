@@ -6,7 +6,7 @@
   display: grid;
   place-items: center;
   padding: 16px;
-  background: rgba(0, 0, 0, 0.7);
+  background: rgb(var(--shadow-rgb) / calc(0.7 * var(--scrim-k)));
 }
 
 .insights-modal__panel {
@@ -15,10 +15,10 @@
   max-height: calc(100dvh - 32px);
   flex-direction: column;
   color: var(--chalk);
-  background: #1a1718;
+  background: var(--asphalt-900);
   border: 1px solid var(--asphalt-700);
   border-radius: 16px;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 24px 64px rgb(var(--shadow-rgb) / calc(0.6 * var(--shadow-k)));
   animation: insights-rise 0.22s ease-out;
 }
 
@@ -101,7 +101,7 @@
   justify-content: space-between;
   gap: 16px 28px;
   padding: 16px 18px;
-  background: var(--asphalt-850, #201c1d);
+  background: var(--asphalt-850, var(--asphalt-850));
   border: 1px solid var(--asphalt-700);
   border-left: 4px solid var(--asphalt-600);
   border-radius: 12px;
@@ -188,7 +188,7 @@
   column-gap: 0;
   align-items: center;
   padding: 7px 0 5px;
-  border-top: 1px solid var(--asphalt-800, #272123);
+  border-top: 1px solid var(--asphalt-800, var(--asphalt-800));
 }
 
 .insights-days li > strong {
@@ -213,8 +213,8 @@
 .insights-bar {
   position: relative;
   height: 12px;
-  background-color: var(--asphalt-800, #272123);
-  background-image: repeating-linear-gradient(90deg, transparent 0, transparent calc(var(--grid) - 1px), rgba(255, 255, 255, 0.07) calc(var(--grid) - 1px), rgba(255, 255, 255, 0.07) var(--grid));
+  background-color: var(--asphalt-800, var(--asphalt-800));
+  background-image: repeating-linear-gradient(90deg, transparent 0, transparent calc(var(--grid) - 1px), rgb(var(--ink-rgb) / 0.07) calc(var(--grid) - 1px), rgb(var(--ink-rgb) / 0.07) var(--grid));
   border-radius: 999px;
 }
 
@@ -370,7 +370,7 @@
 /* ---------- como calculamos ---------- */
 .insights-how {
   padding: 16px 18px;
-  background: rgba(255, 255, 255, 0.03);
+  background: rgb(var(--ink-rgb) / 0.03);
   border: 1px solid var(--asphalt-700);
   border-radius: 12px;
 }
@@ -402,7 +402,7 @@
   font: inherit;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
-  background: var(--asphalt-800, #272123);
+  background: var(--asphalt-800, var(--asphalt-800));
   border: 1px solid var(--asphalt-700);
   border-radius: 6px;
 }

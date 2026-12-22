@@ -54,7 +54,7 @@
   background: color-mix(in srgb, var(--asphalt-850) 95%, transparent);
   border: 1px solid var(--asphalt-700);
   border-radius: 8px;
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.38);
+  box-shadow: 0 8px 24px rgb(var(--shadow-rgb) / calc(0.38 * var(--shadow-k)));
   font-size: 11px;
 }
 .op-filters__toggle {
@@ -228,7 +228,7 @@
   background: color-mix(in srgb, var(--asphalt-850) 94%, transparent);
   border: 1px solid var(--asphalt-700);
   border-radius: 8px;
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.38);
+  box-shadow: 0 8px 24px rgb(var(--shadow-rgb) / calc(0.38 * var(--shadow-k)));
   color: var(--chalk);
   font: inherit;
   text-align: left;
@@ -261,7 +261,7 @@
 }
 .op-counter[aria-pressed="true"] {
   border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent), 0 8px 24px rgb(0 0 0 / 0.38);
+  box-shadow: 0 0 0 1px var(--accent), 0 8px 24px rgb(var(--shadow-rgb) / calc(0.38 * var(--shadow-k)));
 }
 .op-dot {
   width: 10px;
@@ -299,7 +299,7 @@
   background: color-mix(in srgb, var(--asphalt-850) 96%, transparent);
   border: 1px solid var(--asphalt-700);
   border-radius: 8px;
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.38);
+  box-shadow: 0 8px 24px rgb(var(--shadow-rgb) / calc(0.38 * var(--shadow-k)));
 }
 .op-side__panel[hidden] {
   display: none;
@@ -547,7 +547,7 @@
   z-index: 1;
   margin-top: -12px;
   padding-top: 12px;
-  background: rgba(25, 22, 23, 0.98);
+  background: rgb(var(--asphalt-900-rgb) / 0.98);
 }
 
 /* ---------- Responsivo: segue a largura do mapa, não a da janela ---------- */

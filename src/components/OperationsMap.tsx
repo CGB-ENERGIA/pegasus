@@ -2,7 +2,9 @@ import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import maplibregl, { LngLatBounds, type ExpressionSpecification, type GeoJSONSource, type Map } from "maplibre-gl";
 import { MapRuler } from "./MapRuler";
 import { ALERT_BLINK_MS, ALERT_BLINK_LEVELS, ALERT_RED, ALERT_RING, alertOpacityExpression, blinkLevel, hasLostSignal } from "../map/vehicle-alert";
-import { applyBasemap, BASEMAPS, type BasemapId } from "../map/basemaps";
+import { applyBasemap, BASEMAPS, mapSurface, type BasemapId, type MapSurface } from "../map/basemaps";
+import { applyMapTheme, paintThemeFor } from "../map/map-theme";
+import type { Theme } from "../theme/theme";
 import { distanceMeters } from "../map/fuel";
 import { vehicleMoved } from "../map/movement";
 import { pointAtPlayback, readableRoute, routeUntilPlayback } from "../map/playback";
@@ -28,6 +30,7 @@ interface OperationsMapProps {
   playbackProgressRef?: MutableRefObject<number>;
   playing?: boolean;
   basemap?: BasemapId;
+  theme?: Theme;
   fuelStations?: FuelStation[];
   hotels?: Hotel[];
   /** Bases da empresa a desenhar; vazio = camada desligada. */
@@ -1342,6 +1345,7 @@ export function OperationsMap({
   playbackProgressRef,
   playing = false,
   basemap = "dark",
+  theme = "dark",
   fuelStations = [],
   hotels = [],
   bases = [],
@@ -1366,7 +1370,8 @@ export function OperationsMap({
   const hotelPopupRef = useRef<maplibregl.Popup | null>(null);
   const planPopupRef = useRef<maplibregl.Popup | null>(null);
   const lastPlanFit = useRef<string | null>(null);
-  const basemapRef = useRef<BasemapId>(basemap);
+  const surface = mapSurface(basemap, theme);
+  const basemapRef = useRef<MapSurface>(surface);
   const refreshDataRef = useRef<() => void>(() => undefined);
   const refreshPlaybackRef = useRef<() => void>(() => undefined);
   const playingRef = useRef(playing);
@@ -1600,6 +1605,7 @@ export function OperationsMap({
       void installOperationalLayers(map).then(() => {
         bindInteractions();
         applyBasemap(map, basemapRef.current);
+        applyMapTheme(map, paintThemeFor(basemapRef.current));
         // installOperationalLayers é async: os dados só podem ir para o mapa depois das sources.
         markLayersReady();
       });
@@ -1624,15 +1630,21 @@ export function OperationsMap({
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !map.isStyleLoaded() || !map.getSource("vehicles")) {
-      basemapRef.current = basemap;
+      basemapRef.current = surface;
       return;
     }
-    if (basemapRef.current === basemap) return;
-    basemapRef.current = basemap;
-    // Sem setStyle: só alterna raster de satélite sob as camadas operacionais.
-    applyBasemap(map, basemap);
+    if (basemapRef.current === surface) return;
+    basemapRef.current = surface;
+    // Sem setStyle: só alterna os rasters (claro / satélite) sob as camadas operacionais.
+    applyBasemap(map, surface);
     map.resize();
-  }, [basemap]);
+  }, [surface]);
+
+  // Cores do mapa que dependem do fundo (rótulos e disco dos veículos): claras só sobre o mapa claro, nunca sobre o satélite.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (map && map.isStyleLoaded() && map.getSource("vehicles")) applyMapTheme(map, paintThemeFor(surface));
+  }, [surface]);
 
   useEffect(() => {
     userMovedMap.current = false;

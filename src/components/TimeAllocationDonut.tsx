@@ -113,8 +113,8 @@ export function TimeAllocationDonut({
         <defs>
           <radialGradient id={`${gradientId}-wash`} cx="50%" cy="45%" r="60%">
             <stop offset="0%" stopColor="rgba(97,195,208,0.12)" />
-            <stop offset="70%" stopColor="rgba(32, 28, 29,0.2)" />
-            <stop offset="100%" stopColor="rgba(18, 16, 16,0)" />
+            <stop offset="70%" style={{ stopColor: "rgb(var(--asphalt-850-rgb) / 0.2)" }} />
+            <stop offset="100%" style={{ stopColor: "rgb(var(--asphalt-950-rgb) / 0)" }} />
           </radialGradient>
         </defs>
 
@@ -124,7 +124,7 @@ export function TimeAllocationDonut({
           cy={cy}
           r={(outer + inner) / 2}
           fill="none"
-          stroke="rgba(80, 72, 74,0.45)"
+          style={{ stroke: "rgb(var(--asphalt-600-rgb) / 0.45)" }}
           strokeWidth={outer - inner}
         />
 
@@ -146,13 +146,13 @@ export function TimeAllocationDonut({
           );
         })}
 
-        <circle cx={cx} cy={cy} r={inner - 1} fill="#121010" />
+        <circle cx={cx} cy={cy} r={inner - 1} style={{ fill: "var(--asphalt-950)" }} />
         <circle
           cx={cx}
           cy={cy}
           r={inner - 1}
           fill="none"
-          stroke="rgba(80, 72, 74,0.55)"
+          style={{ stroke: "rgb(var(--asphalt-600-rgb) / 0.55)" }}
           strokeWidth={1}
         />
 

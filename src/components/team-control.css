@@ -79,7 +79,6 @@
   border-radius: 8px;
   font: inherit;
   font-size: 13px;
-  color-scheme: dark;
 }
 
 .team-control__toggle {
@@ -97,7 +96,6 @@
   height: 16px;
   margin: 0;
   accent-color: var(--accent);
-  color-scheme: dark;
 }
 
 .team-control__scroll {
@@ -247,7 +245,7 @@
   height: 100%;
   background: var(--asphalt-850);
   border-left: 1px solid var(--asphalt-700);
-  box-shadow: -16px 0 42px rgb(0 0 0 / 0.36);
+  box-shadow: -16px 0 42px rgb(var(--shadow-rgb) / calc(0.36 * var(--shadow-k)));
 }
 
 .team-control__editor-head {
@@ -320,7 +318,6 @@
   font: inherit;
   font-size: 14px;
   text-transform: uppercase;
-  color-scheme: dark;
 }
 
 .team-control__field input:focus-visible {

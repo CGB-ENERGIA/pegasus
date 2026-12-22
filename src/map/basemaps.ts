@@ -1,6 +1,13 @@
 import type { Map } from "maplibre-gl";
+import type { Theme } from "../theme/theme";
 
 export type BasemapId = "dark" | "satellite";
+
+/** O fundo que está de fato no mapa: o satélite (escolha do usuário) ou o mapa do tema (escuro ou claro). */
+export type MapSurface = BasemapId | "light";
+
+export const mapSurface = (basemap: BasemapId, theme: Theme): MapSurface =>
+  basemap === "satellite" ? "satellite" : theme === "light" ? "light" : "dark";
 
 export const BASEMAPS: Record<BasemapId, { label: string; style: string }> = {
   dark: {
@@ -18,6 +25,10 @@ const SATELLITE_SOURCE = "pegasus-satellite";
 const SATELLITE_LABELS_SOURCE = "pegasus-satellite-labels";
 const SATELLITE_LAYER = "pegasus-satellite";
 const SATELLITE_LABELS_LAYER = "pegasus-satellite-labels";
+const LIGHT_SOURCE = "pegasus-light";
+const LIGHT_LABELS_SOURCE = "pegasus-light-labels";
+const LIGHT_LAYER = "pegasus-light";
+const LIGHT_LABELS_LAYER = "pegasus-light-labels";
 
 /**
  * Tudo que o Pegasus desenha (veículos, rotas, paradas, bases, programação…) vem de fontes GeoJSON;
@@ -54,9 +65,36 @@ function ensureSatelliteLayers(map: Map) {
     });
   }
 
+  // Fundo claro do tema claro: o "Light Gray Canvas" da Esri (cinza neutro, bom para desenhar por cima) e seus rótulos,
+  // do mesmo servidor do satélite. Sem setStyle, como o satélite.
+  if (!map.getSource(LIGHT_SOURCE)) {
+    map.addSource(LIGHT_SOURCE, {
+      type: "raster",
+      tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}"],
+      tileSize: 256,
+      maxzoom: 16,
+      attribution: "Esri, HERE, Garmin, © OpenStreetMap contributors"
+    });
+  }
+  if (!map.getSource(LIGHT_LABELS_SOURCE)) {
+    map.addSource(LIGHT_LABELS_SOURCE, {
+      type: "raster",
+      tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}"],
+      tileSize: 256,
+      maxzoom: 16
+    });
+  }
+
   // Inserir abaixo da primeira camada operacional (ou no topo do basemap).
   const beforeId =
     map.getStyle().layers?.find((layer) => isOperational(map, layer as { id: string; source?: unknown }))?.id ?? undefined;
+
+  if (!map.getLayer(LIGHT_LAYER)) {
+    map.addLayer({ id: LIGHT_LAYER, type: "raster", source: LIGHT_SOURCE, layout: { visibility: "none" } }, beforeId);
+  }
+  if (!map.getLayer(LIGHT_LABELS_LAYER)) {
+    map.addLayer({ id: LIGHT_LABELS_LAYER, type: "raster", source: LIGHT_LABELS_SOURCE, layout: { visibility: "none" } }, beforeId);
+  }
 
   if (!map.getLayer(SATELLITE_LAYER)) {
     map.addLayer(
@@ -84,25 +122,24 @@ function ensureSatelliteLayers(map: Map) {
   }
 }
 
-/** Alterna satélite sem setStyle — preserva veículos, rotas e postos. */
-export function applyBasemap(map: Map, basemap: BasemapId) {
+/** Troca o fundo (escuro, claro ou satélite) sem setStyle — preserva veículos, rotas e postos. */
+export function applyBasemap(map: Map, surface: MapSurface) {
   ensureSatelliteLayers(map);
-  const showSatellite = basemap === "satellite";
+  const vectorVisible = surface === "dark";
+  const rasters = [LIGHT_LAYER, LIGHT_LABELS_LAYER, SATELLITE_LAYER, SATELLITE_LABELS_LAYER];
 
   for (const layer of map.getStyle().layers ?? []) {
-    if (layer.id === SATELLITE_LAYER || layer.id === SATELLITE_LABELS_LAYER) continue;
+    if (rasters.includes(layer.id)) continue;
     if (isOperational(map, layer as { id: string; source?: unknown })) continue;
     try {
-      map.setLayoutProperty(layer.id, "visibility", showSatellite ? "none" : "visible");
+      map.setLayoutProperty(layer.id, "visibility", vectorVisible ? "visible" : "none");
     } catch {
       // Algumas camadas do estilo Carto podem não aceitar layout visibility.
     }
   }
 
-  map.setLayoutProperty(SATELLITE_LAYER, "visibility", showSatellite ? "visible" : "none");
-  map.setLayoutProperty(
-    SATELLITE_LABELS_LAYER,
-    "visibility",
-    showSatellite ? "visible" : "none"
-  );
+  map.setLayoutProperty(LIGHT_LAYER, "visibility", surface === "light" ? "visible" : "none");
+  map.setLayoutProperty(LIGHT_LABELS_LAYER, "visibility", surface === "light" ? "visible" : "none");
+  map.setLayoutProperty(SATELLITE_LAYER, "visibility", surface === "satellite" ? "visible" : "none");
+  map.setLayoutProperty(SATELLITE_LABELS_LAYER, "visibility", surface === "satellite" ? "visible" : "none");
 }

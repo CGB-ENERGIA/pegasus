@@ -61,7 +61,7 @@ button.checklist-badge:focus-visible {
   display: grid;
   place-items: center;
   padding: 16px;
-  background: rgba(0, 0, 0, 0.66);
+  background: rgb(var(--shadow-rgb) / calc(0.66 * var(--scrim-k)));
 }
 
 .checklist-modal__panel {
@@ -70,10 +70,10 @@ button.checklist-badge:focus-visible {
   max-height: min(820px, calc(100dvh - 32px));
   flex-direction: column;
   color: var(--chalk);
-  background: #1a1718;
+  background: var(--asphalt-900);
   border: 1px solid var(--asphalt-700);
   border-radius: 16px;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 24px 60px rgb(var(--shadow-rgb) / calc(0.55 * var(--shadow-k)));
 }
 
 .checklist-modal__panel header {

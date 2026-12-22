@@ -4,6 +4,15 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#121010" />
+    <script>
+      // Aplica o tema guardado antes da primeira pintura, para a página não piscar no tema errado.
+      try {
+        if (localStorage.getItem("pegasus-theme") === "light") {
+          document.documentElement.dataset.theme = "light";
+          document.querySelector('meta[name="theme-color"]').setAttribute("content", "#f1ecec");
+        }
+      } catch (e) {}
+    </script>
     <link rel="icon" type="image/png" href="/brand/favicon.png" />
     <meta
       name="description"

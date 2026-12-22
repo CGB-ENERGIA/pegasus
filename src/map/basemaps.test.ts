@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Map as MapLibre } from "maplibre-gl";
-import { applyBasemap } from "./basemaps";
+import { applyBasemap, mapSurface } from "./basemaps";
 
 function fakeMap() {
   const sources: Record<string, { type: string }> = {
@@ -50,6 +50,23 @@ test("o satélite entra por baixo de todas as camadas do Pegasus", () => {
 test("voltando ao mapa escuro, o fundo volta e o satélite sai", () => {
   const { map, layers } = fakeMap();
   applyBasemap(map, "satellite");
+  applyBasemap(map, "dark");
+  expect(visible(layers)).toEqual(["background", "roads", "base-pins", "plan-areas", "stop-points", "stop-base-pins"]);
+});
+
+test("o satélite vale em qualquer tema; sem satélite, o fundo acompanha o tema", () => {
+  expect(mapSurface("satellite", "dark")).toBe("satellite");
+  expect(mapSurface("satellite", "light")).toBe("satellite");
+  expect(mapSurface("dark", "dark")).toBe("dark");
+  expect(mapSurface("dark", "light")).toBe("light");
+});
+
+test("no tema claro, só o fundo claro aparece (o vetorial escuro e o satélite saem) e o que o Pegasus desenha continua", () => {
+  const { map, layers } = fakeMap();
+  applyBasemap(map, "light");
+  expect(visible(layers)).toEqual(["pegasus-light", "pegasus-light-labels", "base-pins", "plan-areas", "stop-points", "stop-base-pins"]);
+  applyBasemap(map, "satellite");
+  expect(visible(layers)).toEqual(["pegasus-satellite", "pegasus-satellite-labels", "base-pins", "plan-areas", "stop-points", "stop-base-pins"]);
   applyBasemap(map, "dark");
   expect(visible(layers)).toEqual(["background", "roads", "base-pins", "plan-areas", "stop-points", "stop-base-pins"]);
 });
