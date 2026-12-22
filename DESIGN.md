@@ -293,6 +293,18 @@ The panel shares the login's world at working volume: same night, same wine, sam
 - **Playback** (card and preview): pausing keeps the place and the button reads "Retomar". The day's points (start, stops, end, last signal) are marks on the bar and a list below it; picking one jumps there and, if playing, keeps playing.
 - **Framing** (`src/map/fleet-frame.ts`) follows the operation; a few far-away vehicles do not set the zoom.
 
+## Alertas
+
+Two jobs, two tabs (`src/components/alerts/`). **Alertas do dia** is a worklist; **Análise** explains where time and fuel went. Never mix them in one screen again.
+
+- **One row per team**, most important first: off plan, lost signal on duty, speeding, stop of 3 h or more (`src/map/alert-inbox.ts`). Everything normal (stops of 30 min to 3 h, vehicles just without signal) sits under "Só para acompanhar" and never counts as needing attention. The bell shows the same number as the page: teams that need attention and were not marked as seen.
+- **Lost signal** uses the map's rule (`hasLostSignal`). Being offline alone is not an alert.
+- Every row answers who, where (town), what and since when. The detail sits beside the list, and becomes a bottom sheet when there is no room.
+- "Visto" is per alert, not per vehicle: a new stop on the same day comes back.
+- The list is never cut silently. A cap once hid 70 of the 79 longest stops of a day.
+- **Análise**: an index in two groups, Tempo and Combustível, each item with its number; one analysis at a time (`src/map/analysis-views.ts`). Each one says in a sentence where its number comes from.
+- **Loading, failed and empty are three different states.** Never show zeros while the day is still loading, nor live zeros for what only exists when the day closes.
+
 ## Repetição de região
 
 - A row is a proven return: the team worked at a place, was at one of the CGB bases, and came back to the same place the next day (`src/map/base-return.ts`). Same place = 1 km, because line work moves along the grid from one day to the next; at least 30 min there on both days and 1 h on one of them, measured from GPS points, not from the stop list (a silent tracker or a lunch on site cuts stops short); a place where the vehicle sleeps two or more nights is never a workplace. A return belongs to the day the team came back, so leaving on the eve of the period still counts. Passing by the base does not count.

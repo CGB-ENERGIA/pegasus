@@ -273,7 +273,7 @@ export function buildFuelAudit(slices: DaySlice[]): FuelAudit {
   const postoSemCartao = [...stationOnly.values()]
     .map((row) => ({
       ...row,
-      metricLabel: row.totalMinutes >= 60 ? `${(row.totalMinutes / 60).toFixed(1)} h` : `${Math.round(row.totalMinutes)} min`,
+      metricLabel: row.totalMinutes >= 60 ? `${(row.totalMinutes / 60).toFixed(1).replace(".", ",")} h` : `${Math.round(row.totalMinutes)} min`,
       sortValue: row.totalMinutes,
       days: new Set(row.events.map((event) => event.day)).size
     }))
