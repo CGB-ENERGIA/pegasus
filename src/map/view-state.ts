@@ -13,6 +13,16 @@ export interface SavedCompare {
   days: string[];
 }
 
+/** Páginas que voltam ao recarregar. As gavetas (equipes, histórico, análises, configurações) abrem de novo só quando o usuário pedir. */
+export const PAGES = ["operacao", "controle", "alertas"] as const;
+export const ALERTS_VIEWS = [
+  "todos", "deslocamento", "postos", "hoteis", "paradas", "semParada", "postoSemCartao",
+  "consumo", "hodometro", "jornada", "menosProdutivas", "foraDoCampo", "repeticao"
+] as const;
+export const ALERT_SEVERITIES = ["all", "critical", "warning", "info"] as const;
+export const ANALYSIS_SCOPES = ["day", "range", "month"] as const;
+export const TIME_RANGES = ["today", "4h", "1h"] as const;
+
 export interface ViewState {
   selectedId: string | null;
   /** null = ao vivo; "AAAA-MM-DD" = histórico daquele dia. */
@@ -38,6 +48,23 @@ export interface ViewState {
   groupSelection: string[];
   /** Comparação de dias aberta; null = fechada. */
   compare: SavedCompare | null;
+  /** Menu lateral (o da esquerda) aberto ou fechado; null = o padrão da tela (aberto só em telas largas). */
+  sidebarOpen: boolean | null;
+  /** Página em que o usuário estava. */
+  page: (typeof PAGES)[number];
+  /** Página de Alertas: o recorte escolhido, a severidade e o período da análise. */
+  alertsView: (typeof ALERTS_VIEWS)[number];
+  alertSeverity: (typeof ALERT_SEVERITIES)[number];
+  analysisScope: (typeof ANALYSIS_SCOPES)[number];
+  analysisFrom: string | null;
+  analysisTo: string | null;
+  /** Mês da análise, AAAA-MM. */
+  analysisMonth: string | null;
+  /** Período do mapa ao vivo (Hoje, últimas 4 horas, última hora). */
+  timeRange: (typeof TIME_RANGES)[number];
+  mapMaximized: boolean;
+  /** Janela de detalhe do veículo minimizada. */
+  summaryMinimized: boolean;
 }
 
 export const DEFAULT_VIEW: ViewState = {
@@ -55,7 +82,18 @@ export const DEFAULT_VIEW: ViewState = {
   includeMotos: false,
   includeGroups: [],
   groupSelection: [],
-  compare: null
+  compare: null,
+  sidebarOpen: null,
+  page: "operacao",
+  alertsView: "todos",
+  alertSeverity: "all",
+  analysisScope: "day",
+  analysisFrom: null,
+  analysisTo: null,
+  analysisMonth: null,
+  timeRange: "today",
+  mapMaximized: false,
+  summaryMinimized: false
 };
 
 const pick = <T extends string>(value: unknown, allowed: readonly T[], fallback: T): T =>
@@ -88,6 +126,7 @@ function parseCompare(value: unknown): SavedCompare | null {
   };
 }
 const bool = (value: unknown, fallback: boolean) => (typeof value === "boolean" ? value : fallback);
+const dateText = (value: unknown, pattern: RegExp) => (typeof value === "string" && pattern.test(value) ? value : null);
 
 /** Lê o texto salvo. Qualquer campo inválido volta ao padrão, sem derrubar a tela. */
 export function parseViewState(raw: string | null): ViewState {
@@ -100,6 +139,7 @@ export function parseViewState(raw: string | null): ViewState {
   }
   if (!data || typeof data !== "object" || Array.isArray(data)) return { ...DEFAULT_VIEW };
   const d = data as Record<string, unknown>;
+  const page = pick(d.page, PAGES, DEFAULT_VIEW.page);
   return {
     selectedId: typeof d.selectedId === "string" && d.selectedId ? d.selectedId : null,
     selectedDay: typeof d.selectedDay === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d.selectedDay) ? d.selectedDay : null,
@@ -117,7 +157,19 @@ export function parseViewState(raw: string | null): ViewState {
     groupSelection: Array.isArray(d.groupSelection)
       ? [...new Set(d.groupSelection.filter((item): item is string => typeof item === "string" && item !== ""))]
       : [],
-    compare: parseCompare(d.compare)
+    compare: parseCompare(d.compare),
+    sidebarOpen: typeof d.sidebarOpen === "boolean" ? d.sidebarOpen : null,
+    page,
+    alertsView: pick(d.alertsView, ALERTS_VIEWS, DEFAULT_VIEW.alertsView),
+    alertSeverity: pick(d.alertSeverity, ALERT_SEVERITIES, DEFAULT_VIEW.alertSeverity),
+    analysisScope: pick(d.analysisScope, ANALYSIS_SCOPES, DEFAULT_VIEW.analysisScope),
+    analysisFrom: dateText(d.analysisFrom, /^\d{4}-\d{2}-\d{2}$/),
+    analysisTo: dateText(d.analysisTo, /^\d{4}-\d{2}-\d{2}$/),
+    analysisMonth: dateText(d.analysisMonth, /^\d{4}-\d{2}$/),
+    timeRange: pick(d.timeRange, TIME_RANGES, DEFAULT_VIEW.timeRange),
+    // As outras páginas mostram o mapa no tamanho normal: maximizado só vale na visão operacional.
+    mapMaximized: page === "operacao" && bool(d.mapMaximized, false),
+    summaryMinimized: bool(d.summaryMinimized, false)
   };
 }
 

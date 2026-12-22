@@ -514,7 +514,7 @@ export default function App() {
   const [souLogBusy, setSouLogBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(
-    () => !window.matchMedia("(max-width: 820px)").matches
+    () => initialView.sidebarOpen ?? !window.matchMedia("(max-width: 820px)").matches
   );
   const [teamPanelOpen, setTeamPanelOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -522,10 +522,10 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [activeSection, setActiveSection] = useState<
     "operacao" | "equipes" | "controle" | "historico" | "analises" | "alertas" | "configuracoes"
-  >("operacao");
-  const [alertSeverityFilter, setAlertSeverityFilter] = useState<AlertSeverity | "all">("all");
+  >(initialView.page);
+  const [alertSeverityFilter, setAlertSeverityFilter] = useState<AlertSeverity | "all">(initialView.alertSeverity);
   const [alertSearch, setAlertSearch] = useState("");
-  const [alertsView, setAlertsView] = useState<AlertsInsightView>("todos");
+  const [alertsView, setAlertsView] = useState<AlertsInsightView>(initialView.alertsView);
   const [filters, setFilters] = useState<TeamFilters>(loadTeamFilters);
   const [groupSelection, setGroupSelection] = useState<string[]>(initialView.groupSelection);
   const [counterFocus, setCounterFocus] = useState<"rodaram" | "nao" | null>(initialView.counterFocus);
@@ -537,13 +537,13 @@ export default function App() {
   const [insightVehicleId, setInsightVehicleId] = useState<string | null>(null);
   const [orientations, setOrientations] = useState<OrientationNote[]>(() => loadOrientations());
   const [orientationDraft, setOrientationDraft] = useState("");
-  const [analysisScope, setAnalysisScope] = useState<AnalysisScope>("day");
-  const [analysisFrom, setAnalysisFrom] = useState<string | null>(null);
-  const [analysisTo, setAnalysisTo] = useState<string | null>(null);
-  const [analysisMonth, setAnalysisMonth] = useState<string | null>(null);
+  const [analysisScope, setAnalysisScope] = useState<AnalysisScope>(initialView.analysisScope);
+  const [analysisFrom, setAnalysisFrom] = useState<string | null>(initialView.analysisFrom);
+  const [analysisTo, setAnalysisTo] = useState<string | null>(initialView.analysisTo);
+  const [analysisMonth, setAnalysisMonth] = useState<string | null>(initialView.analysisMonth);
   const [rangeAnalytics, setRangeAnalytics] = useState<RangeAnalyticsPayload | null>(null);
   const [rangeLoading, setRangeLoading] = useState(false);
-  const [timeRange, setTimeRange] = useState<"today" | "4h" | "1h" | string>("today");
+  const [timeRange, setTimeRange] = useState<"today" | "4h" | "1h" | string>(initialView.timeRange);
   const [selectedDay, setSelectedDay] = useState<string | null>(initialView.selectedDay);
   const [liveAvailable, setLiveAvailable] = useState(false);
   const [mileage, setMileage] = useState<{
@@ -558,8 +558,8 @@ export default function App() {
   const playbackProgressRef = useRef(1);
   const [playing, setPlaying] = useState(false);
   const [traceLoading, setTraceLoading] = useState(false);
-  const [mapMaximized, setMapMaximized] = useState(false);
-  const [summaryMinimized, setSummaryMinimized] = useState(false);
+  const [mapMaximized, setMapMaximized] = useState(initialView.mapMaximized);
+  const [summaryMinimized, setSummaryMinimized] = useState(initialView.summaryMinimized);
   const [summaryPage, setSummaryPage] = useState(0);
   useEffect(() => {
     setSummaryPage(0);
@@ -606,9 +606,21 @@ export default function App() {
       includeMotos,
       includeGroups,
       groupSelection,
-      compare
+      compare,
+      // Em tela estreita o menu fecha sozinho a cada navegação: isso não é escolha, então não sobrescreve a do usuário.
+      sidebarOpen: isCompact ? initialView.sidebarOpen : sidebarOpen,
+      page: activeSection === "controle" || activeSection === "alertas" ? activeSection : "operacao",
+      alertsView,
+      alertSeverity: alertSeverityFilter,
+      analysisScope,
+      analysisFrom,
+      analysisTo,
+      analysisMonth,
+      timeRange: timeRange === "4h" || timeRange === "1h" ? timeRange : "today",
+      mapMaximized,
+      summaryMinimized
     });
-  }, [selectedId, selectedDay, counterFocus, sideMenuOpen, lunchLayer, showFuelStations, showHotels, showBases, showPlan, basemap, statusFilters, includeMotos, includeGroups, groupSelection, compare]);
+  }, [selectedId, selectedDay, counterFocus, sideMenuOpen, lunchLayer, showFuelStations, showHotels, showBases, showPlan, basemap, statusFilters, includeMotos, includeGroups, groupSelection, compare, isCompact, initialView.sidebarOpen, sidebarOpen, activeSection, alertsView, alertSeverityFilter, analysisScope, analysisFrom, analysisTo, analysisMonth, timeRange, mapMaximized, summaryMinimized]);
 
   const loadDashboard = useCallback(
     async (background = false, day = selectedDay) => {

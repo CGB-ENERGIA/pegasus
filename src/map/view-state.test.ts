@@ -10,6 +10,20 @@ test("JSON quebrado volta aos padrões", () => {
   expect(parseViewState("[1,2,3]")).toEqual(DEFAULT_VIEW);
 });
 
+const NEW_FIELDS = {
+  sidebarOpen: false,
+  page: "alertas" as const,
+  alertsView: "repeticao" as const,
+  alertSeverity: "critical" as const,
+  analysisScope: "range" as const,
+  analysisFrom: "2026-12-01",
+  analysisTo: "2026-12-15",
+  analysisMonth: "2026-11",
+  timeRange: "4h" as const,
+  mapMaximized: false,
+  summaryMinimized: true
+};
+
 test("valores válidos são mantidos", () => {
   const saved: ViewState = {
     selectedId: "64621",
@@ -26,7 +40,8 @@ test("valores válidos são mantidos", () => {
     includeMotos: false,
     includeGroups: [],
     groupSelection: ["GOMAN/PODA"],
-    compare: null
+    compare: null,
+    ...NEW_FIELDS
   };
   expect(parseViewState(JSON.stringify(saved))).toEqual(saved);
 });
@@ -110,4 +125,52 @@ test("comparação salva com dado estragado é descartada, sem derrubar o resto"
 test("comparação: dias repetidos ou de formato errado saem, e ela só vale com 2 dias ou mais", () => {
   const state = parseViewState(JSON.stringify({ compare: { ...COMPARE, days: ["2026-12-14", "x", "2026-12-14", "2026-12-15"] } }));
   expect(state.compare?.days).toEqual(["2026-12-14", "2026-12-15"]);
+});
+
+test("as escolhas de menu, página, alertas, análise e período voltam ao recarregar", () => {
+  const data = new Map<string, string>();
+  const storage = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v) };
+  writeViewState(storage, { ...DEFAULT_VIEW, ...NEW_FIELDS });
+  expect(readViewState(storage)).toMatchObject(NEW_FIELDS);
+});
+
+test("estado salvo por uma versão antiga (sem os campos novos) ganha os padrões", () => {
+  const state = parseViewState(JSON.stringify({ basemap: "satellite", showHotels: false }));
+  expect(state.basemap).toBe("satellite");
+  expect(state.sidebarOpen).toBeNull();
+  expect(state.page).toBe("operacao");
+  expect(state.alertsView).toBe("todos");
+  expect(state.alertSeverity).toBe("all");
+  expect(state.analysisScope).toBe("day");
+  expect(state.analysisFrom).toBeNull();
+  expect(state.analysisMonth).toBeNull();
+  expect(state.timeRange).toBe("today");
+  expect(state.mapMaximized).toBe(false);
+  expect(state.summaryMinimized).toBe(false);
+});
+
+test("só as páginas voltam (gavetas como histórico e configurações não), e valor desconhecido vira o padrão", () => {
+  for (const ok of ["operacao", "controle", "alertas"] as const) expect(parseViewState(JSON.stringify({ page: ok })).page).toBe(ok);
+  for (const ruim of ["historico", "equipes", "analises", "configuracoes", "marte", 3, null]) {
+    expect(parseViewState(JSON.stringify({ page: ruim })).page).toBe("operacao");
+  }
+  expect(parseViewState(JSON.stringify({ alertsView: "marte", alertSeverity: "grave", analysisScope: "ano", timeRange: "2h" }))).toMatchObject({
+    alertsView: "todos",
+    alertSeverity: "all",
+    analysisScope: "day",
+    timeRange: "today"
+  });
+});
+
+test("datas da análise só valem no formato certo", () => {
+  const state = parseViewState(JSON.stringify({ analysisFrom: "01/12", analysisTo: "2026-12-15", analysisMonth: "2026-12-01" }));
+  expect(state.analysisFrom).toBeNull();
+  expect(state.analysisTo).toBe("2026-12-15");
+  expect(state.analysisMonth).toBeNull();
+  expect(parseViewState(JSON.stringify({ analysisMonth: "2026-11" })).analysisMonth).toBe("2026-11");
+});
+
+test("mapa maximizado só volta na visão operacional (as outras páginas mostram o mapa de volta ao tamanho normal)", () => {
+  expect(parseViewState(JSON.stringify({ page: "operacao", mapMaximized: true })).mapMaximized).toBe(true);
+  expect(parseViewState(JSON.stringify({ page: "alertas", mapMaximized: true })).mapMaximized).toBe(false);
 });
