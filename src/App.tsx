@@ -71,6 +71,8 @@ import {
 } from "./map/team-filter";
 import { FilterBar } from "./components/operation/FilterBar";
 import { CounterPills } from "./components/operation/CounterPills";
+import { MapLegend } from "./components/operation/MapLegend";
+import { countStates } from "./map/vehicle-groups";
 import { SideMenu, type RankingSection } from "./components/operation/SideMenu";
 import { readableRoute } from "./map/playback";
 import { annotateStopsWithHotels } from "./map/hotels";
@@ -1004,6 +1006,15 @@ export default function App() {
           )
         : null,
     [counterFocus, scopedVehicles]
+  );
+  const legendCounts = useMemo(
+    () =>
+      countStates(
+        mappedVehicles
+          .filter((vehicle) => !highlightIds || highlightIds.has(vehicle.id))
+          .map((vehicle) => ({ state: vehicleMoved(vehicle) ? vehicle.status : "idle" }))
+      ),
+    [highlightIds, mappedVehicles]
   );
 
   const isLiveView = data.source !== "import";
@@ -3701,7 +3712,7 @@ export default function App() {
                   compare={compareMap}
                   highlightIds={highlightIds}
                   lunchTrips={lunchLayerTrips}
-                  fitKey={`${JSON.stringify(filters)}|${groupSelection.join("|")}|${selectedDay ?? data.selectedDay ?? "ao-vivo"}`}
+                  fitKey={`${JSON.stringify(filters)}|${groupSelection.join("|")}|${selectedDay ?? data.selectedDay ?? "ao-vivo"}|${counterFocus ?? "todos"}`}
                   focus={focusTarget}
                 />
               </Suspense>
@@ -3719,7 +3730,7 @@ export default function App() {
                   filters={filters}
                   options={teamFilterOptions}
                   registryReady={registryReady}
-                  shown={scopedVehicles.length}
+                  shown={highlightIds?.size ?? scopedVehicles.length}
                   groupLabel={groupSelection.length ? describeSelection(groupSelection) : null}
                   onClearGroups={() => setGroupSelection([])}
                   total={baseVehicles.length}
@@ -3761,6 +3772,9 @@ export default function App() {
                   </button>
                 </div>
               )}
+            {!loading && !selectedVehicle && !compare && mappedVehicles.length > 0 && (
+              <MapLegend counts={legendCounts} plan={showPlan && Boolean(planDay?.teams?.length)} />
+            )}
             {selectedVehicle && focusPoint && (
               <div className="point-focus" role="status">
                 <span>{focusPoint.label}</span>

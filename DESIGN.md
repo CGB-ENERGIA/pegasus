@@ -269,8 +269,16 @@ The login is the one expressive surface in Pegasus; everything after it returns 
 
 The panel shares the login's world at working volume: same night, same wine, same facets, almost no motion.
 
-- **Night map** (`src/map/night-map.ts`): the dark basemap is painted near-black with wine streets, brighter the larger the road, and a soft glow on trunk roads. Streets stay well below the brightness of routes and vehicles; a test guards that.
+- **Street map** (`src/map/street-map.ts`): one vector map, two hours of the day. Night is near-black with wine streets, brighter the larger the road; day is warm paper with dusty-rose roads, darker the larger the road, turning white up close. Streets stay well below routes and vehicles; tests guard that.
 - **Night sidebar** (`.night`): dark in both themes. Its foot carries the login's own city (`public/brand/cidade.webp`, rendered from the login scene) with four lights running on its streets, compositor-only.
 - **Facet material** (`--facet`): hard-cut neighboring wines, never a smooth gradient. Only for the active navigation item, switched-on map layers, primary buttons and the avatar.
 - **Diamond marks:** status dots are small diamonds; the text beside them still carries the meaning. Vehicle and chart colors are unchanged.
 - **Gate loader** (`GateLoader`): the eight facets light in turn while the map loads. While data syncs, a light trail runs along the base of the top bar.
+
+## Reading the fleet on the map
+
+- **Groups** (`src/map/vehicle-groups.ts`): vehicles that would cover each other become a diamond with the total. Its eight facets show the mix of states, in order: moving, in service, stopped, no signal, did not run; a minority always keeps one facet. No vehicle is ever dropped, and a lost-signal alert inside a group still blinks on it.
+- **Bases** collect whoever is beside them; the tooltip separates "na base" from "por perto". Pins are asphalt with a wine ring: violet is no longer used on the map.
+- **Click** zooms until the group splits; when everyone is in the same spot it opens the list instead.
+- **Legend** always names the colors on screen, with counts. The filter counter and the framing follow the "Rodaram / Não rodaram" choice.
+- **Framing** (`src/map/fleet-frame.ts`) follows the operation; a few far-away vehicles do not set the zoom.

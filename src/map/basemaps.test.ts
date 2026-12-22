@@ -28,7 +28,8 @@ function fakeMap() {
     getStyle: () => ({ layers, sources }),
     setLayoutProperty: (id: string, _key: string, value: string) => {
       layers.find((layer) => layer.id === id)!.visibility = value;
-    }
+    },
+    setPaintProperty: () => undefined
   };
   return { map: map as unknown as MapLibre, layers };
 }
@@ -61,12 +62,13 @@ test("o satélite vale em qualquer tema; sem satélite, o fundo acompanha o tema
   expect(mapSurface("dark", "light")).toBe("light");
 });
 
-test("no tema claro, só o fundo claro aparece (o vetorial escuro e o satélite saem) e o que o Pegasus desenha continua", () => {
+test("claro e escuro usam o mesmo mapa vetorial; só o satélite troca o fundo", () => {
   const { map, layers } = fakeMap();
+  const streets = ["background", "roads", "base-pins", "plan-areas", "stop-points", "stop-base-pins"];
   applyBasemap(map, "light");
-  expect(visible(layers)).toEqual(["pegasus-light", "pegasus-light-labels", "base-pins", "plan-areas", "stop-points", "stop-base-pins"]);
+  expect(visible(layers)).toEqual(streets);
   applyBasemap(map, "satellite");
-  expect(visible(layers)).toEqual(["pegasus-satellite", "pegasus-satellite-labels", "base-pins", "plan-areas", "stop-points", "stop-base-pins"]);
+  expect(visible(layers)).toEqual(["pegasus-satellite", "pegasus-satellite-labels", ...streets.slice(2)]);
   applyBasemap(map, "dark");
-  expect(visible(layers)).toEqual(["background", "roads", "base-pins", "plan-areas", "stop-points", "stop-base-pins"]);
+  expect(visible(layers)).toEqual(streets);
 });

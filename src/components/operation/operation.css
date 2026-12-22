@@ -658,3 +658,117 @@
     transition: none;
   }
 }
+
+/* ---------- Grupos e legenda do mapa ---------- */
+
+.map-legend {
+  position: absolute;
+  z-index: 3;
+  bottom: 12px;
+  left: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  max-width: calc(100% - 250px);
+  margin: 0;
+  padding: 8px 12px;
+  color: var(--chalk-soft);
+  font-size: 12px;
+  list-style: none;
+  background: color-mix(in srgb, var(--asphalt-850) 94%, transparent);
+  border: 1px solid var(--asphalt-700);
+  border-radius: 8px;
+  pointer-events: none;
+}
+.map-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+.map-legend strong {
+  color: var(--chalk);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.map-legend i,
+.vehicle-group-card i,
+.vehicle-group-list i {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-right: 3px;
+  border-radius: 1px;
+  transform: rotate(45deg);
+}
+.map-legend .is-plan {
+  width: 10px;
+  height: 10px;
+  background: rgb(184 32 84 / 0.2);
+  border: 1px solid #e0627f;
+  border-radius: 50%;
+}
+
+.vehicle-group-card span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+}
+.vehicle-group-card .is-alert {
+  color: var(--works-red);
+  font-weight: 650;
+}
+.vehicle-group-card .is-place {
+  padding-bottom: 3px;
+  color: var(--chalk-soft);
+}
+.vehicle-group-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 280px;
+  max-height: 250px;
+  overflow: hidden auto;
+  padding: 6px;
+}
+.vehicle-group-list > strong {
+  padding: 6px 28px 8px 8px;
+  font-size: 13px;
+}
+.vehicle-group-list button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 0 8px;
+  color: var(--chalk);
+  font-size: 12px;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.vehicle-group-list button:hover {
+  background: var(--asphalt-800);
+}
+.vehicle-group-list span {
+  overflow: hidden;
+  flex: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vehicle-group-list small {
+  color: var(--chalk-muted);
+  font-size: 11px;
+}
+
+@container map-panel (max-width: 640px) {
+  .map-legend {
+    right: 60px;
+    max-width: none;
+    gap: 4px 12px;
+    padding: 6px 10px;
+    font-size: 11px;
+  }
+}

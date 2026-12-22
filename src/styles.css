@@ -2848,6 +2848,7 @@ button {
 
 .vehicle-hover-popup .maplibregl-popup-content {
   padding: 0;
+  font-family: "Manrope", "Segoe UI", sans-serif;
   color: var(--chalk);
   background: rgb(var(--asphalt-900-rgb) / 0.96);
   border: 1px solid var(--asphalt-600);
@@ -2857,6 +2858,18 @@ button {
 
 .vehicle-hover-popup .maplibregl-popup-tip {
   border-top-color: rgb(var(--asphalt-900-rgb) / 0.96);
+}
+
+.vehicle-hover-popup.maplibregl-popup-anchor-top .maplibregl-popup-tip {
+  border-top-color: transparent;
+  border-bottom-color: rgb(var(--asphalt-900-rgb) / 0.96);
+}
+
+.vehicle-hover-popup .maplibregl-popup-close-button {
+  width: 30px;
+  height: 30px;
+  color: var(--chalk-muted);
+  font-size: 18px;
 }
 
 .vehicle-hover-card {
@@ -2885,7 +2898,8 @@ button {
   box-shadow: none !important;
 }
 
-.maplibregl-ctrl-group button {
+/* Os ícones do MapLibre são pretos: só o tema escuro precisa invertê-los. */
+:root:not([data-theme="light"]) .maplibregl-ctrl-group button {
   filter: invert(1);
 }
 
@@ -4171,7 +4185,7 @@ button {
 }
 
 /* O balão de passar o mouse não pode roubar o clique do ponto que está embaixo dele. */
-.vehicle-hover-popup:not(.base-stop-popup) {
+.vehicle-hover-popup:not(.base-stop-popup, .vehicle-group-popup) {
   pointer-events: none;
 }
 
