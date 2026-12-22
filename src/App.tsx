@@ -60,6 +60,7 @@ import { summaryPages } from "./map/summary-pages";
 import { historyTimeline, numberStops, stopPeriod, type TimelineItem } from "./map/history-timeline";
 import { lastSignal, markLastSignal, splitSilence, timelineEntries } from "./map/last-signal";
 import { chooseKm } from "./map/travel";
+import { signalAge } from "./map/signal-age";
 import { currentPoint, playbackPoints, resumeFrom } from "./map/playback-points";
 import { PlaybackPoints, ScrubMarks } from "./components/PlaybackPoints";
 import { IDLE_TRACE, loadTrace, traceNotice, type DayTrace, type TraceState } from "./map/trace-load";
@@ -1030,6 +1031,12 @@ export default function App() {
   );
 
   const isLiveView = data.source !== "import";
+  /** No ao vivo, quantos veículos do mapa estão no lugar de um sinal de antes de hoje. */
+  const oldSignals = useMemo(() => {
+    if (!isLiveView || selectedDay) return 0;
+    const now = Date.now();
+    return mappedVehicles.filter((vehicle) => hasPosition(vehicle) && (!highlightIds || highlightIds.has(vehicle.id)) && signalAge(vehicle.lastUpdate, now).old).length;
+  }, [highlightIds, isLiveView, mappedVehicles, selectedDay]);
   const lunchLayerTrips = useMemo(() => {
     if (!lunchLayer) return [] as Coordinate[][];
     if (!isLiveView) {
@@ -3789,7 +3796,7 @@ export default function App() {
                 </div>
               )}
             {!loading && !selectedVehicle && !compare && mappedVehicles.length > 0 && (
-              <MapLegend counts={legendCounts} plan={showPlan && Boolean(planDay?.teams?.length)} />
+              <MapLegend counts={legendCounts} old={oldSignals} plan={showPlan && Boolean(planDay?.teams?.length)} />
             )}
             {selectedVehicle && focusPoint && (
               <div className="point-focus" role="status">

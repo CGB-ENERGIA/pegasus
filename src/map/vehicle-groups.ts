@@ -37,11 +37,11 @@ export interface FleetGroup<S extends FleetSpot = FleetSpot> {
   id: string;
   longitude: number;
   latitude: number;
-  /** Nome da base quando o grupo é o do pino dela. */
+  /** Nome da base quando o grupo é o de quem está nela. */
   base: string | null;
+  /** Nome da base quando o grupo é o de quem está fora dela, mas encoberto pelo pino no zoom atual. */
+  near: string | null;
   members: S[];
-  /** Quantos estão dentro da base, e não só perto dela no zoom atual. */
-  inside: number;
   counts: Record<FleetState, number>;
   alerts: number;
 }
@@ -53,7 +53,9 @@ const REACH = 34;
 /** O pino da base é mais alto que um veículo. */
 const BASE_REACH = 44;
 /** Onde fica a contagem da base em relação à ponta do pino, em pixels. */
-export const BASE_COUNT_OFFSET = { x: 40, y: -32 } as const;
+export const BASE_COUNT_OFFSET = { x: 41, y: -40 } as const;
+/** Do outro lado do pino, a de quem só está por perto. */
+export const NEAR_COUNT_OFFSET = { x: -41, y: -40 } as const;
 const COUNT_REACH = 40;
 
 export function toPixels(longitude: number, latitude: number, zoom: number): [number, number] {
@@ -82,7 +84,7 @@ export function groupVehicles<S extends FleetSpot>(spots: readonly S[], bases: r
 
   const anchors = bases.map((base) => {
     const [x, y] = toPixels(base.longitude, base.latitude, zoom);
-    return { base, x, y, members: [] as S[] };
+    return { base, x, y, members: [] as S[], near: [] as S[] };
   });
   let nodes: Node<S>[] = spots
     .filter((spot) => !spot.dim)
@@ -95,13 +97,23 @@ export function groupVehicles<S extends FleetSpot>(spots: readonly S[], bases: r
   for (let changed = true; changed; ) {
     changed = false;
     nodes = nodes.filter((node) => {
-      const anchor = anchors.find(
-        (item) =>
-          Math.hypot(item.x - node.x, item.y - node.y) < BASE_REACH ||
-          Math.hypot(item.x + BASE_COUNT_OFFSET.x - node.x, item.y + BASE_COUNT_OFFSET.y - node.y) < COUNT_REACH
-      );
+      const covers = (item: (typeof anchors)[number]) => {
+        const reaches = (offset: { x: number; y: number }, reach: number) => Math.hypot(item.x + offset.x - node.x, item.y + offset.y - node.y) < reach;
+        return (
+          reaches({ x: 0, y: 0 }, BASE_REACH) ||
+          (item.members.length > 0 && reaches(BASE_COUNT_OFFSET, COUNT_REACH)) ||
+          (item.near.length > 0 && reaches(NEAR_COUNT_OFFSET, COUNT_REACH))
+        );
+      };
+      const anchor = anchors.find(covers);
       if (!anchor) return true;
-      anchor.members.push(...node.members);
+      const before = [anchor.members.length, anchor.near.length];
+      for (const member of node.members) {
+        const meters = distanceMeters(anchor.base.latitude, anchor.base.longitude, member.latitude, member.longitude);
+        (meters <= BASE_RADIUS_M ? anchor.members : anchor.near).push(member);
+      }
+      // Uma contagem que acabou de aparecer ocupa espaço: quem já passou precisa ser olhado de novo.
+      if ((!before[0] && anchor.members.length) || (!before[1] && anchor.near.length)) changed = true;
       return false;
     });
     nodes.sort((a, b) => b.members.length - a.members.length || (a.members[0].id < b.members[0].id ? -1 : 1));
@@ -121,32 +133,39 @@ export function groupVehicles<S extends FleetSpot>(spots: readonly S[], bases: r
     nodes = merged;
   }
 
-  const describe = (members: S[], base: Anchor | null): FleetGroup<S> => ({
-    id: base ? `base-${base.code}` : `grupo-${members.map((member) => member.id).sort()[0]}`,
-    longitude: base?.longitude ?? members.reduce((sum, member) => sum + member.longitude, 0) / members.length,
-    latitude: base?.latitude ?? members.reduce((sum, member) => sum + member.latitude, 0) / members.length,
-    base: base?.name ?? null,
-    members,
-    inside: base
-      ? members.filter((m) => distanceMeters(base.latitude, base.longitude, m.latitude, m.longitude) <= BASE_RADIUS_M).length
-      : 0,
-    counts: countStates(members),
-    alerts: members.filter((member) => member.alert).length
-  });
+  const describe = (members: S[], place: { base?: Anchor; near?: Anchor }): FleetGroup<S> => {
+    const pin = place.base ?? place.near;
+    return {
+      id: place.base ? `base-${place.base.code}` : place.near ? `perto-${place.near.code}` : `grupo-${members.map((member) => member.id).sort()[0]}`,
+      longitude: pin?.longitude ?? members.reduce((sum, member) => sum + member.longitude, 0) / members.length,
+      latitude: pin?.latitude ?? members.reduce((sum, member) => sum + member.latitude, 0) / members.length,
+      base: place.base?.name ?? null,
+      near: place.near?.name ?? null,
+      members,
+      counts: countStates(members),
+      alerts: members.filter((member) => member.alert).length
+    };
+  };
 
-  const groups = anchors.filter((anchor) => anchor.members.length).map((anchor) => describe(anchor.members, anchor.base));
+  const groups = anchors.flatMap(({ base, members, near }) => [
+    ...(members.length ? [describe(members, { base })] : []),
+    ...(near.length ? [describe(near, { near: base })] : [])
+  ]);
   for (const node of nodes) {
-    if (node.members.length > 1) groups.push(describe(node.members, null));
+    if (node.members.length > 1) groups.push(describe(node.members, {}));
     else singles.push(node.members[0]);
   }
   return { groups, singles };
 }
 
-/** Primeiro zoom, a partir do atual, em que o grupo se divide; null quando os veículos estão no mesmo lugar. */
+/**
+ * Primeiro zoom, a partir do atual, em que o grupo se divide; null quando os veículos estão no mesmo lugar. O de quem
+ * está perto de uma base se abre quando o pino deixa de encobrir os veículos.
+ */
 export function splitZoom<S extends FleetSpot>(group: FleetGroup<S>, bases: readonly Anchor[], from: number) {
   for (let zoom = Math.floor(from * 2) / 2 + 0.5; zoom <= GROUP_MAX_ZOOM; zoom += 0.5) {
     const { groups, singles } = groupVehicles(group.members, bases, zoom);
-    if (groups.length + singles.length > 1) return zoom;
+    if (group.near ? !groups.some((item) => item.near) : groups.length + singles.length > 1) return zoom;
   }
   return null;
 }

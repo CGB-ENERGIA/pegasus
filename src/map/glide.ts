@@ -4,7 +4,8 @@ import { plausibleMeters } from "./travel";
 
 /**
  * Onde desenhar cada veículo a cada instante. O sinal chega de tempos em tempos; entre um e outro o carro desliza do
- * lugar antigo ao novo, pelos pontos do rastro. Fica sempre um pouco atrás do último sinal, nunca à frente dele.
+ * lugar antigo ao novo, pelos pontos do rastro, e espera ali o próximo. Chega logo, para o mapa não mostrar um lugar
+ * por onde ele já passou, e nunca vai à frente do último sinal.
  */
 
 export type GlideSpot = Pick<Vehicle, "id" | "longitude" | "latitude" | "heading" | "lastUpdate" | "status" | "trail">;
@@ -30,15 +31,12 @@ interface Track {
   startedAt: number;
   duration: number;
   fromHeading: number;
-  /** Decidido na partida: mudar no meio do trecho faria o carro pular. */
-  braking: boolean;
 }
 
 /** Sem sinal por mais que isto, não se sabe por onde ele foi: vai direto. */
 const MAX_GAP_MS = 5 * 60_000;
-const MIN_MS = 6_000;
-const MAX_MS = 60_000;
-const FIRST_MS = 20_000;
+const MIN_MS = 4_000;
+const MAX_MS = 10_000;
 /** Antes e depois da esquina, a frente do carro vira ao longo deste trecho. */
 const TURN_M = 14;
 
@@ -75,15 +73,14 @@ const still = (spot: GlideSpot, now: number): Track => ({
   reached: [0],
   startedAt: now,
   duration: 0,
-  fromHeading: spot.heading || 0,
-  braking: false
+  fromHeading: spot.heading || 0
 });
 
 const progress = (track: Track, now: number) => {
   if (!track.duration) return 1;
-  const linear = clamp((now - track.startedAt) / track.duration, 0, 1);
-  // Quem parou chega freando; quem segue rodando mantém o passo até o próximo sinal.
-  return track.braking ? 1 - (1 - linear) ** 2 : linear;
+  const part = clamp((now - track.startedAt) / track.duration, 0, 1);
+  // Sai e chega com suavidade, porque ao chegar ele para até o próximo sinal.
+  return part * part * (3 - 2 * part);
 };
 
 function poseOf(track: Track, now: number): Pose {
@@ -120,8 +117,7 @@ function depart(from: Pose, path: Point[], spot: GlideSpot, now: number, duratio
     reached: measure(points),
     startedAt: now,
     duration: points.length > 1 ? duration : 0,
-    fromHeading: from.heading,
-    braking: spot.status !== "moving"
+    fromHeading: from.heading
   };
 }
 
@@ -133,7 +129,7 @@ function firstTrack(spot: GlideSpot, now: number): Track {
   if (!from || spot.status !== "moving" || spot.lastUpdate - from[2] > MAX_GAP_MS) return still(spot, now);
   const target: Point = [spot.longitude, spot.latitude];
   const heading = bearing([from[0], from[1]], target);
-  return depart({ longitude: from[0], latitude: from[1], heading }, [target], spot, now, FIRST_MS);
+  return depart({ longitude: from[0], latitude: from[1], heading }, [target], spot, now, MAX_MS);
 }
 
 export function createGlider(motionless = false) {

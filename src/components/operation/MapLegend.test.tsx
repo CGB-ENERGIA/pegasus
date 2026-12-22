@@ -10,5 +10,7 @@ test("a legenda nomeia só as situações que estão no mapa, com a quantidade",
   expect(html).toContain("Não rodou <strong>95</strong>");
   expect(html).not.toContain("Em serviço");
   expect(html).not.toContain("Obra programada");
+  expect(html).not.toContain("Sem sinal hoje");
+  expect(renderToStaticMarkup(<MapLegend counts={counts} old={77} plan={false} />)).toContain("Sem sinal hoje <strong>77</strong>");
   expect(renderToStaticMarkup(<MapLegend counts={counts} plan />)).toContain("Obra programada");
 });

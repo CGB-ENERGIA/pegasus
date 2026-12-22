@@ -719,6 +719,10 @@
   border-radius: 1px;
   transform: rotate(45deg);
 }
+.map-legend .is-old {
+  background: transparent;
+  border: 1.5px solid #877a7d;
+}
 .map-legend .is-plan {
   width: 10px;
   height: 10px;
