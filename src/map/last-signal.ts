@@ -1,5 +1,5 @@
 import type { Coordinate, StopPoint, Vehicle } from "../types";
-import { distanceMeters } from "./fuel";
+import { plausibleMeters } from "./travel";
 import type { TimelineItem } from "./history-timeline";
 import type { Workday } from "./workday";
 
@@ -32,6 +32,13 @@ export function lastSignal(input: {
   };
 }
 
+/** Divide o tempo fora de paradas entre o que foi rodado e o que ficou sem sinal, que não se sabe o que foi. */
+export function splitSilence(minutes: number, signal: LastSignal | null, now: number) {
+  const mute = signal?.silent ? Math.max(0, Math.round((now - signal.timestamp) / 60_000)) : 0;
+  const silent = Math.min(mute, Math.max(0, minutes));
+  return { moving: Math.max(0, minutes - silent), silent };
+}
+
 /** Com a jornada aberta, o fim do trajeto é só o último lugar onde o veículo foi visto. */
 export const markLastSignal = (stops: StopPoint[], workday: Workday | null): StopPoint[] =>
   workday && workday.end === null ? stops.map((stop) => (stop.kind === "end" ? { ...stop, lastSignal: true } : stop)) : stops;
@@ -45,8 +52,6 @@ export type TimelineEntry =
 const MIN = 60_000;
 /** Menos que isto é manobra. */
 const LEG_MIN_KM = 0.3;
-/** Salto que a distância do dia também descarta (getLiveVehicleDay), para os dois números baterem. */
-const JUMP_M = 5000;
 /** Folga entre a saída de uma parada e o último sinal para considerar que o veículo segue nela. */
 const STILL_THERE = 5 * MIN;
 
@@ -58,8 +63,7 @@ function travelled(route: Coordinate[], from: number, to: number) {
   for (let i = 1; i < route.length; i += 1) {
     const [a, b] = [route[i - 1], route[i]];
     if (a.timestamp < from || b.timestamp > to || b.gapBefore) continue;
-    const step = distanceMeters(a.latitude, a.longitude, b.latitude, b.longitude);
-    if (step < JUMP_M) meters += step;
+    meters += plausibleMeters(a, b);
   }
   return meters / 1000;
 }

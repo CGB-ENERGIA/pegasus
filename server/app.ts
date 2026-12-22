@@ -40,7 +40,8 @@ import { checklistSource } from "./checklists";
 import { repetitionRanking } from "./repetition";
 import { alertsWithPlan } from "./stop-alerts";
 import { buildRows, loadOverrides, saveChanges, withOverrides, type Changes } from "./team-overrides";
-import { getDailyMileage, getLiveVehicleDay, getPlayback, isTrackceoConfigured } from "./trackceo";
+import { getReconciledMileage } from "./mileage";
+import { getLiveVehicleDay, getPlayback, isTrackceoConfigured } from "./trackceo";
 import { readTrackceoSyncStatus, runSyncSlice, startTrackceoSync } from "./trackceo-sync";
 import {
   readTicketlogSyncStatus,
@@ -468,7 +469,7 @@ export async function handle(request: Request): Promise<Response | null> {
   if (pathname === "/api/mileage") {
     if (!isTrackceoConfigured()) return json({ days: [], vehicles: [] });
     try {
-      return json(await getDailyMileage(Number(url.searchParams.get("days") ?? 7)));
+      return json(await getReconciledMileage(Number(url.searchParams.get("days") ?? 7)));
     } catch (error) {
       return failure(error, "Não foi possível consultar a quilometragem.");
     }

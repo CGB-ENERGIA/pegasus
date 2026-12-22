@@ -37,7 +37,8 @@ Sem credenciais da TrackCEO o sistema abre em modo demonstrativo.
 - **Ao vivo:** posição de cada veículo direto da Open API (`/api/track`), com cache de 30 s.
 - **Histórico:** montado pelo próprio sistema a partir do `/api/playback` de cada veículo, um dia
   fechado por vez, em `data/history/` (14 dias; a primeira montagem leva de 2 a 3 horas).
-- **Quilometragem:** `/api/device/mileage`, que substitui a soma dos trechos.
+- **Quilometragem:** o hodômetro da TrackCEO (`/api/device/mileage`; hoje, `todaymileage`), conferido com o GPS.
+  Quando vem zerado ou bem abaixo do percurso, vale o GPS (`src/map/travel.ts`).
 - **Combustível:** Ticket Log (Sou Log), por importação.
 - **Programação das equipes:** SGPO (somente leitura), a cada 5 minutos; ver [docs/integracao-sgpo-localizacoes.md](docs/integracao-sgpo-localizacoes.md). Variáveis `SGPO_URL` e `SGPO_TOKEN`.
 

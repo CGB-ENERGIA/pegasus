@@ -57,7 +57,9 @@ import { annotateStopsWithPlan } from "./map/plan-stops";
 import { syncErrorDetail } from "./map/sync-detail";
 import { summaryPages } from "./map/summary-pages";
 import { historyTimeline, numberStops, stopPeriod, type TimelineItem } from "./map/history-timeline";
-import { lastSignal, markLastSignal, timelineEntries } from "./map/last-signal";
+import { lastSignal, markLastSignal, splitSilence, timelineEntries } from "./map/last-signal";
+import { chooseKm } from "./map/travel";
+import { OdometerSuspects, type OdometerSuspect } from "./components/OdometerSuspects";
 import { describeSelection, filterBySelection, toggleSelection } from "./map/group-selection";
 import { liveAvailableFrom, nextSelection, vehicleTitle } from "./map/live-state";
 import {
@@ -562,6 +564,7 @@ export default function App() {
   const [mileage, setMileage] = useState<{
     days: string[];
     vehicles: Array<{ imei: string; plate: string; km: Array<number | null> }>;
+    suspects?: OdometerSuspect[];
   } | null>(null);
   const [timeMenuOpen, setTimeMenuOpen] = useState(false);
   const [isCompact, setIsCompact] = useState(() => window.matchMedia("(max-width: 820px)").matches);
@@ -913,7 +916,11 @@ export default function App() {
                   movingMinutes:
                     typeof movingMinutes === "number" ? movingMinutes : item.movingMinutes,
                   distanceTodayKm:
-                    typeof distanceKm === "number" ? distanceKm : item.distanceTodayKm,
+                    typeof distanceKm !== "number"
+                      ? item.distanceTodayKm
+                      : selectedDay || item.distanceByGps
+                        ? distanceKm
+                        : chooseKm(item.distanceTodayKm, distanceKm).km,
                   stoppedMinutes: longestParked > 0 ? longestParked : item.stoppedMinutes
                 }
               : item
@@ -1163,13 +1170,20 @@ export default function App() {
       .reduce((sum, point) => sum + Math.max(0, point.durationMinutes), 0);
     // "Campo" fica só com o que não deu para comparar com a programação.
     const fieldMinutes = Math.max(0, parked - totalFuelMinutes - totalHotelMinutes - totalBaseMinutes - supportMinutes - onPlanMinutes - offPlanMinutes);
+    // Com a jornada conhecida, deslocamento é o que sobra dela: a rosca fecha com as horas trabalhadas.
+    const { moving, silent } = splitSilence(workday ? Math.max(0, workday.minutes - parked) : movingMinutes, selectedSignal, Date.now());
     return [
       {
         id: "moving",
         label: "Deslocamento",
-        // Com a jornada conhecida, deslocamento é o que sobra dela: a rosca fecha com as horas trabalhadas.
-        minutes: workday ? Math.max(0, workday.minutes - parked) : movingMinutes,
+        minutes: moving,
         color: "#61c3d0"
+      },
+      {
+        id: "silent",
+        label: "Sem sinal",
+        minutes: silent,
+        color: "#877a7d"
       },
       {
         id: "fuel",
@@ -1219,6 +1233,7 @@ export default function App() {
     hotelStops,
     journeyPoints,
     movingMinutes,
+    selectedSignal,
     selectedVehicle,
     selectedIdle,
     totalFuelMinutes,
@@ -2544,6 +2559,11 @@ export default function App() {
           >
             <Settings size={19} />
             <span>Configurações</span>
+            {mileage?.suspects?.length ? (
+              <b className="nav-count" title={`${mileage.suspects.length} hodômetros para conferir`}>
+                {mileage.suspects.length}
+              </b>
+            ) : null}
           </button>
           <div className="operator">
             <span className="avatar">IO</span>
@@ -3902,6 +3922,11 @@ export default function App() {
                       <span>
                         <small>Distância</small>
                         <b>{formatNumber(selectedVehicle.distanceTodayKm, 1)} km</b>
+                        {selectedVehicle.distanceByGps ? (
+                          <small className="by-gps" title="O hodômetro da TrackCEO veio zerado ou bem abaixo do percurso">
+                            medida pelo GPS
+                          </small>
+                        ) : null}
                       </span>
                     </div>
                   </div>
@@ -4649,6 +4674,8 @@ export default function App() {
             </button>
           </div>
         </div>
+
+        <OdometerSuspects suspects={mileage?.suspects ?? []} days={mileage?.days.length ?? 7} />
 
         <div className="analytics-block">
           <h3>Ações</h3>
