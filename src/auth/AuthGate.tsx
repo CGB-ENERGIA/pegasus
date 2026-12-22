@@ -1,4 +1,5 @@
-import { createContext, useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { createContext, useCallback, useEffect, useState, type ReactNode } from "react";
+import { LoginScreen } from "./LoginScreen";
 import "./auth.css";
 
 interface AuthInfo {
@@ -9,7 +10,8 @@ interface AuthInfo {
 
 export const AuthContext = createContext<AuthInfo>({ required: false, logout: async () => undefined });
 
-type Phase = "checking" | "login" | "ok";
+/** `entering`: senha aceita; o sistema monta atrás enquanto a tela de login sai. */
+type Phase = "checking" | "login" | "entering" | "ok";
 
 function requestUrl(input: RequestInfo | URL) {
   if (typeof input === "string") return input;
@@ -18,14 +20,19 @@ function requestUrl(input: RequestInfo | URL) {
 }
 
 /** Pede a senha antes de mostrar o sistema; volta para o login se a sessão vencer. */
-export function AuthGate({ children }: { children: ReactNode }) {
+export function AuthGate({ children, warmUp }: { children: ReactNode; warmUp?: () => void }) {
   const [phase, setPhase] = useState<Phase>("checking");
   const [required, setRequired] = useState(false);
   const [configured, setConfigured] = useState(true);
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const input = useRef<HTMLInputElement | null>(null);
+  /** Muda a cada volta ao login, para a tela recomeçar do zero. */
+  const [round, setRound] = useState(0);
+
+  const askPassword = useCallback(() => {
+    setPhase((current) => {
+      if (current !== "login") setRound((value) => value + 1);
+      return "login";
+    });
+  }, []);
 
   // Qualquer resposta 401 da API (sessão vencida) devolve o usuário ao login.
   useEffect(() => {
@@ -33,14 +40,14 @@ export function AuthGate({ children }: { children: ReactNode }) {
     const guarded = async (...args: Parameters<typeof fetch>) => {
       const response = await original(...args);
       const url = requestUrl(args[0]);
-      if (response.status === 401 && url.includes("/api/") && !url.includes("/api/auth/")) setPhase("login");
+      if (response.status === 401 && url.includes("/api/") && !url.includes("/api/auth/")) askPassword();
       return response;
     };
     window.fetch = Object.assign(guarded, original);
     return () => {
       window.fetch = original;
     };
-  }, []);
+  }, [askPassword]);
 
   useEffect(() => {
     let cancelled = false;
@@ -61,84 +68,52 @@ export function AuthGate({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  useEffect(() => {
-    if (phase === "login") input.current?.focus();
-  }, [phase]);
-
-  const login = useCallback(
-    async (event: FormEvent) => {
-      event.preventDefault();
-      if (!password || busy) return;
-      setBusy(true);
-      setError(null);
-      try {
-        const response = await fetch("/api/auth/login", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ password })
-        });
-        if (response.ok) {
-          setPassword("");
-          setPhase("ok");
-          return;
-        }
-        const payload = (await response.json().catch(() => ({}))) as { error?: string };
-        setError(payload.error ?? "Não foi possível entrar.");
-        input.current?.select();
-      } catch {
-        setError("Sem conexão com o servidor.");
-      } finally {
-        setBusy(false);
+  const login = useCallback(async (password: string) => {
+    try {
+      const response = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password })
+      });
+      if (response.ok) {
+        setPhase("entering");
+        return null;
       }
-    },
-    [busy, password]
-  );
+      const payload = (await response.json().catch(() => ({}))) as { error?: string };
+      return payload.error ?? "Não foi possível entrar.";
+    } catch {
+      return "Sem conexão com o servidor.";
+    }
+  }, []);
+
+  const enter = useCallback(() => setPhase((current) => (current === "entering" ? "ok" : current)), []);
 
   const logout = useCallback(async () => {
     await fetch("/api/auth/logout", { method: "POST" }).catch(() => undefined);
-    setPhase("login");
-  }, []);
+    askPassword();
+  }, [askPassword]);
 
   if (phase === "checking") {
     return <div className="auth-screen" aria-busy="true" aria-label="Verificando acesso" />;
   }
 
-  if (phase === "login") {
-    return (
-      <main className="auth-screen">
-        <form className="auth-card" onSubmit={login}>
-          <img className="auth-logo" src="/brand/pegasus.png" alt="" width="96" height="80" />
-          <h1>Pegasus</h1>
-          <p>Acompanhamento de equipes e veículos</p>
-          {configured ? (
-            <>
-              <label htmlFor="auth-password">Senha de acesso</label>
-              <input
-                id="auth-password"
-                ref={input}
-                type="password"
-                autoComplete="current-password"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                aria-invalid={error ? true : undefined}
-                aria-describedby={error ? "auth-error" : undefined}
-              />
-              <div id="auth-error" className="auth-error" role="alert" aria-live="polite">
-                {error}
-              </div>
-              <button type="submit" disabled={busy || !password}>
-                {busy ? "Entrando…" : "Entrar"}
-              </button>
-            </>
-          ) : (
-            <div className="auth-error" role="alert">
-              Acesso ainda não configurado. Defina a variável APP_PASSWORD no servidor e publique de novo.
-            </div>
-          )}
-        </form>
-      </main>
-    );
-  }
-
-  return <AuthContext.Provider value={{ required, logout }}>{children}</AuthContext.Provider>;
+  return (
+    <>
+      {phase !== "login" && (
+        <AuthContext.Provider key="app" value={{ required, logout }}>
+          {children}
+        </AuthContext.Provider>
+      )}
+      {phase !== "ok" && (
+        <LoginScreen
+          key={`login-${round}`}
+          configured={configured}
+          leaving={phase === "entering"}
+          onSubmit={login}
+          onGone={enter}
+          warmUp={warmUp}
+        />
+      )}
+    </>
+  );
 }
