@@ -24,12 +24,19 @@ interface StoredLive {
 let memory: { value: DashboardData; savedAt: number; checkedAt: number } | null = null;
 let inflight: Promise<DashboardData> | null = null;
 
+/** De onde o rastro continua: a posição mais nova entre a memória desta instância e a gravada por todas. */
+export function newestDashboard(remembered: StoredLive | null, stored: StoredLive | null): DashboardData | null {
+  if (!remembered || !stored) return (remembered ?? stored)?.dashboard ?? null;
+  return (stored.savedAt >= remembered.savedAt ? stored : remembered).dashboard;
+}
+
 /** Consulta a TrackCEO agora e grava (só para o "dono" da API). */
 export async function refreshLiveDashboard(): Promise<DashboardData> {
   inflight ??= getTrackceoDashboard()
     .then(async (raw) => {
-      // A tarefa agendada pode começar sem memória: o rastro continua do que ela gravou na volta anterior.
-      const before = memory?.value ?? (onVercel ? (await getJson<StoredLive>(LIVE_KEY).catch(() => null))?.dashboard : null);
+      // No Vercel cada volta pode cair em outra instância, sem memória ou com uma de minutos atrás.
+      const stored = onVercel ? await getJson<StoredLive>(LIVE_KEY) : null;
+      const before = newestDashboard(memory && { savedAt: memory.savedAt, dashboard: memory.value }, stored);
       const value = await withTodayKm({ ...raw, vehicles: withTrails(before?.vehicles ?? null, raw.vehicles, Date.now()) });
       const savedAt = Date.now();
       memory = { value, savedAt, checkedAt: savedAt };
