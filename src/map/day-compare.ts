@@ -1,10 +1,14 @@
 import type { Hotel, StopPoint } from "../types";
-import { baseReturn, sameSite, usualBeds, type BaseReturn } from "./base-return";
+import { baseReturn, sameSite, usualBeds, type BaseReturn, type Visit } from "./base-return";
 import { nearestBase } from "./bases";
 import { distanceMeters } from "./fuel";
 import { insightOfDay, type DayInsight } from "./day-insights";
+import { UNNAMED, dayMoments, type DayMoment, type NamedStay } from "./day-moments";
 import { isWork, pathKm, placeAt, type DayTrace, type Place } from "./day-trace";
 import { nearestHotel } from "./hotels";
+import { placeName } from "./place-name";
+import { SITE_GROUP_M } from "./repetition-rank";
+import { RULE_HOTELS } from "./rule-trace";
 import type { Workday } from "./workday";
 
 export type { DayTrace } from "./day-trace";
@@ -34,6 +38,11 @@ export interface DaySummary {
   insight: DayInsight;
 }
 
+/** O dia com os momentos dele, do começo ao fim, como na lista da Repetição de região. */
+export interface ComparedDay extends DaySummary {
+  moments: DayMoment[];
+}
+
 export interface PairSummary {
   from: string;
   to: string;
@@ -45,8 +54,10 @@ export interface PairSummary {
    */
   verdict: "returned" | "same" | "changed" | "unknown";
   proof: BaseReturn | null;
-  /** Tempo no local em cada dia, quando é o mesmo. */
+  /** O local em comum, com o tempo e a permanência em cada dia. */
+  site: Place | null;
   minutes: [number, number] | null;
+  stays: [Visit, Visit] | null;
   centerKm: number | null;
   slept: SleepKind | null;
   hotelNear: { name: string; km: number } | null;
@@ -123,7 +134,9 @@ function pair(a: DaySummary, b: DaySummary, first: DayTrace, second: DayTrace, s
     consecutive: Date.parse(b.day) - Date.parse(a.day) === DAY_MS,
     verdict: proof ? "returned" : same ? "same" : centerKm === null ? "unknown" : "changed",
     proof,
+    site: same?.site ?? null,
     minutes: same?.minutes ?? null,
+    stays: same?.stays ?? null,
     centerKm,
     slept: a.bedKind,
     hotelNear
@@ -138,10 +151,48 @@ export const summarizeDays = (traces: DayTrace[], hotels: Hotel[]): DaySummary[]
  * `sleeps`: onde o veículo costuma dormir, pelo histórico; sem ele, valem só os dias comparados. `rule`: os mesmos
  * dias marcados por `ruleTrace`, para a prova sair igual à da Repetição de região.
  */
-export function compareDays(traces: DayTrace[], hotels: Hotel[], sleeps?: readonly Place[], rule: DayTrace[] = traces): { days: DaySummary[]; pairs: PairSummary[] } {
+export function compareDays(traces: DayTrace[], hotels: Hotel[], sleeps?: readonly Place[], rule: DayTrace[] = traces): { days: ComparedDay[]; pairs: PairSummary[] } {
   const sorted = inOrder(traces);
   const proofs = inOrder(rule);
   const days = summarizeDays(sorted, hotels);
   const beds = sleeps ?? usualBeds(days.flatMap((day) => (day.bed ? [day.bed] : [])));
-  return { days, pairs: days.slice(1).map((day, index) => pair(days[index], day, proofs[index], proofs[index + 1], beds, hotels)) };
+  const pairs = days.slice(1).map((day, index) => pair(days[index], day, proofs[index], proofs[index + 1], beds, hotels));
+
+  // A mesma obra tem um nome só, mesmo quando a cidade mais próxima muda de um dia para o outro. As voltas provadas
+  // vêm primeiro, para os locais se agruparem como na Repetição de região.
+  const groups: Array<{ sites: Place[]; label: string }> = [];
+  const groupOf = (site: Place) => {
+    const known = groups.findIndex((group) => group.sites.some((other) => distanceMeters(other.latitude, other.longitude, site.latitude, site.longitude) <= SITE_GROUP_M));
+    if (known >= 0) groups[known].sites.push(site);
+    return known >= 0 ? known : groups.push({ sites: [site], label: placeName(site) ?? UNNAMED }) - 1;
+  };
+  const staysOfDay = days.map(() => new Map<number, NamedStay & { proven: boolean }>());
+  const ordered = pairs.map((item, index) => ({ item, index })).sort((a, b) => Number(b.item.proof !== null) - Number(a.item.proof !== null) || a.index - b.index);
+  for (const { item, index } of ordered) {
+    const { site, stays, minutes } = item;
+    if (!site || !stays || !minutes) continue;
+    const id = groupOf(site);
+    const proven = item.proof !== null;
+    stays.forEach((stay, side) => {
+      const day = staysOfDay[index + side];
+      const own = day.get(id);
+      // Permanência só do "mesmo local, sem base" não mexe na que tem prova: a lista não a conhece.
+      if (own?.proven && !proven) return;
+      day.set(id, {
+        label: groups[id].label,
+        proven,
+        from: Math.min(own?.from ?? Infinity, stay.from),
+        to: Math.max(own?.to ?? -Infinity, stay.to),
+        minutes: Math.max(own?.minutes ?? 0, minutes[side])
+      });
+    });
+  }
+
+  return {
+    days: days.map((day, index) => {
+      const visits = [pairs[index - 1], pairs[index]].flatMap((item) => (item?.proof ? [{ at: item.proof.baseAt, base: `Base ${item.proof.base.name}` }] : []));
+      return { ...day, moments: dayMoments(proofs[index], [...staysOfDay[index].values()], visits, RULE_HOTELS) };
+    }),
+    pairs
+  };
 }

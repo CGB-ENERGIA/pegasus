@@ -1,10 +1,9 @@
 import type { Hotel } from "../src/types";
-import { baseReturn, usualBeds, type Visit } from "../src/map/base-return";
-import { nearestBase } from "../src/map/bases";
+import { baseReturn, usualBeds } from "../src/map/base-return";
 import { summarizeDays } from "../src/map/day-compare";
-import { placeAt, type DayTrace, type Place } from "../src/map/day-trace";
-import { nearestHotel } from "../src/map/hotels";
-import type { PairDay, RepetitionPair } from "../src/map/repetition-rank";
+import { UNNAMED, pairDay } from "../src/map/day-moments";
+import type { DayTrace, Place } from "../src/map/day-trace";
+import type { RepetitionPair } from "../src/map/repetition-rank";
 import { RULE_HOTELS, ruleTrace, type RawDay } from "../src/map/rule-trace";
 import { placeName } from "./places";
 import { getRouteAvailableDays, loadVehicleDays } from "./route-report";
@@ -24,7 +23,6 @@ const rounded = ({ latitude, longitude }: { latitude: number; longitude: number 
   latitude: Number(latitude.toFixed(5)),
   longitude: Number(longitude.toFixed(5))
 });
-const UNNAMED = "local sem cidade por perto";
 
 export interface RepetitionRow {
   id: string;
@@ -47,30 +45,6 @@ const sleepsOf = (traces: DayTrace[], hotels: Hotel[]) => usualBeds(summarizeDay
 export async function vehicleSleeps(imei: string): Promise<Place[]> {
   const vehicle = (await loadVehicleDays(HISTORY_DAYS, imei))?.vehicles[0];
   return vehicle ? sleepsOf(tracesOf(vehicle, RULE_HOTELS), RULE_HOTELS).map(rounded) : [];
-}
-
-/** Onde a jornada começou ou terminou, em palavras. */
-function namePlace(place: Place | null, hotels: Hotel[]): PairDay["start"] {
-  const base = place && nearestBase(place.latitude, place.longitude);
-  if (base) return { label: `Base ${base.name}`, base: true };
-  const hotel = place && nearestHotel(place.latitude, place.longitude, hotels)?.hotel.name;
-  return { label: hotel ? (/^hotel/i.test(hotel) ? hotel : `Hotel ${hotel}`) : (placeName(place) ?? UNNAMED), base: false };
-}
-
-function pairDay({ route, workday }: DayTrace, stay: Visit, minutes: number, hotels: Hotel[]): PairDay {
-  const startAt = Math.min(workday?.start ?? route[0].timestamp, stay.from);
-  const endAt = Math.max(workday?.end ?? route[route.length - 1].timestamp, stay.to);
-  return {
-    startAt,
-    start: namePlace(placeAt(route, startAt), hotels),
-    arriveAt: stay.from,
-    leaveAt: stay.to,
-    endAt,
-    end: namePlace(placeAt(route, endAt), hotels),
-    minutes: Math.round(minutes),
-    ...(workday?.carried ? { carried: true } : {}),
-    ...(workday?.continues ? { continues: true } : {})
-  };
 }
 
 export function rankRepetition(vehicles: VehicleDays[], hotels: Hotel[]): RepetitionRow[] {

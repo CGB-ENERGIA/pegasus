@@ -76,7 +76,7 @@ export interface RepetitionEntry {
 const DAY_MS = 86_400_000;
 
 /** Voltas com o ponto a até essa distância são da mesma obra, que anda ao longo da rede de um dia para o outro. */
-const SITE_GROUP_M = 2_000;
+export const SITE_GROUP_M = 2_000;
 /** "a 21 km de Fernando Falcão": a cidade e, à parte, a distância dela. */
 export function placeParts(label: string): { town: string; away: string | null } {
   const match = /^a (\d+ km) de (.+)$/.exec(label);

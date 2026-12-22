@@ -1,0 +1,63 @@
+import { expect, test } from "bun:test";
+import type { Coordinate, StopPoint } from "../types";
+import { compareDays } from "./day-compare";
+import type { DayTrace } from "./day-trace";
+
+type P = [number, number];
+const BASE: P = [-4.22169, -44.77613]; // Base Bacabal
+const SITE: P = [-3.95, -44.77613]; // ~30 km ao norte
+const OTHER: P = [-5.0, -45.5];
+const HOUSE: P = [-4.0, -44.95];
+const [D1, D2, D3] = ["2026-12-14", "2026-12-15", "2026-12-16"];
+const at = (day: string, hhmm: string) => Date.parse(`${day}T${hhmm}:00-03:00`);
+
+type Visit = [place: P, from: string, to: string, extra?: Partial<StopPoint>];
+/** Um dia pelas permanências dele, da primeira à última. */
+function day(d: string, visits: Visit[], workday: Partial<NonNullable<DayTrace["workday"]>> = {}): DayTrace {
+  const route = visits.flatMap(([[latitude, longitude], from, to]): Coordinate[] => [from, to].map((time) => ({ latitude, longitude, timestamp: at(d, time), speed: 0 })));
+  const stops = visits.filter(([, from, to]) => from !== to).map(([place, from, to, extra]): StopPoint => {
+    const minutes = (at(d, to) - at(d, from)) / 60_000;
+    return { index: 0, kind: "stop", latitude: place[0], longitude: place[1], timestamp: at(d, from), durationMinutes: minutes, stayMinutes: minutes, label: "", title: "", ...extra };
+  });
+  return { day: d, route, stops, distanceKm: 60, workday: { start: route[0].timestamp, end: route[route.length - 1].timestamp, minutes: 600, ...workday } };
+}
+const atBase = (time: string): Visit => [BASE, time, time];
+const text = (moments: Array<{ mark: string; time: string; text: string }>) => moments.map(({ mark, time, text: words }) => `${mark} ${time} ${words}`);
+
+test("o dia se lê do começo ao fim: de onde saiu, o tempo no local e onde terminou", () => {
+  const typical = (d: string) => day(d, [atBase("07:00"), [SITE, "08:00", "16:00"], atBase("17:00")]);
+  const { days } = compareDays([typical(D1), typical(D2), typical(D3)], []);
+  for (const { moments } of days) {
+    expect(moments.map((moment) => moment.mark)).toEqual(["base", "site", "base"]);
+    expect(text(moments)[0]).toBe("base 07:00 começou na Base Bacabal");
+    expect(text(moments)[1]).toMatch(/^site 08:00 às 16:00 .+, ficou 8h00$/);
+    expect(text(moments)[2]).toBe("base 17:00 terminou na Base Bacabal");
+  }
+});
+
+test("dormiu fora: a passagem pela base entra no dia e na hora em que aconteceu", () => {
+  const first = day(D1, [atBase("07:00"), [SITE, "08:00", "16:00"], [HOUSE, "18:00", "18:00"]]);
+  const second = day(D2, [[HOUSE, "06:00", "06:00"], [BASE, "07:00", "07:30", { baseName: "Base Bacabal" }], [SITE, "09:00", "15:00"], atBase("17:00")]);
+  const { days } = compareDays([first, second], []);
+  expect(days[0].moments.map((moment) => moment.mark)).toEqual(["base", "site", "other"]);
+  expect(text(days[1].moments)[1]).toBe("base 07:00 passou na Base Bacabal");
+  expect(days[1].moments.map((moment) => moment.mark)).toEqual(["other", "base", "site", "base"]);
+});
+
+test("dia em outro local mostra o serviço do dia, sem dizer que é o mesmo lugar", () => {
+  const { days } = compareDays([day(D1, [atBase("07:00"), [SITE, "08:00", "16:00"], atBase("17:00")]), day(D2, [atBase("07:00"), [OTHER, "09:00", "11:00"], [OTHER, "13:00", "15:00"], atBase("17:00")])], []);
+  expect(text(days[1].moments)[1]).toBe("site 09:00 às 15:00 2 paradas de serviço, 4h00 no total");
+});
+
+test("turno que vira a meia-noite", () => {
+  const first = day(D1, [atBase("07:00"), [SITE, "20:00", "23:30"]], { end: at(D2, "00:00"), continues: true });
+  const second = day(D2, [[SITE, "00:10", "02:00"], atBase("04:00")], { carried: true });
+  const { days } = compareDays([first, second], []);
+  expect(text(days[0].moments).at(-1)).toBe("other 24:00 seguiu depois da meia-noite");
+  expect(text(days[1].moments)[0]).toBe("other 00:00 já vinha rodando");
+});
+
+test("hoje, com a jornada aberta, o fim é o último sinal", () => {
+  const { days } = compareDays([day(D1, [atBase("07:00"), [SITE, "08:00", "16:00"]], { end: null })], []);
+  expect(text(days[0].moments).at(-1)).toMatch(/^other 16:00 último sinal, /);
+});
