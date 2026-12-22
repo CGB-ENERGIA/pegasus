@@ -339,10 +339,48 @@
   background: var(--went);
 }
 
-/* Segunda região: contorno, para não depender só do tom. */
+/* Segundo local: contorno, para não depender só do tom. */
 .repetition i.is-second {
   background: color-mix(in srgb, var(--went) 22%, transparent);
   box-shadow: inset 0 0 0 1.5px var(--went);
+}
+
+/* A prova ocupa a linha inteira, embaixo dos dados da equipe. */
+.repetition__proof {
+  grid-column: 2 / -1;
+  color: var(--chalk-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.repetition__proof ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.repetition__proof time {
+  color: var(--chalk);
+  font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.repetition__proof b {
+  color: var(--chalk);
+  font-weight: 600;
+}
+
+.repetition__proof i {
+  color: var(--accent-text);
+  font-style: normal;
+}
+
+.repetition__proof summary {
+  width: fit-content;
+  color: var(--accent-text);
+  font-weight: 600;
+  cursor: pointer;
 }
 
 .repetition__km {

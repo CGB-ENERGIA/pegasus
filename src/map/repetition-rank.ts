@@ -1,19 +1,25 @@
+import { distanceMeters } from "./fuel";
+
 export interface RepetitionPlace {
   latitude: number;
   longitude: number;
   label: string;
 }
 
-/** Uma troca de dia em que a equipe repetiu a região, como o servidor devolve. */
+/** Uma volta provada, como o servidor devolve: trabalhou no local, esteve na base e voltou ao mesmo local no dia seguinte. */
 export interface RepetitionPair {
   from: string;
   to: string;
+  /** Km do local à base e da base ao local. */
   shuttleKm: number;
-  slept: "base" | "hotel" | "other" | null;
-  sharedShare: number;
-  bed: RepetitionPlace | null;
-  /** Centro do trabalho do segundo dia. */
-  area: RepetitionPlace | null;
+  base: RepetitionPlace;
+  site: RepetitionPlace;
+  /** Saída do local, chegada à base e volta ao local. */
+  leftAt: number;
+  baseAt: number;
+  backAt: number;
+  /** Tempo de trabalho no local em cada um dos dois dias. */
+  minutes: [number, number];
 }
 
 export interface RepetitionApiRow {
@@ -24,71 +30,64 @@ export interface RepetitionApiRow {
   pairs: RepetitionPair[];
 }
 
-/** Uma região para onde a equipe foi em dias seguidos. */
+/** Um local para onde a equipe voltou depois de ir à base. */
 export interface RepetitionRegion {
-  /** De onde saiu e para onde foi, pelo nome da cidade; null quando não há o que dizer. */
-  from: string | null;
-  to: string | null;
-  /** Dias em que foi para lá, em ordem. */
+  /** Base e nome do lugar, pela cidade mais próxima. */
+  from: string;
+  to: string;
+  /** Dias em que esteve no local, em ordem. */
   days: string[];
-  /** Km das idas e voltas que contam no filtro. */
   km: number;
-  bed: RepetitionPlace | null;
-  area: RepetitionPlace | null;
+  base: RepetitionPlace;
+  site: RepetitionPlace;
+  returns: RepetitionPair[];
 }
 
 export interface RepetitionEntry {
   row: RepetitionApiRow;
-  /** A que teve mais dias primeiro. */
+  /** O local com mais dias primeiro. */
   regions: RepetitionRegion[];
-  /** Dias em que foi para uma região repetida. */
+  /** Dias em que esteve num local repetido. */
   days: number;
-  /** Trocas de dia que contam: dormiu fora de hotel e andou pelo menos o mínimo. */
+  /** Voltas que contam: andou pelo menos o mínimo. */
   pairs: RepetitionPair[];
   totalKm: number;
   averageKm: number;
-  nights: number;
-  /** Maior sequência de dias seguidos na mesma região, do primeiro ao último dia. */
+  /** Maior sequência de dias seguidos no mesmo local, do primeiro ao último dia. */
   run: string[];
 }
 
 const DAY_MS = 86_400_000;
 
-const town = (label: string) => label.replace(/^a \d+ km de /, "");
+/** Voltas com o ponto a até essa distância são do mesmo local: a obra anda alguns metros de um dia para o outro. */
+const SITE_GROUP_M = 600;
+const sitePlace = (label: string) => label.replace(/^a \d+ km de /, "região de ");
 
-/**
- * Junta as trocas em regiões: A→B e B→C são três dias na mesma. Voltar à mesma cidade depois de uma pausa
- * continua sendo a mesma região. Os dias são fato, valham ou não no filtro; os km são só dos que valem.
- */
-function regionsOf(pairs: RepetitionPair[], counted: ReadonlySet<RepetitionPair>): RepetitionRegion[] {
-  const chains: RepetitionPair[][] = [];
+function regionsOf(pairs: RepetitionPair[]): RepetitionRegion[] {
+  const groups: RepetitionPair[][] = [];
   for (const pair of [...pairs].sort((a, b) => a.from.localeCompare(b.from))) {
-    const last = chains.at(-1);
-    if (last?.at(-1)?.to === pair.from) last.push(pair);
-    else chains.push([pair]);
+    const group = groups.find((other) => other.some(({ site }) => distanceMeters(site.latitude, site.longitude, pair.site.latitude, pair.site.longitude) <= SITE_GROUP_M));
+    if (group) group.push(pair);
+    else groups.push([pair]);
   }
-  const heaviest = (chain: RepetitionPair[]) => chain.filter((pair) => counted.has(pair)).sort((a, b) => b.shuttleKm - a.shuttleKm)[0];
-  const byPlace = new Map<string, RepetitionPair[]>();
-  chains.forEach((chain, index) => {
-    const main = heaviest(chain);
-    if (!main) return;
-    const key = main.area ? town(main.area.label) : `sem lugar ${index}`;
-    byPlace.set(key, [...(byPlace.get(key) ?? []), ...chain]);
-  });
-  return [...byPlace.values()]
-    .map((group): RepetitionRegion => {
-      const { bed, area } = heaviest(group);
-      const [from, to] = [bed && town(bed.label), area && town(area.label)];
+  return groups
+    .map((returns): RepetitionRegion => {
+      const { base, site } = returns[0];
       return {
-        from: from === to ? null : from,
-        to: to && from === to ? `arredores de ${to}` : to,
-        days: [...new Set(group.flatMap((pair) => [pair.from, pair.to]))].sort(),
-        km: group.reduce((sum, pair) => sum + (counted.has(pair) ? pair.shuttleKm : 0), 0),
-        bed,
-        area
+        from: base.label,
+        to: sitePlace(site.label),
+        days: [...new Set(returns.flatMap((pair) => [pair.from, pair.to]))].sort(),
+        km: returns.reduce((sum, pair) => sum + pair.shuttleKm, 0),
+        base,
+        site,
+        returns
       };
     })
-    .sort((a, b) => b.days.length - a.days.length || b.km - a.km);
+    .sort((a, b) => b.days.length - a.days.length || b.km - a.km)
+    .map((region, index, all) => {
+      const same = all.slice(0, index).filter((other) => other.to === region.to).length;
+      return same ? { ...region, to: `${region.to} (${same === 1 ? "outro ponto" : `ponto ${same + 1}`})` } : region;
+    });
 }
 
 /** Dias seguidos dentro de uma lista de dias. */
@@ -103,29 +102,16 @@ export function longestStreak(days: readonly string[]): string[] {
   return best;
 }
 
-export type SleptFilter = "all" | "base" | "other";
 export type RepetitionSort = "days" | "run" | "km";
 
-export interface RepetitionOptions {
-  /** Como ordenar: mais dias na mesma região (padrão), maior sequência de dias seguidos ou mais km. */
-  sort?: RepetitionSort;
-  /** Que noites contam: todas fora de hotel, só na base, ou só em lugar que o Pegasus não reconhece. */
-  slept?: SleptFilter;
-}
-
-/**
- * Equipes que repetiram a região e o que isso custou em deslocamento. Noite em hotel não conta,
- * e só entra quem andou pelo menos `minKm` entre dormir e a área. Por padrão, quem voltou mais vezes primeiro.
- */
-export function rankRepetitions(rows: RepetitionApiRow[], minKm: number, options: RepetitionOptions = {}): RepetitionEntry[] {
-  const { sort = "days", slept = "all" } = options;
-  const counts = (pair: RepetitionPair) => pair.slept !== "hotel" && (slept === "all" || (pair.slept ?? "other") === slept);
+/** Equipes com ao menos uma volta de `minKm` ou mais. Por padrão, quem esteve mais dias no local primeiro. */
+export function rankRepetitions(rows: RepetitionApiRow[], minKm: number, sort: RepetitionSort = "days"): RepetitionEntry[] {
   const entries: RepetitionEntry[] = [];
   for (const row of rows) {
-    const pairs = row.pairs.filter((pair) => counts(pair) && pair.shuttleKm >= minKm);
+    const pairs = row.pairs.filter((pair) => pair.shuttleKm >= minKm);
     if (!pairs.length) continue;
     const totalKm = pairs.reduce((sum, pair) => sum + pair.shuttleKm, 0);
-    const regions = regionsOf(row.pairs, new Set(pairs));
+    const regions = regionsOf(pairs);
     entries.push({
       row,
       regions,
@@ -133,7 +119,6 @@ export function rankRepetitions(rows: RepetitionApiRow[], minKm: number, options
       pairs,
       totalKm,
       averageKm: totalKm / pairs.length,
-      nights: pairs.length,
       run: regions.map((region) => longestStreak(region.days)).sort((a, b) => b.length - a.length)[0]
     });
   }

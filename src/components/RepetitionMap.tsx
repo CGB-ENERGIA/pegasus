@@ -22,7 +22,7 @@ interface Props {
   onChoose(id: string): void;
 }
 
-/** De onde cada equipe saiu e para que região voltou. */
+/** A base e o local para onde cada equipe voltou. */
 export default function RepetitionMap({ flows, activeId, chosenId, theme, onChoose }: Props) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<MapLibre | null>(null);
@@ -58,22 +58,24 @@ export default function RepetitionMap({ flows, activeId, chosenId, theme, onChoo
           features: BASES.map((base) => ({ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [base.longitude, base.latitude] } }))
         }
       });
+      // Já na cor do tema: sem isso as camadas nascem pretas e clareiam à vista.
+      const colors = COLORS[latest.current.theme];
       created.addLayer({ id: "flow-hit", type: "line", source: "flows", paint: { "line-color": "#000", "line-opacity": 0.001, "line-width": 14 } });
       created.addLayer({
         id: "flows",
         type: "line",
         source: "flows",
         layout: { "line-cap": "round" },
-        paint: { "line-width": ["interpolate", ["linear"], ["get", "days"], 2, 1.8, 7, 6.5] }
+        paint: { "line-color": colors.line, "line-opacity": 0.72, "line-width": ["interpolate", ["linear"], ["get", "days"], 2, 1.8, 7, 6.5] }
       });
-      created.addLayer({ id: "areas", type: "circle", source: "ends", paint: { "circle-radius": ["interpolate", ["linear"], ["get", "days"], 2, 3.5, 7, 8], "circle-stroke-width": 1.5 } });
-      created.addLayer({ id: "bases", type: "circle", source: "bases", paint: { "circle-radius": 5.5, "circle-stroke-width": 2 } });
+      created.addLayer({ id: "areas", type: "circle", source: "ends", paint: { "circle-color": colors.line, "circle-stroke-color": colors.halo, "circle-radius": ["interpolate", ["linear"], ["get", "days"], 2, 3.5, 7, 8], "circle-stroke-width": 1.5 } });
+      created.addLayer({ id: "bases", type: "circle", source: "bases", paint: { "circle-color": colors.halo, "circle-stroke-color": colors.line, "circle-radius": 5.5, "circle-stroke-width": 2 } });
       created.addLayer({
         id: "names",
         type: "symbol",
         source: "ends",
         layout: { "text-field": ["get", "name"], "text-size": 12, "text-font": ["Open Sans Bold", "Open Sans Regular"], "text-anchor": "top", "text-offset": [0, 0.7], "text-max-width": 11, "text-padding": 6 },
-        paint: { "text-halo-width": 2 }
+        paint: { "text-color": colors.text, "text-halo-color": colors.halo, "text-halo-width": 2 }
       });
       const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 10, className: "vehicle-hover-popup", maxWidth: "260px" });
       created.on("mousemove", "flow-hit", (event) => {
@@ -132,7 +134,7 @@ export default function RepetitionMap({ flows, activeId, chosenId, theme, onChoo
       type: "FeatureCollection",
       features: flows.map(({ line, ...flow }) => ({
         type: "Feature",
-        properties: { ...flow, title: flow.from ? `${flow.from} → ${flow.to}` : flow.to, detail: `Foi em ${flow.days} dias · ${Math.round(flow.km)} km` },
+        properties: { ...flow, title: `${flow.from} → ${flow.to}`, detail: `No local em ${flow.days} dias · ${Math.round(flow.km)} km` },
         geometry: { type: "LineString", coordinates: line }
       }))
     });
@@ -157,5 +159,5 @@ export default function RepetitionMap({ flows, activeId, chosenId, theme, onChoo
     current.fitBounds(bounds, { padding: 46, maxZoom: 11, duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 650 });
   }, [chosenId, flows, ready]);
 
-  return <div ref={container} className="repetition-map__canvas" aria-label="Mapa dos trajetos entre dormir e trabalhar" />;
+  return <div ref={container} className="repetition-map__canvas" aria-label="Mapa das bases e dos locais repetidos" />;
 }

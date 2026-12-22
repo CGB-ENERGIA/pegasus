@@ -1,15 +1,17 @@
 import hotelSeed from "../data/pois/hotels-seed.json";
 import type { Coordinate, Hotel, StopPoint } from "../src/types";
 import { annotateStopsWithBases } from "../src/map/bases";
-import { compareDays, type SleepKind } from "../src/map/day-compare";
+import { baseReturn } from "../src/map/base-return";
+import { compareDays } from "../src/map/day-compare";
+import type { RepetitionPair } from "../src/map/repetition-rank";
 import { annotateStopsWithHotels } from "../src/map/hotels";
 import { markWorkday } from "../src/map/workday";
 import { placeName } from "./places";
 import { getRouteAvailableDays, loadVehicleDays } from "./route-report";
 
 /**
- * Ranking da frota: equipes que voltaram à mesma região em dias seguidos. Cada linha traz as trocas
- * de dia em que isso aconteceu; quem filtra por distância e soma é a tela.
+ * Ranking da frota: equipes que trabalharam num local, voltaram à base e foram ao mesmo local no dia seguinte.
+ * Cada linha traz as voltas com a prova; quem filtra por distância e soma é a tela.
  */
 export interface VehicleDays {
   id: string;
@@ -18,30 +20,11 @@ export interface VehicleDays {
   days: Array<{ day: string; route: Coordinate[]; stops: StopPoint[]; distanceKm: number }>;
 }
 
-export interface NamedPlace {
-  latitude: number;
-  longitude: number;
-  label: string;
-}
-
 const rounded = ({ latitude, longitude }: { latitude: number; longitude: number }) => ({
   latitude: Number(latitude.toFixed(5)),
   longitude: Number(longitude.toFixed(5))
 });
 const UNNAMED = "local sem cidade por perto";
-
-export interface RepetitionPair {
-  from: string;
-  to: string;
-  /** Km entre a área e o lugar de dormir: a volta do primeiro dia mais a ida do segundo. */
-  shuttleKm: number;
-  slept: SleepKind | null;
-  bed: NamedPlace | null;
-  /** Centro do trabalho do segundo dia. */
-  area: NamedPlace | null;
-  /** Parte do trabalho do segundo dia a menos de 2 km do trabalho do primeiro. */
-  sharedShare: number;
-}
 
 export interface RepetitionRow {
   id: string;
@@ -63,21 +46,27 @@ export function rankRepetition(vehicles: VehicleDays[], hotels: Hotel[]): Repeti
         return { day: day.day, route: day.route, stops: marked, workday, distanceKm: day.distanceKm };
       });
     if (traces.length < 2) continue;
-    const { days, pairs } = compareDays(traces, hotels);
-    const repeated = pairs
-      .filter((pair) => pair.verdict === "repeated" && pair.consecutive && pair.shuttleKm !== null)
-      .map((pair): RepetitionPair => ({
-        from: pair.from,
-        to: pair.to,
-        shuttleKm: Number(pair.shuttleKm!.toFixed(1)),
-        slept: pair.slept,
-        // Base e hotel têm nome próprio; o resto é dito pela cidade mais próxima.
-        bed: pair.bed && { ...rounded(pair.bed), label: pair.slept === "other" ? (placeName(pair.bed) ?? UNNAMED) : pair.bed.label },
-        area: pair.area && { ...rounded(pair.area), label: placeName(pair.area) ?? UNNAMED },
-        sharedShare: Number((pair.sharedShare ?? 0).toFixed(2))
-      }));
-    if (!repeated.length) continue;
-    rows.push({ id: vehicle.id, plate: vehicle.plate, name: vehicle.name, days: days.length, pairs: repeated });
+    const { days } = compareDays(traces, hotels);
+    const sleeps = days.flatMap((day) => (day.bed ? [day.bed] : []));
+    traces.sort((a, b) => a.day.localeCompare(b.day));
+    const pairs = traces.slice(1).flatMap((trace, index): RepetitionPair[] => {
+      const proof = baseReturn(traces[index], trace, sleeps);
+      if (!proof) return [];
+      const { site, base, leftAt, baseAt, backAt, km, minutes } = proof;
+      return [{
+        from: traces[index].day,
+        to: trace.day,
+        shuttleKm: Number(km.toFixed(1)),
+        base: { ...rounded(base), label: `Base ${base.name}` },
+        site: { ...rounded(site), label: placeName(site) ?? UNNAMED },
+        leftAt,
+        baseAt,
+        backAt,
+        minutes: [Math.round(minutes[0]), Math.round(minutes[1])]
+      }];
+    });
+    if (!pairs.length) continue;
+    rows.push({ id: vehicle.id, plate: vehicle.plate, name: vehicle.name, days: days.length, pairs });
   }
   const total = (row: RepetitionRow) => row.pairs.reduce((sum, pair) => sum + pair.shuttleKm, 0);
   return rows.sort((a, b) => total(b) - total(a) || a.plate.localeCompare(b.plate));

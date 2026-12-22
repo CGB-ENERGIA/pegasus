@@ -33,16 +33,16 @@ const vehicle = (plate: string, days: ReturnType<typeof raw>[]): VehicleDays => 
 const hotel = (place: P): Hotel => ({ id: "h", name: "Avenida", brand: null, latitude: place[0], longitude: place[1] });
 const D = ["2026-12-14", "2026-12-15", "2026-12-16"];
 
-test("equipe que voltou à base e à mesma área em dias seguidos entra, com o deslocamento de cada troca de dia", () => {
+test("equipe que voltou à base e ao mesmo local em dias seguidos entra, com os km e os horários de cada volta", () => {
   const rows = rankRepetition([vehicle("AAA1A11", D.map((d) => raw(d, BASE, AREA, BASE)))], []);
   expect(rows).toHaveLength(1);
   expect(rows[0]).toMatchObject({ plate: "AAA1A11", days: 3 });
-  expect(rows[0].pairs.map((p) => [p.from, p.to, p.slept])).toEqual([[D[0], D[1], "base"], [D[1], D[2], "base"]]);
+  expect(rows[0].pairs.map((p) => [p.from, p.to, p.base.label])).toEqual([[D[0], D[1], "Base Bacabal"], [D[1], D[2], "Base Bacabal"]]);
   for (const pair of rows[0].pairs) {
     expect(pair.shuttleKm).toBeGreaterThan(55);
     expect(pair.shuttleKm).toBeLessThan(65);
-    expect(pair.sharedShare).toBe(1);
   }
+  expect(rows[0].pairs[0]).toMatchObject({ leftAt: at(D[0], "16:00"), baseAt: at(D[0], "17:00"), backAt: at(D[1], "08:00"), minutes: [480, 480] });
 });
 
 test("equipe que mudou de região a cada dia não entra", () => {
@@ -50,10 +50,9 @@ test("equipe que mudou de região a cada dia não entra", () => {
   expect(rows).toEqual([]);
 });
 
-test("noite em hotel perto da área continua na lista, marcada como hotel, para o painel poder separar", () => {
-  const rows = rankRepetition([vehicle("CCC3C33", [raw(D[0], BASE, AREA, HOTEL), raw(D[1], HOTEL, AREA, HOTEL)])], [hotel(HOTEL)]);
-  expect(rows[0].pairs[0]).toMatchObject({ slept: "hotel" });
-  expect(rows[0].pairs[0].shuttleKm).toBeLessThan(3.5);
+test("repetiu o local sem voltar à base (hotel ou outro lugar): não entra", () => {
+  expect(rankRepetition([vehicle("CCC3C33", [raw(D[0], BASE, AREA, HOTEL), raw(D[1], HOTEL, AREA, HOTEL)])], [hotel(HOTEL)])).toEqual([]);
+  expect(rankRepetition([vehicle("GGG7G77", [raw(D[0], OUTRA, AREA, OUTRA), raw(D[1], OUTRA, AREA, OUTRA)])], [])).toEqual([]);
 });
 
 test("veículo com um dia só, ou sem percurso, não entra", () => {
@@ -61,7 +60,7 @@ test("veículo com um dia só, ou sem percurso, não entra", () => {
   expect(rankRepetition([vehicle("EEE5E55", [{ day: D[0], distanceKm: 0, route: [], stops: [] }, raw(D[1], BASE, AREA, BASE)])], [])).toEqual([]);
 });
 
-test("ordena por mais deslocamento entre dormir e a área", () => {
+test("ordena por mais deslocamento entre a base e o local", () => {
   const far: P = [-3.5, -44.77613]; // ~80 km ao norte
   const rows = rankRepetition(
     [
@@ -78,14 +77,10 @@ test("só conta troca entre dias seguidos", () => {
   expect(rows).toEqual([]);
 });
 
-test("cada noite diz de onde a equipe saiu e para que região foi", () => {
+test("cada volta diz a base e a cidade do local", () => {
   const [row] = rankRepetition([vehicle("FFF6F66", [raw(D[0], BASE, AREA, BASE), raw(D[1], BASE, AREA, BASE)])], []);
   const [pair] = row.pairs;
-  expect(pair.bed).toMatchObject({ label: "Base Bacabal" });
-  expect(pair.bed!.latitude).toBeCloseTo(BASE[0], 2);
-  expect(pair.area!.latitude).toBeCloseTo(AREA[0], 2);
-  expect(pair.area!.label).toMatch(/km de|^[A-Z]/);
-  const outside = rankRepetition([vehicle("GGG7G77", [raw(D[0], OUTRA, AREA, OUTRA), raw(D[1], OUTRA, AREA, OUTRA)])], [])[0].pairs[0];
-  expect(outside.slept).toBe("other");
-  expect(outside.bed!.label).not.toContain("Outro local");
+  expect(pair.base.latitude).toBeCloseTo(BASE[0], 2);
+  expect(pair.site.latitude).toBeCloseTo(AREA[0], 2);
+  expect(pair.site.label).toMatch(/km de|^[A-Z]/);
 });
