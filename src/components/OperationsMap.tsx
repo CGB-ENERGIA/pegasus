@@ -2,7 +2,9 @@ import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import maplibregl, { LngLatBounds, type ExpressionSpecification, type GeoJSONSource, type Map } from "maplibre-gl";
 import { MapRuler } from "./MapRuler";
 import { ALERT_BLINK_MS, ALERT_BLINK_LEVELS, ALERT_RED, ALERT_RING, alertOpacityExpression, blinkLevel, hasLostSignal } from "../map/vehicle-alert";
-import { applyNightMap } from "../map/night-map";
+import { fleetFrame } from "../map/fleet-frame";
+import { GROUP_INK, groupIcon, serveGroupIcons } from "../map/group-icon";
+import { BASE_COUNT_OFFSET, STATE_COLORS, STATE_LABELS, FLEET_STATES, groupVehicles, splitZoom, type FleetGroup, type FleetSpot, type FleetState } from "../map/vehicle-groups";
 import { applyBasemap, BASEMAPS, mapSurface, type BasemapId, type MapSurface } from "../map/basemaps";
 import { applyMapTheme, paintThemeFor } from "../map/map-theme";
 import type { Theme } from "../theme/theme";
@@ -466,11 +468,15 @@ function createBasePinImage() {
   context.arc(cx, cy, radius, Math.PI / 2 + spread, Math.PI / 2 - spread);
   context.lineTo(cx, tip);
   context.closePath();
-  context.fillStyle = "#7c5cff";
-  context.fill();
-  context.lineWidth = 5;
+  // Aro claro por fora e vinho por dentro: lê no mapa de dia, no de noite e no satélite.
   context.lineJoin = "round";
+  context.lineWidth = 9;
   context.strokeStyle = "#ffffff";
+  context.stroke();
+  context.fillStyle = "#161113";
+  context.fill();
+  context.lineWidth = 4.5;
+  context.strokeStyle = "#b82054";
   context.stroke();
 
   context.strokeStyle = "#ffffff";
@@ -515,12 +521,12 @@ async function ensureHotelIcon(map: Map) {
 }
 
 const CAR_ICON_COLORS = {
-  "fleet-car-moving": "#61c3d0",
-  "fleet-car-stopped": "#f2c94c",
-  "fleet-car-service": "#79b889",
-  "fleet-car-offline": "#877a7d",
-  "fleet-car-idle": "#b0abac",
-  "fleet-car-playback": "#61c3d0"
+  "fleet-car-moving": STATE_COLORS.moving,
+  "fleet-car-stopped": STATE_COLORS.stopped,
+  "fleet-car-service": STATE_COLORS.service,
+  "fleet-car-offline": STATE_COLORS.offline,
+  "fleet-car-idle": STATE_COLORS.idle,
+  "fleet-car-playback": STATE_COLORS.moving
 } as const;
 
 function createCarImage(body: string) {
@@ -724,6 +730,9 @@ async function installOperationalLayers(map: Map) {
       if (map.getLayer(id)) map.removeLayer(id);
     }
     if (map.getSource("vehicles")) map.removeSource("vehicles");
+  }
+  if (!map.getSource("vehicle-groups")) {
+    map.addSource("vehicle-groups", { type: "geojson", data: empty });
   }
   if (!map.getSource("vehicles")) {
     map.addSource("vehicles", { type: "geojson", data: empty });
@@ -978,13 +987,13 @@ async function installOperationalLayers(map: Map) {
     id: "base-areas",
     type: "fill",
     source: "base-areas",
-    paint: { "fill-color": "#7c5cff", "fill-opacity": 0.26 }
+    paint: { "fill-color": "#8e8285", "fill-opacity": 0.24 }
   });
   add({
     id: "base-areas-outline",
     type: "line",
     source: "base-areas",
-    paint: { "line-color": "#cbbdff", "line-width": 2, "line-opacity": 0.9 }
+    paint: { "line-color": "#b0abac", "line-width": 2, "line-opacity": 0.9 }
   });
   add({
     id: "base-pins",
@@ -996,15 +1005,17 @@ async function installOperationalLayers(map: Map) {
       "icon-anchor": "bottom",
       "icon-allow-overlap": true,
       "text-field": ["get", "label"],
-      "text-size": 11,
+      "text-size": 12,
       "text-font": MAP_TEXT_FONTS,
       "text-offset": [0, 0.35],
       "text-anchor": "top",
       "text-max-width": 14,
-      "text-optional": true
+      // O nome da base é referência: aparece sempre e os nomes do mapa cedem o lugar. Muito de longe, só se couber.
+      "text-optional": true,
+      "text-allow-overlap": ["step", ["zoom"], false, 6.8, true]
     },
     paint: {
-      "text-color": "#d9d1ff",
+      "text-color": "#f4efef",
       "text-halo-color": "#121010",
       "text-halo-width": 1.5
     }
@@ -1298,6 +1309,40 @@ async function installOperationalLayers(map: Map) {
     },
     paint: { "icon-opacity": alertOpacityExpression(ALERT_BLINK_LEVELS.on) as unknown as ExpressionSpecification }
   });
+  // Grupos: o losango com o total. Na base, a contagem fica ao lado do pino. Os nomes do mapa cedem o lugar a eles.
+  add({
+    id: "vehicle-groups",
+    type: "symbol",
+    source: "vehicle-groups",
+    layout: {
+      "icon-image": ["get", "icon"],
+      "icon-offset": ["case", ["get", "atBase"], ["literal", [BASE_COUNT_OFFSET.x, BASE_COUNT_OFFSET.y]], ["literal", [0, 0]]],
+      "icon-allow-overlap": true,
+      "icon-ignore-placement": false,
+      "text-field": ["to-string", ["get", "count"]],
+      "text-font": MAP_TEXT_FONTS,
+      "text-size": 13,
+      "text-offset": ["case", ["get", "atBase"], ["literal", [BASE_COUNT_OFFSET.x / 13, BASE_COUNT_OFFSET.y / 13]], ["literal", [0, 0]]],
+      "text-allow-overlap": true,
+      "text-ignore-placement": true,
+      "symbol-sort-key": ["get", "count"]
+    },
+    paint: { "text-color": ["get", "ink"] }
+  });
+  add({
+    id: "vehicle-group-alert",
+    type: "symbol",
+    source: "vehicle-groups",
+    filter: [">", ["get", "alerts"], 0],
+    layout: {
+      "icon-image": "alert-triangle",
+      "icon-size": 0.65,
+      "icon-offset": ["case", ["get", "atBase"], ["literal", [BASE_COUNT_OFFSET.x / 0.65 + 26, BASE_COUNT_OFFSET.y / 0.65 - 28]], ["literal", [26, -28]]],
+      "icon-allow-overlap": true,
+      "icon-ignore-placement": true
+    },
+    paint: { "icon-opacity": ALERT_BLINK_LEVELS.on }
+  });
   add({
     id: "playback-halo",
     type: "circle",
@@ -1335,6 +1380,29 @@ async function installOperationalLayers(map: Map) {
     }
   });
 }
+
+/** Um veículo no mapa: o que o agrupamento lê e a feição que vai para a camada quando ele aparece sozinho. */
+interface FleetPoint extends FleetSpot {
+  feature: {
+    type: "Feature";
+    properties: { id: string; plate: string; team: string; icon: FleetState } & Record<string, unknown>;
+    geometry: { type: "Point"; coordinates: [number, number] };
+  };
+}
+
+/** Folga ao enquadrar a frota: em cima ficam os filtros; embaixo, a legenda. */
+const fleetPadding = (map: Map) => {
+  const { clientHeight, clientWidth } = map.getContainer();
+  return {
+    top: Math.min(150, clientHeight * 0.28),
+    bottom: Math.min(80, clientHeight * 0.14),
+    left: Math.min(60, clientWidth * 0.1),
+    right: Math.min(70, clientWidth * 0.12)
+  };
+};
+
+/** Zoom usado nos grupos, arredondado para eles não mudarem a cada quadro da animação. */
+const groupZoom = (map: Map) => Math.round(map.getZoom() * 2) / 2;
 
 export function OperationsMap({
   vehicles,
@@ -1378,6 +1446,45 @@ export function OperationsMap({
   const playingRef = useRef(playing);
   playingRef.current = playing;
   const [layersEpoch, setLayersEpoch] = useState(0);
+  /** Todos os veículos do mapa; os grupos são recalculados a partir daqui a cada zoom. */
+  const fleetRef = useRef<FleetPoint[]>([]);
+  const groupsRef = useRef<FleetGroup<FleetPoint>[]>([]);
+  const groupZoomRef = useRef(Number.NaN);
+  const basesRef = useRef(bases);
+  basesRef.current = bases;
+  const highlightRef = useRef(highlightIds);
+  highlightRef.current = highlightIds;
+  const paintFleetRef = useRef<() => void>(() => undefined);
+  paintFleetRef.current = () => {
+    const map = mapRef.current;
+    if (!map?.getSource("vehicle-groups")) return;
+    const tone = paintThemeFor(basemapRef.current);
+    const zoom = groupZoom(map);
+    groupZoomRef.current = zoom;
+    const { groups, singles } = selectedId
+      ? { groups: [], singles: fleetRef.current }
+      : groupVehicles(fleetRef.current, basesRef.current, zoom);
+    groupsRef.current = groups;
+    (map.getSource("vehicles") as GeoJSONSource).setData({
+      type: "FeatureCollection",
+      features: singles.map((point) => point.feature)
+    });
+    (map.getSource("vehicle-groups") as GeoJSONSource).setData({
+      type: "FeatureCollection",
+      features: groups.map((group) => ({
+        type: "Feature" as const,
+        properties: {
+          id: group.id,
+          icon: groupIcon(group, tone),
+          ink: GROUP_INK[tone],
+          count: group.members.length,
+          alerts: group.alerts,
+          atBase: group.base !== null
+        },
+        geometry: { type: "Point" as const, coordinates: [group.longitude, group.latitude] }
+      }))
+    });
+  };
   onSelectRef.current = onSelect;
 
   const markLayersReady = () => {
@@ -1407,9 +1514,10 @@ export function OperationsMap({
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
     map.addControl(
       new maplibregl.AttributionControl({ compact: true, customAttribution: "OpenStreetMap · Esri" }),
-      "bottom-left"
+      "bottom-right"
     );
     mapRef.current = map;
+    serveGroupIcons(map);
     // Só em desenvolvimento: permite inspecionar o mapa no console e nos testes no navegador.
     if (import.meta.env.DEV) (window as unknown as { __pegasusMap?: Map }).__pegasusMap = map;
 
@@ -1465,7 +1573,101 @@ export function OperationsMap({
     hotelPopupRef.current = hotelPopup;
     planPopupRef.current = planPopup;
 
+    // Refaz os grupos enquanto o zoom muda, de meio em meio nível.
+    map.on("zoom", () => {
+      if (groupZoom(map) === groupZoomRef.current) return;
+      hoverPopup.remove();
+      paintFleetRef.current();
+    });
+
+    let groupPopup: maplibregl.Popup | null = null;
+    const groupAt = (event: { features?: Array<{ properties: Record<string, unknown> | null }> }) =>
+      groupsRef.current.find((group) => group.id === event.features?.[0]?.properties?.id);
+    const groupTitle = (group: FleetGroup) =>
+      `${group.base ? `Base ${group.base} · ` : ""}${group.members.length} ${group.members.length === 1 ? "veículo" : "veículos"}`;
+
+    const openGroup = (group: FleetGroup<FleetPoint>) => {
+      const split = splitZoom(group, basesRef.current, map.getZoom());
+      if (split === null) {
+        // Estão todos no mesmo lugar: aproximar não separa, então mostra a lista.
+        const list = document.createElement("div");
+        list.className = "vehicle-group-list";
+        const title = document.createElement("strong");
+        title.textContent = groupTitle(group);
+        list.append(title);
+        for (const member of [...group.members].sort((a, b) => FLEET_STATES.indexOf(a.state) - FLEET_STATES.indexOf(b.state))) {
+          const button = document.createElement("button");
+          button.type = "button";
+          const mark = document.createElement("i");
+          mark.style.background = STATE_COLORS[member.state];
+          const text = document.createElement("span");
+          const name = document.createElement("b");
+          name.textContent = member.feature.properties.plate;
+          text.append(name, ` ${member.feature.properties.team}`);
+          const state = document.createElement("small");
+          state.textContent = member.alert ? "Sem sinal" : STATE_LABELS[member.state];
+          button.append(mark, text, state);
+          button.addEventListener("click", () => {
+            groupPopup?.remove();
+            onSelectRef.current(member.id);
+          });
+          list.append(button);
+        }
+        // Abre para o lado que tem espaço: em cima do mapa ficam os filtros.
+        const above = map.project([group.longitude, group.latitude]).y > map.getContainer().clientHeight * 0.62;
+        groupPopup?.remove();
+        groupPopup = new maplibregl.Popup({
+          anchor: above ? "bottom" : "top",
+          closeButton: true,
+          closeOnClick: true,
+          offset: above ? 62 : 26,
+          className: "vehicle-hover-popup vehicle-group-popup",
+          maxWidth: "300px"
+        })
+          .setLngLat([group.longitude, group.latitude])
+          .setDOMContent(list)
+          .addTo(map);
+        return;
+      }
+      const [first] = group.members;
+      const bounds = group.members.reduce(
+        (result, member) => result.extend([member.longitude, member.latitude]),
+        new LngLatBounds([first.longitude, first.latitude], [first.longitude, first.latitude])
+      );
+      const fit = map.cameraForBounds(bounds, { padding: 90, maxZoom: 16 });
+      map.easeTo({
+        center: bounds.getCenter(),
+        zoom: Math.max(split, fit?.zoom ?? split),
+        duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 700
+      });
+    };
+
     const bindInteractions = () => {
+      map.on("click", "vehicle-groups", (event) => {
+        const group = groupAt(event);
+        if (!group) return;
+        hoverPopup.remove();
+        openGroup(group);
+      });
+      map.on("mousemove", "vehicle-groups", (event) => {
+        map.getCanvas().style.cursor = "pointer";
+        const group = groupAt(event);
+        if (!group || groupPopup?.isOpen()) return;
+        const lines = FLEET_STATES.filter((state) => group.counts[state]).map(
+          (state) => `<span><i style="background:${STATE_COLORS[state]}"></i>${STATE_LABELS[state]} ${group.counts[state]}</span>`
+        );
+        if (group.base && group.inside < group.members.length)
+          lines.unshift(`<span class="is-place">${group.inside} na base, ${group.members.length - group.inside} por perto</span>`);
+        if (group.alerts) lines.push(`<span class="is-alert">Sem sinal durante o trabalho ${group.alerts}</span>`);
+        hoverPopup
+          .setLngLat([group.longitude, group.latitude])
+          .setHTML(`<div class="vehicle-hover-card vehicle-group-card"><strong>${escapeHtml(groupTitle(group))}</strong>${lines.join("")}</div>`)
+          .addTo(map);
+      });
+      map.on("mouseleave", "vehicle-groups", () => {
+        map.getCanvas().style.cursor = "";
+        hoverPopup.remove();
+      });
       map.on("click", "vehicle-points", (event) => {
         const id = event.features?.[0]?.properties?.id;
         if (typeof id === "string") onSelectRef.current(id);
@@ -1603,9 +1805,14 @@ export function OperationsMap({
 
     map.on("load", () => {
       map.resize();
+      // Em tela pequena os créditos começam recolhidos no botão "i": abertos, cobririam o mapa.
+      if (map.getContainer().clientWidth < 640) {
+        const credits = map.getContainer().querySelector(".maplibregl-ctrl-attrib");
+        credits?.classList.remove("maplibregl-compact-show");
+        credits?.removeAttribute("open");
+      }
       void installOperationalLayers(map).then(() => {
         bindInteractions();
-        applyNightMap(map);
         applyBasemap(map, basemapRef.current);
         applyMapTheme(map, paintThemeFor(basemapRef.current));
         // installOperationalLayers é async: os dados só podem ir para o mapa depois das sources.
@@ -1615,6 +1822,7 @@ export function OperationsMap({
 
     return () => {
       hoverPopup.remove();
+      groupPopup?.remove();
       fuelPopup.remove();
       hotelPopup.remove();
       planPopup.remove();
@@ -1626,6 +1834,9 @@ export function OperationsMap({
       window.removeEventListener("resize", resize);
       map.remove();
       mapRef.current = null;
+      // O próximo mapa enquadra a frota de novo.
+      fittedAllRef.current = false;
+      lastExternalFit.current = undefined;
     };
   }, []);
 
@@ -1646,7 +1857,13 @@ export function OperationsMap({
   useEffect(() => {
     const map = mapRef.current;
     if (map && map.isStyleLoaded() && map.getSource("vehicles")) applyMapTheme(map, paintThemeFor(surface));
+    paintFleetRef.current();
   }, [surface]);
+
+  // Ligar ou desligar a camada de bases muda quem se junta ao pino.
+  useEffect(() => {
+    paintFleetRef.current();
+  }, [bases, layersEpoch]);
 
   useEffect(() => {
     userMovedMap.current = false;
@@ -1668,6 +1885,7 @@ export function OperationsMap({
       if (!map || !map.getLayer("vehicle-alert") || !map.getLayer("vehicle-alert-pulse")) return;
       try {
         paint(map, "vehicle-alert", "icon-opacity", alertOpacityExpression(blinkLevel(step)), 250);
+        if (map.getLayer("vehicle-group-alert")) paint(map, "vehicle-group-alert", "icon-opacity", blinkLevel(step), 250);
         if (step % 2 === 0) {
           // O anel nasce junto do veículo (de uma vez) e, logo em seguida, se expande até sumir.
           paint(map, "vehicle-alert-pulse", "circle-radius", ALERT_RING.start.radius, 0);
@@ -1839,7 +2057,7 @@ export function OperationsMap({
               id: vehicle.id,
               status: vehicle.status,
               alert: hasLostSignal(vehicle),
-              icon: vehicleMoved(vehicle) ? vehicle.status : "idle",
+              icon: (vehicleMoved(vehicle) ? vehicle.status : "idle") as FleetState,
               selected: vehicle.id === selectedId,
               dim: highlightIds && !highlightIds.has(vehicle.id) ? 1 : 0,
               heading: Number.isFinite(vehicle.heading) ? vehicle.heading : 0,
@@ -1849,16 +2067,22 @@ export function OperationsMap({
             },
             geometry: {
               type: "Point" as const,
-              coordinates: [longitude!, latitude!]
+              coordinates: [longitude!, latitude!] as [number, number]
             }
           }
         ];
       });
 
-      (map.getSource("vehicles") as GeoJSONSource | undefined)?.setData({
-        type: "FeatureCollection",
-        features: points
-      });
+      fleetRef.current = points.map((feature) => ({
+        id: feature.properties.id,
+        longitude: feature.geometry.coordinates[0],
+        latitude: feature.geometry.coordinates[1],
+        state: feature.properties.icon,
+        alert: feature.properties.alert,
+        dim: feature.properties.dim === 1,
+        feature
+      }));
+      paintFleetRef.current();
 
       const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       const selectionFitKey = `${selectedId ?? "all"}:${activeRoute.length}:${activeStops.length}`;
@@ -1898,14 +2122,7 @@ export function OperationsMap({
       if (!selectedId) lastFitId.current = null;
 
       if (!fittedAllRef.current && points.length) {
-        const bounds = points.reduce(
-          (result, point) => result.extend(point.geometry.coordinates as [number, number]),
-          new LngLatBounds(
-            points[0].geometry.coordinates as [number, number],
-            points[0].geometry.coordinates as [number, number]
-          )
-        );
-        map.fitBounds(bounds, { padding: 72, maxZoom: 9.5, duration: 0 });
+        map.fitBounds(fleetFrame(points.map((point) => point.geometry.coordinates))!, { padding: fleetPadding(map), maxZoom: 9.5, duration: 0 });
         fittedAllRef.current = true;
       }
     };
@@ -2010,16 +2227,14 @@ export function OperationsMap({
     const map = mapRef.current;
     if (!map || fitKey === undefined || fitKey === lastExternalFit.current || selectedId) return;
     const coords = vehiclesRef.current
+      .filter((vehicle) => !highlightRef.current || highlightRef.current.has(vehicle.id))
       .filter((vehicle) => validCoordinate(vehicle.latitude, vehicle.longitude))
       .map((vehicle) => [vehicle.longitude, vehicle.latitude] as [number, number]);
     if (!coords.length) return;
     lastExternalFit.current = fitKey;
-    const bounds = coords.reduce(
-      (result, coordinate) => result.extend(coordinate),
-      new LngLatBounds(coords[0], coords[0])
-    );
+    const bounds = fleetFrame(coords)!;
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    map.fitBounds(bounds, { padding: 72, maxZoom: 12, duration: reducedMotion ? 0 : 500 });
+    map.fitBounds(bounds, { padding: fleetPadding(map), maxZoom: 12, duration: reducedMotion ? 0 : 500 });
     fittedAllRef.current = true;
     userMovedMap.current = false;
   }, [fitKey, layersEpoch, selectedId, vehicles.length > 0]);

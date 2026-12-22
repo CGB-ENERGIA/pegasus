@@ -13,8 +13,7 @@ const LIGHT_TEXT: Record<string, string> = {
   "#f5f4f4": "#1d1819",
   "#f4a4b8": "#a0183c",
   "#e8f3ea": "#1f5a35",
-  "#f3ead8": "#5b3f12",
-  "#d9d1ff": "#4a3aa8"
+  "#f3ead8": "#5b3f12"
 };
 const DEFAULT_LIGHT_TEXT = "#1d1819";
 
