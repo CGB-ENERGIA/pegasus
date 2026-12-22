@@ -6,20 +6,38 @@ export interface RepetitionPlace {
   label: string;
 }
 
+/** Um dos dois dias de uma volta: a jornada e a permanência no local. */
+export interface PairDay {
+  startAt: number;
+  start: { label: string; base: boolean };
+  arriveAt: number;
+  leaveAt: number;
+  endAt: number;
+  end: { label: string; base: boolean };
+  /** Tempo de trabalho no local. */
+  minutes: number;
+  /** Já vinha rodando na virada do dia. */
+  carried?: boolean;
+  /** Seguiu rodando depois da meia-noite. */
+  continues?: boolean;
+}
+
 /** Uma volta provada, como o servidor devolve: trabalhou no local, esteve na base e voltou ao mesmo local no dia seguinte. */
 export interface RepetitionPair {
   from: string;
   to: string;
   /** Km do local à base e da base ao local. */
   shuttleKm: number;
+  /** As duas metades: do local à base e da base ao local. */
+  kmBack: number;
+  kmOut: number;
   base: RepetitionPlace;
   site: RepetitionPlace;
   /** Saída do local, chegada à base e volta ao local. */
   leftAt: number;
   baseAt: number;
   backAt: number;
-  /** Tempo de trabalho no local em cada um dos dois dias. */
-  minutes: [number, number];
+  days: [PairDay, PairDay];
 }
 
 export interface RepetitionApiRow {

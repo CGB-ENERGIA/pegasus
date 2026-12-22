@@ -1,8 +1,10 @@
 import type { Hotel } from "../src/types";
-import { baseReturn, usualBeds } from "../src/map/base-return";
+import { baseReturn, usualBeds, type Visit } from "../src/map/base-return";
+import { nearestBase } from "../src/map/bases";
 import { summarizeDays } from "../src/map/day-compare";
-import type { DayTrace, Place } from "../src/map/day-trace";
-import type { RepetitionPair } from "../src/map/repetition-rank";
+import { placeAt, type DayTrace, type Place } from "../src/map/day-trace";
+import { nearestHotel } from "../src/map/hotels";
+import type { PairDay, RepetitionPair } from "../src/map/repetition-rank";
 import { RULE_HOTELS, ruleTrace, type RawDay } from "../src/map/rule-trace";
 import { placeName } from "./places";
 import { getRouteAvailableDays, loadVehicleDays } from "./route-report";
@@ -47,6 +49,30 @@ export async function vehicleSleeps(imei: string): Promise<Place[]> {
   return vehicle ? sleepsOf(tracesOf(vehicle, RULE_HOTELS), RULE_HOTELS).map(rounded) : [];
 }
 
+/** Onde a jornada começou ou terminou, em palavras. */
+function namePlace(place: Place | null, hotels: Hotel[]): PairDay["start"] {
+  const base = place && nearestBase(place.latitude, place.longitude);
+  if (base) return { label: `Base ${base.name}`, base: true };
+  const hotel = place && nearestHotel(place.latitude, place.longitude, hotels)?.hotel.name;
+  return { label: hotel ? (/^hotel/i.test(hotel) ? hotel : `Hotel ${hotel}`) : (placeName(place) ?? UNNAMED), base: false };
+}
+
+function pairDay({ route, workday }: DayTrace, stay: Visit, minutes: number, hotels: Hotel[]): PairDay {
+  const startAt = Math.min(workday?.start ?? route[0].timestamp, stay.from);
+  const endAt = Math.max(workday?.end ?? route[route.length - 1].timestamp, stay.to);
+  return {
+    startAt,
+    start: namePlace(placeAt(route, startAt), hotels),
+    arriveAt: stay.from,
+    leaveAt: stay.to,
+    endAt,
+    end: namePlace(placeAt(route, endAt), hotels),
+    minutes: Math.round(minutes),
+    ...(workday?.carried ? { carried: true } : {}),
+    ...(workday?.continues ? { continues: true } : {})
+  };
+}
+
 export function rankRepetition(vehicles: VehicleDays[], hotels: Hotel[]): RepetitionRow[] {
   const rows: RepetitionRow[] = [];
   for (const vehicle of vehicles) {
@@ -56,17 +82,20 @@ export function rankRepetition(vehicles: VehicleDays[], hotels: Hotel[]): Repeti
     const pairs = traces.slice(1).flatMap((trace, index): RepetitionPair[] => {
       const proof = baseReturn(traces[index], trace, sleeps);
       if (!proof) return [];
-      const { site, base, leftAt, baseAt, backAt, km, minutes } = proof;
+      const { site, base, leftAt, baseAt, backAt, kmBack, kmOut, minutes, stays } = proof;
+      const [back, out] = [Number(kmBack.toFixed(1)), Number(kmOut.toFixed(1))];
       return [{
         from: traces[index].day,
         to: trace.day,
-        shuttleKm: Number(km.toFixed(1)),
+        shuttleKm: Number((back + out).toFixed(1)),
+        kmBack: back,
+        kmOut: out,
         base: { ...rounded(base), label: `Base ${base.name}` },
         site: { ...rounded(site), label: placeName(site) ?? UNNAMED },
         leftAt,
         baseAt,
         backAt,
-        minutes: [Math.round(minutes[0]), Math.round(minutes[1])]
+        days: [pairDay(traces[index], stays[0], minutes[0], hotels), pairDay(trace, stays[1], minutes[1], hotels)]
       }];
     });
     if (!pairs.length) continue;

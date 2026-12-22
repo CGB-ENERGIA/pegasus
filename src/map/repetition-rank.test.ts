@@ -7,7 +7,7 @@ const pair = (from: string, to: string, shuttleKm: number, label = "Monção", n
   from, to, shuttleKm,
   base: { latitude: -3.68, longitude: -45.39, label: "Base Santa Inês" },
   site: { latitude: -3.4 + north, longitude: -45.2, label },
-  leftAt: at(from, "16:00"), baseAt: at(from, "18:00"), backAt: at(to, "08:30"), minutes: [240, 90]
+  leftAt: at(from, "16:00"), baseAt: at(from, "18:00"), backAt: at(to, "08:30"), kmBack: 0, kmOut: 0, days: [] as never
 });
 const row = (plate: string, pairs: RepetitionPair[]): RepetitionApiRow => ({ id: plate, plate, name: `${plate} · MA-TST`, days: 7, pairs });
 const [D11, D12, D13, D14, D15, D16] = [11, 12, 13, 14, 15, 16].map((day) => `2026-12-${day}`);

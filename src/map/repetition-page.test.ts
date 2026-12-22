@@ -4,7 +4,7 @@ import { baseTotals, flowsOf, hotelVerdict, hours, moment, parseMoney, readChoic
 
 const spot = (label: string) => ({ latitude: -4, longitude: -44, label });
 const pair = (from: string, to: string, shuttleKm: number, site = spot("Peritoró")): RepetitionPair => ({
-  from, to, shuttleKm, base: spot("Base Bacabal"), site, leftAt: 0, baseAt: 0, backAt: 0, minutes: [240, 90]
+  from, to, shuttleKm, base: spot("Base Bacabal"), site, leftAt: 0, baseAt: 0, backAt: 0, kmBack: 0, kmOut: 0, days: [] as never
 });
 const row = (plate: string, pairs: RepetitionPair[]): RepetitionApiRow => ({ id: plate, plate, name: plate, days: 7, pairs });
 const [d1, d2, d3, d4] = ["2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18"];
