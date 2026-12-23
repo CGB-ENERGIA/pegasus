@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import type { PontoResultado } from "../../server/gerenciador";
 import type { DaySummary } from "../map/day-compare";
-import { MIN_STOP_MINUTES, OVERTIME_TOLERANCE_MIN, scheduleRows, totalInsights } from "../map/day-insights";
+import { MIN_STOP_MINUTES, OVERTIME_TOLERANCE_MIN, scheduleRows, totalInsights, type DayInsight } from "../map/day-insights";
 import { pontoDoDia, pontoNoTotal, type PontoDiaEstado } from "../map/ponto-real";
 import { formatWorkdayDuration } from "../map/workday";
 import { Segmented } from "./controls";
@@ -61,9 +61,19 @@ interface Props {
   pontoLoading: boolean;
   label: string;
   sortedDays: string[];
-  days: DaySummary[];
+  days: Array<Pick<DaySummary, "day" | "insight" | "workday">>;
   loading: boolean;
   onClose: () => void;
+}
+
+/** O que vai embaixo do número das horas extras. */
+export function overtimeNote(days: DayInsight[]): string {
+  const total = totalInsights(days);
+  if (days.length === 1) {
+    if (days[0].inProgress) return "a jornada ainda está em andamento";
+    return total.overtimeMinutes > 0 ? "acima da carga de trabalho do dia, pelo GPS" : "a jornada não passou da carga de trabalho, pelo GPS";
+  }
+  return total.overtimeMinutes > 0 ? `em ${plural(total.overtimeDays, "dia", "dias")} acima da carga de trabalho, pelo GPS` : "nenhum dia passou da carga de trabalho, pelo GPS";
 }
 
 /** Janela do botão (i): horas extras estimadas, dia a dia, onde o tempo foi e como a conta é feita. */
@@ -80,6 +90,8 @@ export function DayInsightsModal({ plate, prefix, ponto, pontoLoading, label, so
     }
   };
   const total = useMemo(() => totalInsights(days.map((item) => item.insight)), [days]);
+  const single = sortedDays.length === 1;
+  const noWorkday = !loading && total.daysWithWorkday === 0;
 
   const gpsByDay = useMemo(() => new Map(days.map((item) => [item.day, item.insight.inProgress ? null : item.insight.overtimeMinutes] as const)), [days]);
   const pontoTotal = useMemo(() => pontoNoTotal(ponto, sortedDays, gpsByDay, today()), [ponto, sortedDays, gpsByDay]);
@@ -111,7 +123,7 @@ export function DayInsightsModal({ plate, prefix, ponto, pontoLoading, label, so
 
   return createPortal(
     <div className="insights-modal" onClick={onClose}>
-      <div className={`insights-modal__panel ${view === "people" ? "is-wide" : ""}`} role="dialog" aria-modal="true" aria-labelledby={titleId} onClick={(event) => event.stopPropagation()}>
+      <div className={`insights-modal__panel ${view === "people" || noWorkday ? "is-wide" : ""}`} role="dialog" aria-modal="true" aria-labelledby={titleId} onClick={(event) => event.stopPropagation()}>
         <header>
           <div>
             <h2 id={titleId}>Resumo da operação</h2>
@@ -127,26 +139,29 @@ export function DayInsightsModal({ plate, prefix, ponto, pontoLoading, label, so
 
         <div className="insights-modal__body">
           {loading ? (
-            <p className="insights-empty">Carregando os dias…</p>
-          ) : total.daysWithWorkday === 0 ? (
-            <p className="insights-empty">Não foi possível reconhecer a jornada nos dias escolhidos.</p>
+            <p className="insights-empty">{single ? "Carregando o dia…" : "Carregando os dias…"}</p>
+          ) : noWorkday ? (
+            <>
+              <p className="insights-empty">Não foi possível reconhecer a jornada {single ? "neste dia" : "nos dias escolhidos"} pelo GPS.</p>
+              {/* O ponto das pessoas não depende do veículo: sem GPS é quando ele mais faz falta. */}
+              <section aria-label="Hora extra por pessoa">
+                <h3>Hora extra por pessoa</h3>
+                <PeopleOvertime prefix={prefix} days={sortedDays} />
+              </section>
+            </>
           ) : (
             <>
               <section className={`insights-hero ${total.overtimeMinutes > 0 ? "has-extra" : ""}`} aria-label="Horas extras">
                 <div>
                   <span>Horas extras estimadas</span>
                   <strong>{total.overtimeMinutes > 0 ? hm(total.overtimeMinutes) : "Nenhuma"}</strong>
-                  <small>
-                    {total.overtimeMinutes > 0
-                      ? `em ${plural(total.overtimeDays, "dia", "dias")} acima da carga de trabalho, pelo GPS`
-                      : "nenhum dia passou da carga de trabalho, pelo GPS"}
-                  </small>
+                  <small>{overtimeNote(days.map((item) => item.insight))}</small>
                   {pontoTotal ? (
                     <p className="insights-hero__ponto">
                       <strong>Pelo ponto: {pontoTotal.extraMedio ? `+${hm(pontoTotal.extraMedio)} por pessoa` : "sem extra"}</strong>
                       {pontoTotal.extraTotal ? ` · ${hm(pontoTotal.extraTotal)} somando as pessoas` : ""}
                       <small>
-                        {pontoTotal.dias === pontoTotal.de ? "Nos mesmos dias" : `Nos ${pontoTotal.dias} de ${pontoTotal.de} dias com ponto`}, o GPS marca +{hm(pontoTotal.gpsNosMesmosDias)}.
+                        {single ? "No mesmo dia" : pontoTotal.dias === pontoTotal.de ? "Nos mesmos dias" : `Nos ${pontoTotal.dias} de ${pontoTotal.de} dias com ponto`}, o GPS marca +{hm(pontoTotal.gpsNosMesmosDias)}.
                       </small>
                     </p>
                   ) : pontoLoading ? (
@@ -158,10 +173,12 @@ export function DayInsightsModal({ plate, prefix, ponto, pontoLoading, label, so
                     <dt>Jornada</dt>
                     <dd>{hm(total.workedMinutes)}</dd>
                   </div>
-                  <div>
-                    <dt>Dias</dt>
-                    <dd>{total.daysWithWorkday}</dd>
-                  </div>
+                  {single ? null : (
+                    <div>
+                      <dt>Dias</dt>
+                      <dd>{total.daysWithWorkday}</dd>
+                    </div>
+                  )}
                   <div>
                     <dt>Rodou</dt>
                     <dd>{km(total.km)}</dd>

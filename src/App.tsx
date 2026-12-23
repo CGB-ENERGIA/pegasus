@@ -65,6 +65,7 @@ import { chooseKm } from "./map/travel";
 import { signalAge } from "./map/signal-age";
 import { currentPoint, playbackPoints, resumeFrom } from "./map/playback-points";
 import { PlaybackPoints, ScrubMarks } from "./components/PlaybackPoints";
+import { VehicleInsights } from "./components/VehicleInsights";
 import { IDLE_TRACE, loadTrace, traceNotice, type DayTrace, type TraceState } from "./map/trace-load";
 import { OdometerSuspects, type OdometerSuspect } from "./components/OdometerSuspects";
 import { describeSelection, filterBySelection, toggleSelection } from "./map/group-selection";
@@ -2490,7 +2491,20 @@ export default function App() {
                     className={`status-mark ${selectedIdle ? "idle" : selectedVehicle.status}`}
                   />
                   <div>
-                    <strong>{vehicleTitle(selectedVehicle)}</strong>
+                    <div className="summary-title">
+                      <strong>{vehicleTitle(selectedVehicle)}</strong>
+                      <VehicleInsights
+                        key={`${selectedVehicle.id}-${planDayKey}`}
+                        plate={selectedVehicle.plate}
+                        prefix={selectedVehicle.team?.prefix ?? ""}
+                        name={selectedVehicle.name}
+                        day={planDayKey}
+                        km={selectedVehicle.distanceTodayKm}
+                        stops={journeyPoints}
+                        workday={workday}
+                        loading={traceState.phase === "loading"}
+                      />
+                    </div>
                     {hasUsefulDriver(selectedVehicle.driver) || !vehicleTitle(selectedVehicle).includes(selectedVehicle.plate) ? (
                       <small>{vehicleSubtitle(selectedVehicle.plate, selectedVehicle.driver)}</small>
                     ) : null}
