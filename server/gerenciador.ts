@@ -1,6 +1,6 @@
 /**
- * Ponto real das equipes, vindo do Gerenciador de Equipes: os totais por equipe e dia e, em
- * outra rota, a hora extra de cada pessoa (só buscada quando alguém abre essa visão).
+ * Ponto real das equipes, vindo do Gerenciador de Equipes, por pessoa e dia. Os totais da equipe são
+ * somados daqui, com a regra do almoço (`ponto-equipe.ts`).
  * A chave fica no servidor (GERENCIADOR_TOKEN) e nunca chega ao navegador. Qualquer falha
  * vira `{ ok: false }`: a tela segue sem a linha do ponto.
  */
@@ -17,7 +17,6 @@ export interface PontoEquipe {
   equipe: { prefixo: string; pessoas: number };
   /** Último dia com batida carregada; null se o Gerenciador ainda não tem ponto. */
   ponto_ate: string | null;
-  ultima_carga: string | null;
   dias: PontoDia[];
 }
 
@@ -33,6 +32,10 @@ export interface PessoaDia {
   extra_min: number;
   /** Entre a entrada e a saída, o que não contou como trabalho; null se falta batida ou se o Gerenciador não informa. */
   intervalo_min: number | null;
+  /** O intervalo foi batido, ou só descontado pelo previsto na Escala; null se o Gerenciador não informa. */
+  almoco_batido: boolean | null;
+  /** Jornada prevista do dia; null se não há ou não foi informada. */
+  base_min: number | null;
 }
 
 export interface PontoPessoas {
@@ -61,32 +64,6 @@ export const resetPontoCache = () => cache.clear();
 
 const count = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0;
 
-/** Confere o formato da resposta; o que estiver fora do esperado é descartado. */
-export function parsePonto(value: unknown): PontoEquipe | null {
-  if (!value || typeof value !== "object") return null;
-  const raw = value as Record<string, unknown>;
-  const team = raw.equipe as Record<string, unknown> | null | undefined;
-  if (!team || typeof team.prefixo !== "string" || !count(team.pessoas) || !Array.isArray(raw.dias)) return null;
-  const days = raw.dias.flatMap((item): PontoDia[] => {
-    const d = item as Record<string, unknown> | null;
-    if (!d || typeof d.data !== "string" || !DAY.test(d.data)) return [];
-    if (![d.pessoas_com_ponto, d.trabalhado_medio_min, d.extras_total_min, d.extras_medio_min].every(count)) return [];
-    return [{
-      data: d.data,
-      pessoas_com_ponto: d.pessoas_com_ponto as number,
-      trabalhado_medio_min: d.trabalhado_medio_min as number,
-      extras_total_min: d.extras_total_min as number,
-      extras_medio_min: d.extras_medio_min as number
-    }];
-  });
-  return {
-    equipe: { prefixo: team.prefixo, pessoas: team.pessoas },
-    ponto_ate: typeof raw.ponto_ate === "string" && DAY.test(raw.ponto_ate) ? raw.ponto_ate : null,
-    ultima_carga: typeof raw.ultima_carga === "string" ? raw.ultima_carga : null,
-    dias: days
-  };
-}
-
 const CLOCK = /^\d{2}:\d{2}$/;
 
 /** Só o que a tela usa passa adiante; pessoa ou dia fora do formato é descartado. */
@@ -104,7 +81,8 @@ export function parsePessoas(value: unknown): PontoPessoas | null {
       const exit = typeof d.saida === "string" && CLOCK.test(d.saida) ? d.saida : null;
       return [{
         data: d.data, entrada: d.entrada, saida: exit, vira_a_noite: d.vira_a_noite === true, completo: d.completo === true && exit !== null,
-        trabalhado_min: d.trabalhado_min, extra_min: d.extra_min, intervalo_min: count(d.intervalo_min) ? d.intervalo_min : null
+        trabalhado_min: d.trabalhado_min, extra_min: d.extra_min, intervalo_min: count(d.intervalo_min) ? d.intervalo_min : null,
+        almoco_batido: typeof d.almoco_batido === "boolean" ? d.almoco_batido : null, base_min: count(d.base_min) ? d.base_min : null
       }];
     });
     return [{ nome: person.nome, funcao: typeof person.funcao === "string" ? person.funcao : "", dias: days }];
@@ -123,9 +101,6 @@ function baseUrl(raw: string | undefined): URL | null {
     return null;
   }
 }
-
-export const fetchPontoEquipe = (prefixo: string, from: string, to: string, options?: Options): Promise<PontoResultado> =>
-  consultar("ponto-equipe", parsePonto, prefixo, from, to, options);
 
 /** Hora extra de cada pessoa da equipe em cada dia. */
 export const fetchPontoPessoas = (prefixo: string, from: string, to: string, options?: Options): Promise<PessoasResultado> =>

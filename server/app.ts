@@ -23,7 +23,8 @@ import {
 } from "./fuel-refills";
 import { fetchFuelStations } from "./fuel-stations";
 import { pendingHistoryDays, speedingAlertsForDay, SPEED_LIMIT_KMH } from "./history";
-import { fetchPontoEquipe, fetchPontoPessoas } from "./gerenciador";
+import { fetchPontoPessoas } from "./gerenciador";
+import { pontoDaEquipe } from "./ponto-equipe";
 import { fetchSiEquipe } from "./sgpo-si";
 import { fetchHotels } from "./hotels";
 import { getLiveDashboard } from "./live";
@@ -507,7 +508,7 @@ export async function handle(request: Request): Promise<Response | null> {
   }
 
   // Ponto real da equipe, do Gerenciador de Equipes, e a SI de cada dia, do SGPO. As chaves ficam no servidor.
-  const teamReader = { "/api/ponto-equipe": fetchPontoEquipe, "/api/ponto-pessoas": fetchPontoPessoas, "/api/si-equipe": fetchSiEquipe }[pathname];
+  const teamReader = { "/api/ponto-equipe": pontoDaEquipe, "/api/ponto-pessoas": fetchPontoPessoas, "/api/si-equipe": fetchSiEquipe }[pathname];
   if (teamReader && request.method === "GET") {
     const prefix = (url.searchParams.get("prefixo") ?? "").trim();
     const from = url.searchParams.get("de") ?? "";

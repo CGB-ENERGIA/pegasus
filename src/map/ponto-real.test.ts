@@ -7,7 +7,7 @@ const dia = (data: string, medio: number, pessoas = 5, total = medio * pessoas) 
 });
 const ponto = (extra: Partial<PontoEquipe> = {}): PontoResultado => ({
   ok: true,
-  ponto: { equipe: { prefixo: "MA-BCB-O006M", pessoas: 5 }, ponto_ate: "2026-12-12", ultima_carga: "2026-12-12T20:00:00+00:00", dias: [dia("2026-12-10", 70), dia("2026-12-11", 0)], ...extra }
+  ponto: { equipe: { prefixo: "MA-BCB-O006M", pessoas: 5 }, ponto_ate: "2026-12-12", dias: [dia("2026-12-10", 70), dia("2026-12-11", 0)], ...extra }
 });
 
 test("dia com ponto traz extra médio por pessoa, total e quantas pessoas", () => {

@@ -91,7 +91,8 @@ export function PeopleOvertime({ prefix, days }: { prefix: string; days: string[
             {summary.total ? <strong>{summary.total}</strong> : null} {summary.text}
           </p>
           {summary.check ? <p className="people-check">{summary.check}</p> : null}
-          {si && !si.ok ? <p className="people-check">Não foi possível ler a SI no SGPO agora, então o almoço não foi conferido.</p> : null}
+          {summary.si ? <p className="insights-aside">{summary.si}</p> : null}
+          {si && !si.ok ? <p className="people-check">Não foi possível ler a SI no SGPO agora, então a regra do almoço não foi aplicada.</p> : null}
           <div className="people-overtime" tabIndex={0} role="region" aria-label="Hora extra por pessoa na semana">
             <table className={clocks ? "has-clocks" : ""}>
               <thead>
@@ -145,7 +146,7 @@ export function PeopleOvertime({ prefix, days }: { prefix: string; days: string[
                 <TriangleAlert size={12} aria-hidden="true" /> passou de 2h no dia.{" "}
               </>
             ) : null}
-            Pelo ponto do Gerenciador de Equipes, com quem está na equipe hoje. Dia com SI no SGPO não tem almoço; sem SI, são 2h obrigatórias.
+            Pelo ponto do Gerenciador de Equipes, com quem está na equipe hoje. Sem SI no SGPO, contam 2h de almoço; com SI, nenhuma. Por isso o total pode ser diferente do Gerenciador, que não conhece a SI.
             {clocks && marks.some((cell) => cell.clock?.endsWith("(+1)")) ? " (+1) é saída depois da meia-noite, contada no dia em que a jornada começou." : ""}
           </p>
         </>
