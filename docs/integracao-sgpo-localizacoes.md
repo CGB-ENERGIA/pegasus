@@ -19,9 +19,10 @@ operação.
   processo local. Os usuários só leem o que foi guardado.
 - **Rota do Pegasus:** `GET /api/programacao?day=AAAA-MM-DD` (exige login) devolve as obras por equipe,
   já ordenadas, e liga cada equipe ao veículo. `GET /api/sgpo/status` mostra a última leitura.
-- **Ligação equipe ↔ veículo:** pelo **prefixo** (`MA-BCB-O001M`), que aparece no nome do aparelho
-  (`UHW1C33 -MA-BCB-O001M- 64621`). Se o prefixo casar com dois veículos, ou dois prefixos disputarem o
-  mesmo veículo, ninguém é ligado (a equipe continua listada como sem veículo).
+- **Ligação equipe ↔ veículo:** pela equipe do **cadastro** do Pegasus (planilhas e Controle de equipes).
+  O nome do aparelho (`UHW1C33 -MA-BCB-O001M- 64621`) só desempata dois veículos da mesma equipe e serve
+  a quem não tem equipe no cadastro, porque ele não muda quando o veículo troca de equipe. Na dúvida,
+  ninguém é ligado (a equipe continua listada como sem veículo).
 - **Regras da lista:** ficam de fora `CANCELADA`, `CANCELAR` e `REPROGRAMAR` e toda programação que
   aponta para uma nova (`reprogramada_para_id`). Ordem: por horário (sem horário por último) e depois
   pelo `id`. Obra sem coordenada continua na lista e não ganha pino.
