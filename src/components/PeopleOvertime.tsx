@@ -2,7 +2,7 @@ import { useMemo, useState, type CSSProperties } from "react";
 import { ChevronLeft, ChevronRight, Clock, TriangleAlert } from "lucide-react";
 import { EXTRA_LIMIT_MIN, peopleTable, shiftWeek, weekLabel, weekOf, weekSummary, type PersonDay } from "../map/ponto-pessoas";
 import { formatWorkdayDuration } from "../map/workday";
-import { today, usePontoPessoas } from "./usePonto";
+import { today, usePontoPessoas, useSiEquipe } from "./usePonto";
 
 const weekday = new Intl.DateTimeFormat("pt-BR", { weekday: "short", timeZone: "America/Fortaleza" });
 const dayLabel = (day: string) => `${weekday.format(new Date(`${day}T12:00:00-03:00`)).replace(".", "")} ${day.slice(8, 10)}`;
@@ -26,7 +26,7 @@ function DayCell({ cell }: { cell: PersonDay }) {
         {cell.over ? <TriangleAlert size={12} role="img" aria-label="Passou de 2h no dia" /> : null}
         {cell.text}
       </span>
-      {cell.noLunch ? <em>sem almoço</em> : null}
+      {cell.lunch ? <em className={cell.lunch.alert ? "is-alert" : ""}>{cell.lunch.text}</em> : null}
       {cell.clock ? <small>{cell.clock}</small> : null}
     </td>
   );
@@ -37,7 +37,8 @@ export function PeopleOvertime({ prefix, days }: { prefix: string; days: string[
   // Começa na semana do último dia comparado; as setas andam semana a semana.
   const [week, setWeek] = useState(() => weekOf(days[days.length - 1] ?? today()));
   const { ponto, loading } = usePontoPessoas(true, prefix, week[0], week[6]);
-  const table = useMemo(() => (ponto?.ok ? peopleTable(ponto.ponto, week, today()) : null), [ponto, week]);
+  const { si } = useSiEquipe(prefix, week[0], week[6]);
+  const table = useMemo(() => (ponto?.ok ? peopleTable(ponto.ponto, week, today(), si?.ok ? si.dias : null) : null), [ponto, si, week]);
   const [clocks, setClocks] = useState(readClocks);
   const toggleClocks = () => {
     const next = !clocks;
@@ -90,15 +91,22 @@ export function PeopleOvertime({ prefix, days }: { prefix: string; days: string[
             {summary.total ? <strong>{summary.total}</strong> : null} {summary.text}
           </p>
           {summary.check ? <p className="people-check">{summary.check}</p> : null}
+          {si && !si.ok ? <p className="people-check">Não foi possível ler a SI no SGPO agora, então o almoço não foi conferido.</p> : null}
           <div className="people-overtime" tabIndex={0} role="region" aria-label="Hora extra por pessoa na semana">
             <table className={clocks ? "has-clocks" : ""}>
               <thead>
                 <tr>
                   <th scope="col">Pessoa</th>
                   <th scope="col" className="is-total">Total da semana</th>
-                  {table.days.map((day) => (
-                    <th key={day} scope="col">{dayLabel(day)}</th>
-                  ))}
+                  {table.days.map((day, index) => {
+                    const note = table.dayNotes[index];
+                    return (
+                      <th key={day} scope="col">
+                        {dayLabel(day)}
+                        {note ? <small className={note.check ? "is-alert" : ""} title={note.title}>{note.text}</small> : null}
+                      </th>
+                    );
+                  })}
                 </tr>
               </thead>
               <tbody>
@@ -137,7 +145,7 @@ export function PeopleOvertime({ prefix, days }: { prefix: string; days: string[
                 <TriangleAlert size={12} aria-hidden="true" /> passou de 2h no dia.{" "}
               </>
             ) : null}
-            Pelo ponto do Gerenciador de Equipes, com quem está na equipe hoje.
+            Pelo ponto do Gerenciador de Equipes, com quem está na equipe hoje. Dia com SI no SGPO não tem almoço; sem SI, são 2h obrigatórias.
             {clocks && marks.some((cell) => cell.clock?.endsWith("(+1)")) ? " (+1) é saída depois da meia-noite, contada no dia em que a jornada começou." : ""}
           </p>
         </>

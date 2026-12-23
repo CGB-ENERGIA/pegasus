@@ -31,6 +31,10 @@ export interface SgpoProgramacao {
   pgs: Array<SgpoPonto & { codigo: string }>;
   reprogramadaParaId: number | null;
   atualizadoEm: string;
+  /** Texto do campo SI; ausente quando a API não informa (≠ null, que é "sem SI"). */
+  si?: string | null;
+  siRejeitada?: boolean;
+  siAMarcar?: boolean;
 }
 
 /** Tira espaços, quebras de linha e crases/aspas que vêm junto quando o valor é copiado de um texto. */
@@ -130,7 +134,8 @@ function parseOne(raw: unknown): SgpoProgramacao | null {
     localizacao: point && place ? { ...point, origem: text(place.origem) ?? "obra" } : null,
     pgs,
     reprogramadaParaId: reprogrammed !== null && Number.isInteger(reprogrammed) ? reprogrammed : null,
-    atualizadoEm: text(item.atualizado_em) ?? ""
+    atualizadoEm: text(item.atualizado_em) ?? "",
+    ...("si" in item ? { si: text(item.si), siRejeitada: item.si_rejeitada === true, siAMarcar: item.si_a_marcar === true } : {})
   };
 }
 
