@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { PlannedWork, TeamPlan } from "../types";
 import { distanceMeters } from "./fuel";
-import { planFeatures } from "./plan-areas";
+import { planFeatures, planSwirls } from "./plan-areas";
 import { parseViewState } from "./view-state";
 
 const work = (id: number, latitude: number | null, longitude: number | null, points: PlannedWork["points"] = []) =>
@@ -53,4 +53,14 @@ test("o raio cresce para cobrir os pontos da obra", () => {
 test("programação vem ligada, mesmo para quem tinha o valor antigo salvo desligado", () => {
   expect(parseViewState(JSON.stringify({ showPlan: false })).planLayer).toBe(true);
   expect(parseViewState(JSON.stringify({ planLayer: false })).planLayer).toBe(false);
+});
+
+test("um redemoinho por lugar: equipes na mesma obra não empilham vários", () => {
+  const same = [team("a", [work(1, -4, -45)]), team("b", [work(1, -4, -45, [{ code: "x", latitude: -4.05, longitude: -45 }]), work(2, -4.5, -45.2)])];
+  const { areas } = planFeatures(same, new Set(["a", "b"]), null);
+  const swirls = planSwirls(areas);
+  expect(swirls.map((item) => item.geometry.coordinates)).toEqual([[-45, -4], [-45.2, -4.5]]);
+  // Fica com o maior raio dos que estão no lugar.
+  expect(swirls[0].properties.scale).toBeGreaterThan(swirls[1].properties.scale);
+  expect(planSwirls([])).toEqual([]);
 });

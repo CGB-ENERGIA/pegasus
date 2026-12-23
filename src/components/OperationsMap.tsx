@@ -21,7 +21,8 @@ import { vehicleMoved } from "../map/movement";
 import { pointAtPlayback, readableRoute, routeUntilPlayback } from "../map/playback";
 import { pickedStops, pointCard } from "../map/map-point";
 import { baseMarkers, baseStopDots, nearestBase, type Base } from "../map/bases";
-import { circle, planFeatures } from "../map/plan-areas";
+import { circle, planFeatures, planSwirls } from "../map/plan-areas";
+import { ICON_SIZE, tornadoImage, TORNADO_FRAME_MS } from "../map/tornado";
 import type { Coordinate, FuelStation, Hotel, StopPoint, TeamPlan, Vehicle } from "../types";
 
 /** Um dia de uma mesma equipe, desenhado em cor própria na comparação de dias. */
@@ -582,6 +583,15 @@ function createAlertImage() {
   return context.getImageData(0, 0, size, size);
 }
 
+const SWIRL_MIN_ZOOM = 8.5;
+const calmMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function ensureTornado(map: Map, surface: () => MapSurface) {
+  if (map.hasImage("plan-tornado")) return;
+  const image = tornadoImage(() => surface() !== "light", calmMotion);
+  if (image) map.addImage("plan-tornado", image);
+}
+
 async function ensureAlertIcon(map: Map) {
   if (map.hasImage("alert-triangle")) return;
   const image = createAlertImage();
@@ -621,7 +631,7 @@ const besidePin = (place: (offset: { x: number; y: number }) => [number, number]
     ["literal", place({ x: 0, y: 0 })]
   ] as unknown as ExpressionSpecification;
 
-async function installOperationalLayers(map: Map) {
+async function installOperationalLayers(map: Map, surface: () => MapSurface) {
   if (!map.isStyleLoaded()) {
     await new Promise<void>((resolve) => {
       map.once("style.load", () => resolve());
@@ -652,6 +662,12 @@ async function installOperationalLayers(map: Map) {
     // O alerta de sem comunicação é um complemento: a frota não depende dele.
   }
 
+  try {
+    ensureTornado(map, surface);
+  } catch {
+    // O redemoinho é enfeite: sem ele fica o círculo da obra.
+  }
+
   if (map.getLayer("vehicle-points")?.type === "circle") map.removeLayer("vehicle-points");
   if (map.getLayer("playback-point")?.type === "circle") map.removeLayer("playback-point");
 
@@ -668,6 +684,7 @@ async function installOperationalLayers(map: Map) {
     "base-areas",
     "base-stops",
     "plan-areas",
+    "plan-swirls",
     "plan-points",
     "focus",
     "lunch",
@@ -1007,6 +1024,21 @@ async function installOperationalLayers(map: Map) {
     paint: {
       "fill-color": "#b82054",
       "fill-opacity": ["case", ["==", ["get", "selected"], 1], 0.22, 0.13]
+    }
+  });
+  // Longe demais o círculo tem poucos pixels: o redemoinho só entra quando dá para ver.
+  add({
+    id: "plan-swirls",
+    type: "symbol",
+    source: "plan-swirls",
+    minzoom: SWIRL_MIN_ZOOM,
+    layout: {
+      "icon-image": "plan-tornado",
+      "icon-size": ICON_SIZE,
+      "icon-pitch-alignment": "map",
+      "icon-rotation-alignment": "map",
+      "icon-allow-overlap": true,
+      "icon-ignore-placement": true
     }
   });
   add({
@@ -1463,6 +1495,7 @@ export function OperationsMap({
   /** Percurso e paradas desenhados agora, para o balão do ponto clicado. */
   const tracedRef = useRef<{ stops: StopPoint[]; route: Coordinate[] }>({ stops: [], route: [] });
   const pointPopupRef = useRef<maplibregl.Popup | null>(null);
+  const swirlsRef = useRef<Array<[number, number]>>([]);
   const selectedIdRef = useRef(selectedId);
   selectedIdRef.current = selectedId;
   const fittedAllRef = useRef(false);
@@ -1879,6 +1912,11 @@ export function OperationsMap({
         hotelPopup.remove();
       });
       map.on("mousemove", "plan-areas", (event) => {
+        // Com a janela de um ponto aberta, ou em cima de um ponto, a obra não disputa o lugar.
+        if (pointPopupRef.current?.isOpen() || map.queryRenderedFeatures(event.point, { layers: ["stop-hit"] }).length) {
+          planPopup.remove();
+          return;
+        }
         const feature = event.features?.[0];
         if (!feature) return;
         const { lng: longitude, lat: latitude } = event.lngLat;
@@ -2019,7 +2057,7 @@ export function OperationsMap({
         credits?.classList.remove("maplibregl-compact-show");
         credits?.removeAttribute("open");
       }
-      void installOperationalLayers(map).then(() => {
+      void installOperationalLayers(map, () => basemapRef.current).then(() => {
         bindInteractions();
         applyBasemap(map, basemapRef.current);
         applyMapTheme(map, paintThemeFor(basemapRef.current));
@@ -2596,6 +2634,19 @@ export function OperationsMap({
     });
   }, [bases, selectedId, playbackStops, layersEpoch]);
 
+  // Os redemoinhos giram só com algum à vista: fora disso o mapa não precisa se redesenhar.
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const map = mapRef.current;
+      if (!map || document.hidden || calmMotion() || !swirlsRef.current.length || map.getZoom() < SWIRL_MIN_ZOOM) return;
+      const view = map.getBounds();
+      // Folga de uma obra: o centro pode estar fora da tela com o círculo ainda aparecendo.
+      const [west, south, east, north] = [view.getWest() - 0.05, view.getSouth() - 0.05, view.getEast() + 0.05, view.getNorth() + 0.05];
+      if (swirlsRef.current.some(([longitude, latitude]) => longitude >= west && longitude <= east && latitude >= south && latitude <= north)) map.triggerRepaint();
+    }, TORNADO_FRAME_MS);
+    return () => window.clearInterval(timer);
+  }, []);
+
   // O balão é de um ponto deste percurso: sai quando o veículo ou o dia muda e quando o carro volta a andar.
   useEffect(() => {
     pointPopupRef.current?.remove();
@@ -2610,6 +2661,9 @@ export function OperationsMap({
     );
     const { areas, points } = planFeatures(plan, ids, selectedId);
     (map.getSource("plan-areas") as GeoJSONSource | undefined)?.setData({ type: "FeatureCollection", features: areas });
+    const swirls = planSwirls(areas);
+    swirlsRef.current = swirls.map((item) => item.geometry.coordinates);
+    (map.getSource("plan-swirls") as GeoJSONSource | undefined)?.setData({ type: "FeatureCollection", features: swirls });
     (map.getSource("plan-points") as GeoJSONSource | undefined)?.setData({ type: "FeatureCollection", features: points });
     if (!areas.length) planPopupRef.current?.remove();
 
