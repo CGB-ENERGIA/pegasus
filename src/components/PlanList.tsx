@@ -1,4 +1,5 @@
-import { MapPin } from "lucide-react";
+import { ExternalLink, MapPin } from "lucide-react";
+import { workInfo } from "../map/work-info";
 import type { PlannedWork, TeamPlan } from "../types";
 
 const STATUS_LABEL: Record<string, string> = {
@@ -15,7 +16,9 @@ function statusLabel(status: string) {
   return STATUS_LABEL[status] ?? status.charAt(0) + status.slice(1).toLowerCase().replace(/_/g, " ");
 }
 
-function summary(works: PlannedWork[]) {
+function summary(all: PlannedWork[]) {
+  const works = all.filter((work) => !workInfo(work).dayOff);
+  if (!works.length) return null;
   const done = works.filter((work) => DONE.has(work.status)).length;
   const total = `${works.length} ${works.length === 1 ? "obra" : "obras"}`;
   return done ? `${total}, ${done} ${done === 1 ? "concluída" : "concluídas"}` : total;
@@ -35,7 +38,7 @@ interface PlanListProps {
   selectedDistanceKm?: number | null;
 }
 
-/** Obras programadas no SGPO para a equipe do veículo, na ordem do dia. Clique marca o local no mapa. */
+/** Obras programadas no SGPO para a equipe do veículo, na ordem do dia. Clique abre as informações e marca o local no mapa. */
 export function PlanList({ team, stale, selectedId = null, onSelect, selectedDistanceKm = null }: PlanListProps) {
   return (
     <section className="plan-list" aria-label="Programação do dia">
@@ -50,6 +53,9 @@ export function PlanList({ team, stale, selectedId = null, onSelect, selectedDis
             // A suspeita também abre: ver onde ela caiu é o que ajuda a corrigir o cadastro.
             const mappable = work.latitude !== null && work.longitude !== null && Boolean(onSelect);
             const active = selectedId === work.id;
+            const info = workInfo(work);
+            // Nota e PEP ficam à vista e fora do botão, para dar para selecionar e copiar.
+            const rows = [["Nota", info.note], ["PEP", info.pep], ...(active ? info.details : [])].filter((row): row is [string, string] => Boolean(row[1]));
             const content = (
               <>
                 <span className="plan-order" aria-hidden="true">
@@ -57,40 +63,59 @@ export function PlanList({ team, stale, selectedId = null, onSelect, selectedDis
                 </span>
                 <span className="plan-main">
                   <b>
-                    {work.city ?? "Obra programada"}
+                    {info.dayOff ?? work.city ?? "Obra programada"}
                     {mappable ? <MapPin size={12} aria-hidden="true" /> : null}
                   </b>
-                  <small>
-                    {work.time ?? "sem horário"}
-                    {work.latitude === null ? " · sem localização" : ""}
-                  </small>
+                  {info.dayOff ? null : (
+                    <small>
+                      {work.time ?? "sem horário"}
+                      {work.latitude === null ? " · sem localização" : ""}
+                    </small>
+                  )}
                   {work.suspect ? (
                     <small className="plan-suspect">Localização suspeita: longe das outras obras do município. Conferir no SGPO.</small>
                   ) : null}
                   {active && selectedDistanceKm !== null ? (
                     <small className="plan-distance">
-                      {selectedDistanceKm.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} km do trajeto do veículo
+                      {selectedDistanceKm < 0.05 ? "No trajeto do veículo" : `${selectedDistanceKm.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} km do trajeto do veículo`}
                     </small>
                   ) : null}
                 </span>
-                <span className={`plan-status plan-status-${work.status.toLowerCase()}`}>{statusLabel(work.status)}</span>
+                {info.dayOff ? null : <span className={`plan-status plan-status-${work.status.toLowerCase()}`}>{statusLabel(work.status)}</span>}
               </>
             );
             return (
-              <li key={work.id}>
-                {mappable ? (
+              <li key={work.id} className={active ? "is-open" : undefined}>
+                {onSelect && !info.dayOff ? (
                   <button
                     type="button"
                     className="plan-pick"
                     aria-pressed={active}
-                    title="Mostrar este local no mapa"
-                    onClick={() => onSelect?.(active ? null : work)}
+                    title={mappable ? "Ver informações e mostrar no mapa" : "Ver informações da obra"}
+                    onClick={() => onSelect(active ? null : work)}
                   >
                     {content}
                   </button>
                 ) : (
                   content
                 )}
+                {rows.length || (active && mappable) ? (
+                  <div className="plan-details">
+                    <dl>
+                      {rows.map(([label, value]) => (
+                        <div key={label}>
+                          <dt>{label}</dt>
+                          <dd>{value}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                    {active && mappable ? (
+                      <a href={`https://www.google.com/maps/search/?api=1&query=${work.latitude},${work.longitude}`} target="_blank" rel="noopener noreferrer">
+                        <ExternalLink size={12} aria-hidden="true" /> Abrir no Google Maps
+                      </a>
+                    ) : null}
+                  </div>
+                ) : null}
               </li>
             );
           })}

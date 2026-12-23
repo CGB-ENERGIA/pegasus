@@ -490,6 +490,9 @@ function toWork(item: SgpoProgramacao, order: number, suspect: boolean): Planned
     pep: item.pep,
     note: item.nota,
     city: item.municipio,
+    period: item.periodo,
+    feeder: item.alimentador,
+    ...(item.si === undefined ? {} : { si: item.si, siRejected: item.siRejeitada === true, siPending: item.siAMarcar === true }),
     latitude: item.localizacao?.latitude ?? null,
     longitude: item.localizacao?.longitude ?? null,
     points: item.pgs.map((pg) => ({ code: pg.codigo, latitude: pg.latitude, longitude: pg.longitude }))

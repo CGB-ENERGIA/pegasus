@@ -470,3 +470,13 @@ test("dois da mesma equipe sem o nome para desempatar: outro veículo não herda
   ];
   expect(matchVehicles(["MA-BCB-O003M"], v).size).toBe(0);
 });
+
+test("a obra leva para a tela a SI, o período e o alimentador", () => {
+  const [com, sem] = buildDayPlan("2026-12-16", [
+    prog(1, "2026-12-16", { periodo: "INTEGRAL", alimentador: "BCB01C4", si: "221956", siRejeitada: false, siAMarcar: false }),
+    prog(2, "2026-12-16")
+  ], [], metaPadrao()).teams[0].works;
+  expect(com).toMatchObject({ period: "INTEGRAL", feeder: "BCB01C4", si: "221956", siRejected: false, siPending: false });
+  // Dia guardado antes de a API mandar a SI: não se afirma nada.
+  expect("si" in sem).toBe(false);
+});

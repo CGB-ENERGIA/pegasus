@@ -35,8 +35,10 @@ export function siNumbers(text: string | null): string[] {
   return SI_TEXT.test(value) ? (value.match(/\d{6}/g) ?? []) : [];
 }
 
+export const isDayOff = (nota: string | null) => NOT_WORK.test((nota ?? "").trim());
+
 export function siOfDay(works: SiWork[]): DaySi {
-  const active = works.filter((work) => !INACTIVE.has(work.status) && work.reprogramadaParaId === null && !NOT_WORK.test((work.nota ?? "").trim()));
+  const active = works.filter((work) => !INACTIVE.has(work.status) && work.reprogramadaParaId === null && !isDayOff(work.nota));
   if (!active.length) return { kind: "unplanned" };
 
   const numbers = [...new Set(active.flatMap((work) => (work.siRejeitada ? [] : siNumbers(work.si))))];
