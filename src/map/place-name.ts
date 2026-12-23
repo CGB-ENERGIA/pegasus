@@ -18,3 +18,10 @@ export function placeName(place: { latitude: number; longitude: number } | null)
   if (!best || best.km > FAR_KM) return null;
   return best.km <= TOWN_KM ? best.name : `a ${Math.round(best.km)} km de ${best.name}`;
 }
+
+/** "OLHO D'AGUA DAS CUNHAS" e "Olho d'Água das Cunhãs" são o mesmo lugar. */
+const plain = (name: string) => name.normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+const CENTERS = new Map(PLACES.map(([name, latitude, longitude]) => [plain(name), { latitude, longitude }]));
+
+/** O centro da cidade, pelo nome escrito com ou sem acento; null quando ela não está na lista. */
+export const placeCenter = (name: string | null) => (name ? (CENTERS.get(plain(name)) ?? null) : null);

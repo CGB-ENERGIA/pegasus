@@ -179,6 +179,8 @@ export interface PlannedWork {
   latitude: number | null;
   longitude: number | null;
   points: Array<{ code: string; latitude: number; longitude: number }>;
+  /** EME sem local no SGPO: a coordenada é de onde o carro mais ficou parado, e a que distância da cidade da obra. */
+  estimated?: { minutes: number; cityKm: number | null };
   /** A coordenada do SGPO está muito longe das outras obras do mesmo município: não usar no mapa nem no desvio. */
   suspect?: boolean;
 }

@@ -26,6 +26,9 @@ operação.
 - **Regras da lista:** ficam de fora `CANCELADA`, `CANCELAR` e `REPROGRAMAR` e toda programação que
   aponta para uma nova (`reprogramada_para_id`). Ordem: por horário (sem horário por último) e depois
   pelo `id`. Obra sem coordenada continua na lista e não ganha pino.
+- **EME sem local:** o SGPO nunca manda a coordenada da emergência. No mapa e no cartão ela fica nos pontos
+  (PG) dela, quando vêm, ou onde o carro mais ficou parado no dia, com contorno tracejado e "local
+  estimado" (`src/map/plan-estimate.ts`). A estimativa não entra em "na programação" nem no desvio.
 - **Interface:** botão **Programação** na barra do mapa (pinos numerados e linha tracejada por equipe;
   a equipe do veículo selecionado fica em destaque; o popup mostra ordem, horário, status, município,
   PEP e nota) e seção **Programação do dia** no card do veículo.

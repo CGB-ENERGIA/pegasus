@@ -64,3 +64,9 @@ test("um redemoinho por lugar: equipes na mesma obra não empilham vários", () 
   expect(swirls[0].properties.scale).toBeGreaterThan(swirls[1].properties.scale);
   expect(planSwirls([])).toEqual([]);
 });
+
+test("local estimado vai marcado para o mapa", () => {
+  const eme = { ...work(1, -4, -45), estimated: { minutes: 90, cityKm: 2 } };
+  const { areas } = planFeatures([team("a", [eme, work(2, -4.1, -45)])], new Set(["a"]), "a");
+  expect(areas.map((area) => area.properties.estimated)).toEqual([1, 0]);
+});

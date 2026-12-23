@@ -1050,11 +1050,20 @@ async function installOperationalLayers(map: Map, surface: () => MapSurface) {
     id: "plan-areas-outline",
     type: "line",
     source: "plan-areas",
+    filter: ["!=", ["get", "estimated"], 1],
     paint: {
       "line-color": "#e0627f",
       "line-width": ["case", ["==", ["get", "selected"], 1], 2, 1],
       "line-opacity": ["case", ["==", ["get", "selected"], 1], 0.95, 0.55]
     }
+  });
+  // Local estimado: o contorno tracejado diz que o ponto não veio do SGPO.
+  add({
+    id: "plan-areas-estimated",
+    type: "line",
+    source: "plan-areas",
+    filter: ["==", ["get", "estimated"], 1],
+    paint: { "line-color": "#e0627f", "line-width": 2, "line-dasharray": [3, 2.5] }
   });
   add({
     id: "plan-points",
@@ -1952,6 +1961,7 @@ export function OperationsMap({
           `<span>${escapeHtml(`${props.time || "sem horário"} · ${props.status}`)}</span>`,
           props.pep ? `<span>PEP ${escapeHtml(String(props.pep))}</span>` : "",
           props.note ? `<span>Nota ${escapeHtml(String(props.note))}</span>` : "",
+          props.estimated ? "<span>Local estimado: onde o carro mais ficou parado</span>" : "",
           `<span>${escapeHtml(String(props.team))}</span>`
         ].join("");
         planPopup.setLngLat([longitude, latitude]).setHTML(`<div class="vehicle-hover-card">${lines}</div>`).addTo(map);

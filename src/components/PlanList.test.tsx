@@ -56,3 +56,15 @@ test("obra em cima do trajeto não fala em 0 km", () => {
   expect(list(work(), 1, 0.02)).toContain("No trajeto do veículo");
   expect(list(work(), 1, 0.02)).not.toContain("0 km");
 });
+
+test("EME sem local mostra que o ponto é estimado e de onde ele veio", () => {
+  const eme = work({ category: "eme", pep: "EME", time: null, estimated: { minutes: 135, cityKm: 3 } });
+  expect(list(eme)).toContain("sem horário · local estimado");
+  expect(list(eme, 1)).toContain("Onde o carro mais ficou parado");
+  expect(list(eme, 1)).toContain("2h15");
+  expect(list(eme, 1)).not.toContain("trajeto do veículo");
+  expect(list(eme, 1)).not.toContain("km de SANTA INES");
+  // Longe da cidade da obra, avisa: pode não ser ali.
+  expect(list(work({ estimated: { minutes: 135, cityKm: 48.2 } }), 1)).toContain("a 48 km de SANTA INES");
+  expect(workLabel(eme)).toBe("SANTA INES (local estimado)");
+});
