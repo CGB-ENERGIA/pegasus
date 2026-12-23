@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { DayPlan, PlannedWork, TeamPlan } from "../src/types";
 import { distanceMeters } from "../src/map/fuel";
 import { nameParts, normalizeKey } from "./keys";
@@ -223,13 +224,15 @@ export async function fetchProgramacoes(
 // ---------------------------------------------------------------------------
 
 export interface SgpoMeta {
-  /** Instante (horário de Brasília, ISO) da última consulta bem-sucedida: base do `alteradas_desde`. */
+  /** Instante (horário de Brasília, ISO) da última consulta bem-sucedida. */
   lastSyncAt: string | null;
   lastError: string | null;
   /** Quando a última consulta bem-sucedida terminou (ms). */
   updatedAt: number | null;
-  /** Quando a última consulta da janela inteira terminou (ms); ausente no que foi guardado antes de ela retirar sobras. */
+  /** Última vez que os dias guardados foram relidos e conferidos (ms); ausente no que foi guardado antes de as sobras serem retiradas. */
   fullSyncAt?: number | null;
+  /** Impressão digital de cada dia guardado: sem mudança, o dia nem é lido. */
+  days?: Record<string, string>;
 }
 
 interface DayFile {
@@ -238,9 +241,12 @@ interface DayFile {
 
 const META_KEY = "sgpo/meta.json";
 const dayKey = (day: string) => `sgpo/${day}.json`;
-const MIN_INTERVAL_MS = 5 * 60_000;
-/** `alteradas_desde` não conta o que foi apagado nem o que foi para fora da janela: só a carga completa mostra. */
-const FULL_SYNC_MS = 60 * 60_000;
+/** A rotina roda de minuto em minuto: a folga evita que a consulta de 2 em 2 vire de 3 em 3. */
+const MIN_INTERVAL_MS = 110_000;
+/** De tempos em tempos o dia guardado é relido, para o caso de duas gravações terem se cruzado. */
+const VERIFY_MS = 60 * 60_000;
+const WINDOW_BEFORE = 7;
+const WINDOW_AFTER = 7;
 /** Dias passados refeitos uma única vez, para acertar o que ficou guardado antes de as sobras serem retiradas. */
 const REPAIR_DAYS = 20;
 const BRT_OFFSET_MS = 3 * 60 * 60_000;
@@ -365,10 +371,12 @@ export interface SyncOptions {
   force?: boolean;
 }
 
+const fingerprint = (items: SgpoProgramacao[]) => createHash("sha1").update(JSON.stringify(items)).digest("hex");
+
 /**
- * Atualiza os dias guardados. De hora em hora traz a janela inteira, e cada dia passa a ser exatamente o
- * que o SGPO devolveu: a obra que mudou de data ou foi apagada sai do dia antigo. Entre uma e outra pede
- * só o que mudou (`alteradas_desde`) e acrescenta. Se o SGPO falhar, o que já estava guardado fica como
+ * Atualiza os dias guardados. Cada consulta traz a janela inteira, e cada dia passa a ser exatamente o
+ * que o SGPO devolveu: pedir só o que mudou (`alteradas_desde`) não mostra a obra apagada nem a que foi
+ * para outra data. Só o dia diferente é gravado. Se o SGPO falhar, o que já estava guardado fica como
  * está e o erro (sem o token) é gravado.
  */
 export async function syncSgpo(
@@ -390,12 +398,11 @@ export async function syncSgpo(
     return { skipped: "Atualizado há pouco.", fetched: 0, days: 0 };
   }
 
-  const incremental = Boolean(meta.lastSyncAt) && Boolean(meta.fullSyncAt) && now - meta.fullSyncAt! < FULL_SYNC_MS;
+  const verify = !meta.fullSyncAt || now - meta.fullSyncAt >= VERIFY_MS;
   const repair = Boolean(meta.lastSyncAt) && !meta.fullSyncAt;
-  const before = repair ? REPAIR_DAYS : (options.windowBefore ?? 1);
-  const after = options.windowAfter ?? 7;
+  const before = repair ? REPAIR_DAYS : (options.windowBefore ?? WINDOW_BEFORE);
+  const after = options.windowAfter ?? WINDOW_AFTER;
   const query: SgpoQuery = { from: brtDate(now, -before), to: brtDate(now, after) };
-  if (incremental && meta.lastSyncAt) query.changedSince = meta.lastSyncAt;
 
   try {
     const { items, truncated } = await fetchProgramacoes(query, deps);
@@ -403,12 +410,18 @@ export async function syncSgpo(
     const byDay = new Map<string, SgpoProgramacao[]>();
     for (const item of items) byDay.set(item.data, [...(byDay.get(item.data) ?? []), item]);
     // Resposta cortada ou vazia não prova que uma obra saiu do dia.
-    const complete = !incremental && !truncated && items.length > 0;
+    const complete = !truncated && items.length > 0;
     const days = complete ? Array.from({ length: before + after + 1 }, (_, index) => brtDate(now, index - before)) : [...byDay.keys()];
+    const prints: Record<string, string> = {};
     await Promise.all(
       days.map(async (day) => {
+        const fresh = upsertProgramacoes([], byDay.get(day) ?? []);
+        if (complete) {
+          prints[day] = fingerprint(fresh);
+          if (!verify && meta.days?.[day] === prints[day]) return;
+        }
         const stored = (await readJson<DayFile>(store, dayKey(day)))?.items ?? [];
-        const next = upsertProgramacoes(complete ? [] : stored, byDay.get(day) ?? []);
+        const next = complete ? fresh : upsertProgramacoes(stored, fresh);
         if (JSON.stringify(next) !== JSON.stringify(stored)) await writeJson(store, dayKey(day), { items: next } satisfies DayFile);
       })
     );
@@ -417,8 +430,8 @@ export async function syncSgpo(
       lastSyncAt: brtStamp(now),
       lastError: truncated ? "O SGPO truncou a resposta (mais de 5.000 resultados)." : null,
       updatedAt: options.now ?? Date.now(),
-      // Carga que não serviu para acertar os dias é tentada de novo na próxima consulta.
-      fullSyncAt: complete ? now : meta.fullSyncAt
+      fullSyncAt: complete && verify ? now : meta.fullSyncAt,
+      days: prints
     } satisfies SgpoMeta);
     return { fetched: items.length, days: byDay.size };
   } catch (error) {

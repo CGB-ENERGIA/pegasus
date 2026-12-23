@@ -9,14 +9,14 @@ operação.
 
 ## Como funciona
 
-- **Servidor** (`server/sgpo.ts`): consulta a API do SGPO a cada 5 minutos, guarda um arquivo por dia
-  (`sgpo/AAAA-MM-DD.json`, na pasta `data/` localmente e no Blob privado no Vercel) e pede só o que mudou
-  (`alteradas_desde`). De hora em hora traz a janela inteira e troca cada dia pelo que o SGPO devolveu,
-  porque `alteradas_desde` não avisa o que foi apagado nem o que mudou para uma data fora da janela.
-  Se o SGPO falhar, ou responder vazio ou cortado, o que já estava guardado continua valendo.
-- **Janela:** de ontem até 7 dias à frente.
-- **Quem consulta:** a rotina agendada (cron no Vercel, uma vez por minuto, que só age a cada 5) ou o
-  processo local. Os usuários só leem o que foi guardado.
+- **Servidor** (`server/sgpo.ts`): a cada 2 minutos traz a janela inteira do SGPO e guarda um arquivo por
+  dia (`sgpo/AAAA-MM-DD.json`, na pasta `data/` localmente e no Blob privado no Vercel). Cada dia passa a
+  ser exatamente o que o SGPO devolveu, porque `alteradas_desde` não avisa o que foi apagado nem o que
+  mudou de data. Só o dia que mudou é gravado. Se o SGPO falhar, ou responder vazio ou cortado, nada é
+  apagado e o painel mostra "desatualizado".
+- **Janela:** de 7 dias atrás até 7 dias à frente.
+- **Quem consulta:** a rotina agendada (cron no Vercel, uma vez por minuto, que só age a cada 2) ou o
+  processo local. Os usuários só leem o que foi guardado; a tela aberta busca a cada minuto.
 - **Rota do Pegasus:** `GET /api/programacao?day=AAAA-MM-DD` (exige login) devolve as obras por equipe,
   já ordenadas, e liga cada equipe ao veículo. `GET /api/sgpo/status` mostra a última leitura.
 - **Ligação equipe ↔ veículo:** pela equipe do **cadastro** do Pegasus (planilhas e Controle de equipes).

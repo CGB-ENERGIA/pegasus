@@ -502,10 +502,18 @@ export default function App() {
         .catch(() => undefined);
     void load();
     const timer = window.setInterval(load, 60_000);
+    // O navegador atrasa a aba escondida: ao voltar para ela, a programação é buscada na hora.
+    const back = () => {
+      if (document.visibilityState !== "visible") return;
+      void load();
+      void loadDeviation();
+    };
+    document.addEventListener("visibilitychange", back);
     return () => {
       cancelled = true;
       window.clearInterval(timer);
       window.clearInterval(deviationTimer);
+      document.removeEventListener("visibilitychange", back);
     };
   }, [planDayKey]);
 

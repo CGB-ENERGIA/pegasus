@@ -40,7 +40,7 @@ console.log(`Pegasus API disponível em http://127.0.0.1:${port}`);
 startTrackceoScheduler();
 startTicketlogScheduler();
 
-// Programações do SGPO: consulta na partida e a cada 5 minutos (só o que mudou, depois da primeira vez).
+// Programações do SGPO: consulta na partida e a cada 2 minutos.
 const refreshSgpo = () => void syncSgpo().catch(() => undefined);
 refreshSgpo();
-setInterval(refreshSgpo, 5 * 60_000);
+setInterval(refreshSgpo, 2 * 60_000);

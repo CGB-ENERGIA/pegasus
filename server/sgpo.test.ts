@@ -220,87 +220,47 @@ test("upsert: a versão mais recente do mesmo id vence", () => {
   expect(upsertProgramacoes([prog(2, "2026-12-16")], [prog(1, "2026-12-16")]).map((p) => p.id)).toEqual([1, 2]);
 });
 
-test("primeira sincronização usa janela de datas; a segunda usa alteradas_desde", () =>
-  comPasta(async (store) => {
-    const chamadas: URL[] = [];
-    const fetchImpl = (async (url: string) => {
-      chamadas.push(new URL(url));
-      return Response.json(
-        corpo(
-          chamadas.length === 1
-            ? [prog(1, "2026-12-16"), prog(2, "2026-12-17")]
-            : [prog(1, "2026-12-16", { status: "ANDAMENTO", atualizadoEm: "2026-12-16T08:00:00-03:00" })]
-        )
-      );
-    }) as unknown as typeof fetch;
-    const deps = { store, fetchImpl, url: "https://sgpo.exemplo/x", token: "t0ken" };
-    const agora = Date.parse("2026-12-16T09:00:00-03:00");
-
-    const primeira = await syncSgpo({ now: agora }, deps);
-    expect(primeira.fetched).toBe(2);
-    expect(chamadas[0].searchParams.get("de")).toBe("2026-12-15");
-    expect(chamadas[0].searchParams.get("ate")).toBe("2026-12-23");
-    expect(chamadas[0].searchParams.has("alteradas_desde")).toBe(false);
-
-    expect((await syncSgpo({ now: agora + 60_000 }, deps)).skipped).toBe("Atualizado há pouco.");
-
-    await syncSgpo({ now: agora + 10 * 60_000 }, deps);
-    expect(chamadas[1].searchParams.get("alteradas_desde")).toBeTruthy();
-    expect((await readDayPlan("2026-12-16", { store })).items[0].status).toBe("ANDAMENTO");
-    expect((await readDayPlan("2026-12-17", { store })).items).toHaveLength(1);
-  }));
-
-test("em outro dia refaz a janela inteira (obra antiga entra na janela que avança)", () =>
-  comPasta(async (store) => {
-    const chamadas: URL[] = [];
-    const fetchImpl = (async (url: string) => {
-      chamadas.push(new URL(url));
-      return Response.json(corpo([]));
-    }) as unknown as typeof fetch;
-    const deps = { store, fetchImpl, url: "https://sgpo.exemplo/x", token: "t0ken" };
-    await syncSgpo({ now: Date.parse("2026-12-16T09:00:00-03:00") }, deps);
-    await syncSgpo({ now: Date.parse("2026-12-17T09:00:00-03:00") }, deps);
-    expect(chamadas[1].searchParams.has("alteradas_desde")).toBe(false);
-    expect(chamadas[1].searchParams.get("ate")).toBe("2026-12-24");
-  }));
-
 /** SGPO de mentira: responde o que `itens` tiver na hora, dentro da janela pedida, e anota os pedidos. */
 function sgpoFalso(store: ReturnType<typeof createFsStore>, inicio: SgpoProgramacao[]) {
   const estado = { itens: inicio, truncado: false, chamadas: [] as URL[] };
   const fetchImpl = (async (texto: string) => {
     const url = new URL(texto);
     estado.chamadas.push(url);
-    const desde = Date.parse(url.searchParams.get("alteradas_desde") ?? "");
     const [de, ate] = [url.searchParams.get("de")!, url.searchParams.get("ate")!];
-    const vistos = estado.itens.filter((i) => i.data >= de && i.data <= ate && !(Date.parse(i.atualizadoEm) < desde));
+    const vistos = estado.itens.filter((i) => i.data >= de && i.data <= ate);
     return Response.json({ ...corpo(vistos), truncado: estado.truncado });
   }) as unknown as typeof fetch;
   return { estado, deps: { store, fetchImpl, url: "https://sgpo.exemplo/x", token: "t0ken" } };
 }
 const NOVE = Date.parse("2026-12-16T09:00:00-03:00");
 const HORA = 60 * 60_000;
+const DOIS_MIN = 2 * 60_000;
 const idsDo = async (store: ReturnType<typeof createFsStore>, dia: string) => (await readDayPlan(dia, { store })).items.map((i) => i.id);
 
-test("obra que mudou de dia ou sumiu do SGPO sai do dia antigo na carga completa, de hora em hora", () =>
+test("cada consulta traz a janela inteira, de 7 dias atrás a 7 à frente, a cada 2 minutos", () =>
+  comPasta(async (store) => {
+    const { estado, deps } = sgpoFalso(store, [prog(1, "2026-12-16"), prog(2, "2026-12-17")]);
+    expect((await syncSgpo({ now: NOVE }, deps)).fetched).toBe(2);
+    expect((await syncSgpo({ now: NOVE + 60_000 }, deps)).skipped).toBe("Atualizado há pouco.");
+    await syncSgpo({ now: NOVE + DOIS_MIN }, deps);
+    await syncSgpo({ now: NOVE + 24 * HORA }, deps);
+    expect(estado.chamadas.map((url) => [url.searchParams.get("de"), url.searchParams.get("ate"), url.searchParams.has("alteradas_desde")])).toEqual([
+      ["2026-12-09", "2026-12-23", false],
+      ["2026-12-09", "2026-12-23", false],
+      ["2026-12-10", "2026-12-24", false]
+    ]);
+  }));
+
+test("obra que mudou, foi para outro dia ou sumiu do SGPO é acertada já na consulta seguinte", () =>
   comPasta(async (store) => {
     const { estado, deps } = sgpoFalso(store, [prog(1, "2026-12-16"), prog(2, "2026-12-16"), prog(3, "2026-12-16"), prog(4, "2026-12-17")]);
     await syncSgpo({ now: NOVE }, deps);
-    // A 1 fica; a 2 vai para amanhã; a 3 vai para fora da janela; a 4, única do dia 17, é apagada.
-    estado.itens = [prog(1, "2026-12-16"), prog(2, "2026-12-18"), prog(3, "2027-01-07")];
-    await syncSgpo({ now: NOVE + HORA }, deps);
-    expect(estado.chamadas[1].searchParams.has("alteradas_desde")).toBe(false);
-    expect(await idsDo(store, "2026-12-16")).toEqual([1]);
+    // A 1 anda; a 2 vai para outro dia; a 3 vai para fora da janela; a 4, única do dia 17, é apagada.
+    estado.itens = [prog(1, "2026-12-16", { status: "ANDAMENTO" }), prog(2, "2026-12-18"), prog(3, "2027-01-07")];
+    await syncSgpo({ now: NOVE + DOIS_MIN }, deps);
+    expect((await readDayPlan("2026-12-16", { store })).items.map((i) => [i.id, i.status])).toEqual([[1, "ANDAMENTO"]]);
     expect(await idsDo(store, "2026-12-17")).toEqual([]);
     expect(await idsDo(store, "2026-12-18")).toEqual([2]);
-  }));
-
-test("entre as cargas completas, a consulta do que mudou só acrescenta", () =>
-  comPasta(async (store) => {
-    const { estado, deps } = sgpoFalso(store, [prog(1, "2026-12-16"), prog(2, "2026-12-16")]);
-    await syncSgpo({ now: NOVE }, deps);
-    estado.itens = [prog(5, "2026-12-16", { atualizadoEm: "2026-12-16T09:05:00-03:00" })];
-    await syncSgpo({ now: NOVE + 10 * 60_000 }, deps);
-    expect(await idsDo(store, "2026-12-16")).toEqual([1, 2, 5]);
   }));
 
 test("resposta vazia ou cortada não apaga nada", () =>
@@ -308,22 +268,34 @@ test("resposta vazia ou cortada não apaga nada", () =>
     const { estado, deps } = sgpoFalso(store, [prog(1, "2026-12-16"), prog(2, "2026-12-16")]);
     await syncSgpo({ now: NOVE }, deps);
     estado.itens = [];
-    await syncSgpo({ now: NOVE + HORA }, deps);
+    await syncSgpo({ now: NOVE + DOIS_MIN }, deps);
     expect(await idsDo(store, "2026-12-16")).toEqual([1, 2]);
     estado.itens = [prog(1, "2026-12-16")];
     estado.truncado = true;
-    await syncSgpo({ now: NOVE + 2 * HORA }, deps);
+    await syncSgpo({ now: NOVE + 2 * DOIS_MIN }, deps);
     expect(await idsDo(store, "2026-12-16")).toEqual([1, 2]);
+    // Voltou ao normal: o dia volta a ser o que o SGPO diz.
+    estado.truncado = false;
+    await syncSgpo({ now: NOVE + 3 * DOIS_MIN }, deps);
+    expect(await idsDo(store, "2026-12-16")).toEqual([1]);
   }));
 
-test("dia igual ao guardado não é gravado de novo", () =>
+test("sem novidade, só o controle é lido e gravado; de hora em hora os dias são conferidos", () =>
   comPasta(async (store) => {
     const { deps } = sgpoFalso(store, [prog(1, "2026-12-16"), prog(2, "2026-12-17")]);
     await syncSgpo({ now: NOVE }, deps);
-    const gravados: string[] = [];
-    const espiao = { ...store, putBytes: (async (key: string, ...rest: unknown[]) => { gravados.push(key); return (store.putBytes as (...a: unknown[]) => Promise<unknown>)(key, ...rest); }) as typeof store.putBytes };
-    await syncSgpo({ now: NOVE + HORA }, { ...deps, store: espiao });
-    expect(gravados).toEqual(["sgpo/meta.json"]);
+    const usos: string[] = [];
+    const espiao = {
+      ...store,
+      getBytes: async (key: string) => { usos.push(`lê ${key}`); return store.getBytes(key); },
+      putBytes: async (...args: Parameters<typeof store.putBytes>) => { usos.push(`grava ${args[0]}`); return store.putBytes(...args); }
+    };
+    await syncSgpo({ now: NOVE + DOIS_MIN }, { ...deps, store: espiao });
+    expect(usos).toEqual(["lê sgpo/meta.json", "grava sgpo/meta.json"]);
+    // Um dia estragado por fora (duas gravações cruzadas) não fica errado para sempre.
+    await store.putBytes("sgpo/2026-12-16.json", new TextEncoder().encode('{"items":[]}'), "application/json");
+    await syncSgpo({ now: NOVE + HORA }, deps);
+    expect(await idsDo(store, "2026-12-16")).toEqual([1]);
   }));
 
 test("na primeira carga depois da correção, os últimos 20 dias também são acertados", () =>
@@ -337,7 +309,7 @@ test("na primeira carga depois da correção, os últimos 20 dias também são a
     expect(estado.chamadas[0].searchParams.get("de")).toBe("2026-11-26");
     expect(await idsDo(store, "2026-12-10")).toEqual([1]);
     await syncSgpo({ now: NOVE + HORA }, deps);
-    expect(estado.chamadas[1].searchParams.get("de")).toBe("2026-12-15");
+    expect(estado.chamadas[1].searchParams.get("de")).toBe("2026-12-09");
   }));
 
 test("falha do SGPO preserva o que já estava guardado", () =>
