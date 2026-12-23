@@ -416,10 +416,57 @@ test("dois veículos com o mesmo prefixo no cadastro: não adivinha", () => {
   expect(matchVehicles(["MA-BCB-O003M"], v).size).toBe(0);
 });
 
-test("o casamento pelo nome vale mais que o do cadastro", () => {
+test("dois veículos com a mesma equipe no cadastro: o nome do rastreador desempata", () => {
   const v = [
     { id: "1", name: "UHW1C33 · MA-BCB-O001M", prefix: "MA-BCB-O001M" },
     { id: "2", name: "RZR6B37 · CRXNANO", prefix: "MA-BCB-O001M" }
   ];
   expect(matchVehicles(["MA-BCB-O001M"], v).get("MA-BCB-O001M")).toBe("1");
+});
+
+test("no desempate vale o prefixo em qualquer parte do nome do rastreador", () => {
+  const v = [
+    { id: "1", name: "UVE3H74 - GR411-31725", prefix: "MA-BDC-O005M" },
+    { id: "2", name: "PDY2H93-MA-BDC-O005M 60504", prefix: "MA-BDC-O005M" }
+  ];
+  expect(matchVehicles(["MA-BDC-O005M"], v).get("MA-BDC-O005M")).toBe("2");
+  // Os dois trazem o prefixo: não adivinha.
+  expect(matchVehicles(["MA-BDC-O005M"], v.map((item) => ({ ...item, name: `${item.name} MA-BDC-O005M` }))).size).toBe(0);
+});
+
+test("o cadastro vale mais que o nome do rastreador, que pode estar velho", () => {
+  // Caso real: SNQ1J42 é da MA-STI-O007M, mas o rastreador ainda se chama MA-BCB-O009M.
+  const v = [{ id: "92101", name: "SNQ1J42-MA-BCB-O009M- 92101", prefix: "MA-STI-O007M" }];
+  const m = matchVehicles(["MA-BCB-O009M", "MA-STI-O007M"], v);
+  expect(m.get("MA-STI-O007M")).toBe("92101");
+  expect(m.has("MA-BCB-O009M")).toBe(false);
+});
+
+test("rastreadores trocados entre si seguem o cadastro de cada um", () => {
+  const v = [
+    { id: "80", name: "ROU7A80 -MA-PDT-P001M-16134", prefix: "MA-PDT-P002M" },
+    { id: "86", name: "ROU7A86 -MA-PDT-P002M-6042", prefix: "MA-PDT-P001M" }
+  ];
+  const m = matchVehicles(["MA-PDT-P001M", "MA-PDT-P002M"], v);
+  expect([m.get("MA-PDT-P001M"), m.get("MA-PDT-P002M")]).toEqual(["86", "80"]);
+});
+
+test("veículo de outra equipe no cadastro não recebe a programação só pelo nome do rastreador", () => {
+  const v = [{ id: "1", name: "AAA1A11 -MA-BCB-O009M- 1", prefix: "MA-STI-O007M" }];
+  expect(matchVehicles(["MA-BCB-O009M"], v).size).toBe(0);
+});
+
+test("sem equipe no cadastro, ou com um cargo no lugar dela, vale o nome do rastreador", () => {
+  for (const prefix of [undefined, null, "", "RESERVA", "TÉCNICO DE OBRAS"]) {
+    expect(matchVehicles(["MA-BCB-O009M"], [{ id: "1", name: "AAA1A11 -MA-BCB-O009M- 1", prefix }]).get("MA-BCB-O009M")).toBe("1");
+  }
+});
+
+test("dois da mesma equipe sem o nome para desempatar: outro veículo não herda pelo rastreador", () => {
+  const v = [
+    { id: "1", name: "AAA1A11", prefix: "MA-BCB-O003M" },
+    { id: "2", name: "BBB2B22", prefix: "MA-BCB-O003M" },
+    { id: "3", name: "CCC3C33 -MA-BCB-O003M- 3", prefix: null }
+  ];
+  expect(matchVehicles(["MA-BCB-O003M"], v).size).toBe(0);
 });

@@ -422,61 +422,57 @@ export async function syncSgpo(
 // Agrupar por equipe e casar com o veículo
 // ---------------------------------------------------------------------------
 
+/** No cadastro a equipe tem número (MA-STI-O007M); sem ele é um cargo ou uma situação (RESERVA, TÉCNICO DE OBRAS). */
+const isTeamPrefix = (prefix: string | null | undefined) => /\d/.test(prefix ?? "");
+
 /**
- * Liga cada prefixo de equipe ao veículo cujo nome o traz como pedaço exato; sem pedaço exato, só
- * quando um único veículo contém o prefixo. Dois candidatos (ou dois prefixos disputando o mesmo
- * veículo) deixam o prefixo sem veículo, em vez de ligar errado.
+ * Liga cada prefixo de equipe ao veículo dela. Vale a equipe do cadastro do Pegasus; o nome do
+ * rastreador, que não muda quando o veículo troca de equipe, só desempata dois veículos da mesma
+ * equipe e serve a quem não tem equipe no cadastro: o prefixo como pedaço exato do nome ou, sem ele,
+ * um único veículo cujo nome o contém. Na dúvida (dois candidatos, ou dois prefixos disputando o
+ * mesmo veículo) o prefixo fica sem veículo, em vez de ligar errado.
  */
 export function matchVehicles(prefixes: string[], vehicles: Array<{ id: string; name: string; prefix?: string | null }>) {
   const prepared = vehicles.map((vehicle) => ({
     id: vehicle.id,
+    team: isTeamPrefix(vehicle.prefix) ? normalizeKey(vehicle.prefix!) : null,
     whole: normalizeKey(vehicle.name),
     parts: nameParts(vehicle.name)
   }));
-
   const result = new Map<string, string>();
-  const exactClaims = new Map<string, string[]>();
-  const pending: string[] = [];
+  const taken = new Set<string>();
 
-  for (const prefix of prefixes) {
-    const key = normalizeKey(prefix);
-    if (!key) continue;
-    const exact = prepared.filter((vehicle) => vehicle.parts.has(key));
-    if (exact.length === 1) {
-      result.set(prefix, exact[0].id);
-      exactClaims.set(exact[0].id, [...(exactClaims.get(exact[0].id) ?? []), prefix]);
-    } else if (exact.length === 0) {
-      pending.push(prefix);
+  /** Aplica uma regra a todos os prefixos de uma vez; veículo disputado por dois não fica com nenhum. */
+  const claim = (wanted: string[], find: (key: string) => string | null) => {
+    const claims = new Map<string, string[]>();
+    for (const prefix of wanted) {
+      const id = find(normalizeKey(prefix));
+      if (id !== null) claims.set(id, [...(claims.get(id) ?? []), prefix]);
     }
-  }
-  // Veículo disputado por dois prefixos exatos: nenhum fica com ele.
-  for (const [, claimants] of exactClaims) {
-    if (claimants.length > 1) for (const prefix of claimants) result.delete(prefix);
-  }
+    for (const [id, claimants] of claims) {
+      taken.add(id);
+      if (claimants.length === 1) result.set(claimants[0], id);
+    }
+  };
+  const only = <T extends { id: string }>(found: T[]) => (found.length === 1 ? found[0].id : null);
 
-  const taken = new Set(exactClaims.keys());
-  const fallbackClaims = new Map<string, string[]>();
-  for (const prefix of pending) {
-    const key = normalizeKey(prefix);
-    const contains = prepared.filter((vehicle) => !taken.has(vehicle.id) && vehicle.whole.includes(key));
-    if (contains.length !== 1) continue;
-    result.set(prefix, contains[0].id);
-    fallbackClaims.set(contains[0].id, [...(fallbackClaims.get(contains[0].id) ?? []), prefix]);
-  }
-  for (const [, claimants] of fallbackClaims) {
-    if (claimants.length > 1) for (const prefix of claimants) result.delete(prefix);
-  }
+  const known = prefixes.filter((prefix) => normalizeKey(prefix));
+  claim(known, (key) => {
+    const registered = prepared.filter((vehicle) => vehicle.team === key);
+    if (registered.length < 2) return only(registered);
+    const named = registered.filter((vehicle) => vehicle.parts.has(key));
+    return only(named.length ? named : registered.filter((vehicle) => vehicle.whole.includes(key)));
+  });
 
-  // Por último, o prefixo do cadastro da equipe: há rastreador cujo nome não traz a equipe.
-  const used = new Set(result.values());
-  for (const prefix of prefixes) {
-    const key = normalizeKey(prefix);
-    if (!key || result.has(prefix)) continue;
-    const registered = vehicles.filter((vehicle) => !used.has(vehicle.id) && vehicle.prefix && normalizeKey(vehicle.prefix) === key);
-    if (registered.length !== 1) continue;
-    result.set(prefix, registered[0].id);
-    used.add(registered[0].id);
-  }
+  // Daqui em diante, só equipes que o cadastro não liga a ninguém e veículos sem equipe nele.
+  const loose = prepared.filter((vehicle) => vehicle.team === null);
+  const unregistered = known.filter((prefix) => !prepared.some((vehicle) => vehicle.team === normalizeKey(prefix)));
+  const exactly = (key: string) => loose.filter((vehicle) => vehicle.parts.has(key));
+  claim(unregistered, (key) => only(exactly(key)));
+  claim(
+    unregistered.filter((prefix) => !exactly(normalizeKey(prefix)).length),
+    (key) => only(loose.filter((vehicle) => !taken.has(vehicle.id) && vehicle.whole.includes(key)))
+  );
   return result;
 }
 
