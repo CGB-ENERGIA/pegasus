@@ -228,8 +228,8 @@ export interface SgpoMeta {
   lastError: string | null;
   /** Quando a última consulta bem-sucedida terminou (ms). */
   updatedAt: number | null;
-  /** Dia (-03:00) da última consulta da janela inteira, para a janela que avança não perder obras antigas. */
-  fullSyncDay?: string | null;
+  /** Quando a última consulta da janela inteira terminou (ms); ausente no que foi guardado antes de ela retirar sobras. */
+  fullSyncAt?: number | null;
 }
 
 interface DayFile {
@@ -239,6 +239,10 @@ interface DayFile {
 const META_KEY = "sgpo/meta.json";
 const dayKey = (day: string) => `sgpo/${day}.json`;
 const MIN_INTERVAL_MS = 5 * 60_000;
+/** `alteradas_desde` não conta o que foi apagado nem o que foi para fora da janela: só a carga completa mostra. */
+const FULL_SYNC_MS = 60 * 60_000;
+/** Dias passados refeitos uma única vez, para acertar o que ficou guardado antes de as sobras serem retiradas. */
+const REPAIR_DAYS = 20;
 const BRT_OFFSET_MS = 3 * 60 * 60_000;
 const DAY_MS = 86_400_000;
 
@@ -286,7 +290,7 @@ export async function readDayPlan(day: string, deps: { store?: Store } = {}) {
   const [file, meta] = await Promise.all([readJson<DayFile>(store, dayKey(day)), readJson<SgpoMeta>(store, META_KEY)]);
   return {
     items: file?.items ?? [],
-    meta: meta ?? { lastSyncAt: null, lastError: null, updatedAt: null, fullSyncDay: null }
+    meta: meta ?? { lastSyncAt: null, lastError: null, updatedAt: null }
   };
 }
 
@@ -362,9 +366,10 @@ export interface SyncOptions {
 }
 
 /**
- * Atualiza os dias guardados. A primeira consulta (e a primeira de cada dia) traz a janela inteira;
- * as demais pedem só o que mudou desde a última (`alteradas_desde`). Se o SGPO falhar, o que já
- * estava guardado fica como está e o erro (sem o token) é gravado.
+ * Atualiza os dias guardados. De hora em hora traz a janela inteira, e cada dia passa a ser exatamente o
+ * que o SGPO devolveu: a obra que mudou de data ou foi apagada sai do dia antigo. Entre uma e outra pede
+ * só o que mudou (`alteradas_desde`) e acrescenta. Se o SGPO falhar, o que já estava guardado fica como
+ * está e o erro (sem o token) é gravado.
  */
 export async function syncSgpo(
   options: SyncOptions = {},
@@ -378,20 +383,18 @@ export async function syncSgpo(
   const meta: SgpoMeta = (await readJson<SgpoMeta>(store, META_KEY)) ?? {
     lastSyncAt: null,
     lastError: null,
-    updatedAt: null,
-    fullSyncDay: null
+    updatedAt: null
   };
 
   if (!options.force && meta.updatedAt && now - meta.updatedAt < MIN_INTERVAL_MS) {
     return { skipped: "Atualizado há pouco.", fetched: 0, days: 0 };
   }
 
-  const today = brtDate(now);
-  const query: SgpoQuery = {
-    from: brtDate(now, -(options.windowBefore ?? 1)),
-    to: brtDate(now, options.windowAfter ?? 7)
-  };
-  const incremental = Boolean(meta.lastSyncAt) && meta.fullSyncDay === today;
+  const incremental = Boolean(meta.lastSyncAt) && Boolean(meta.fullSyncAt) && now - meta.fullSyncAt! < FULL_SYNC_MS;
+  const repair = Boolean(meta.lastSyncAt) && !meta.fullSyncAt;
+  const before = repair ? REPAIR_DAYS : (options.windowBefore ?? 1);
+  const after = options.windowAfter ?? 7;
+  const query: SgpoQuery = { from: brtDate(now, -before), to: brtDate(now, after) };
   if (incremental && meta.lastSyncAt) query.changedSince = meta.lastSyncAt;
 
   try {
@@ -399,16 +402,23 @@ export async function syncSgpo(
 
     const byDay = new Map<string, SgpoProgramacao[]>();
     for (const item of items) byDay.set(item.data, [...(byDay.get(item.data) ?? []), item]);
-    for (const [day, incoming] of byDay) {
-      const file = await readJson<DayFile>(store, dayKey(day));
-      await writeJson(store, dayKey(day), { items: upsertProgramacoes(file?.items ?? [], incoming) } satisfies DayFile);
-    }
+    // Resposta cortada ou vazia não prova que uma obra saiu do dia.
+    const complete = !incremental && !truncated && items.length > 0;
+    const days = complete ? Array.from({ length: before + after + 1 }, (_, index) => brtDate(now, index - before)) : [...byDay.keys()];
+    await Promise.all(
+      days.map(async (day) => {
+        const stored = (await readJson<DayFile>(store, dayKey(day)))?.items ?? [];
+        const next = upsertProgramacoes(complete ? [] : stored, byDay.get(day) ?? []);
+        if (JSON.stringify(next) !== JSON.stringify(stored)) await writeJson(store, dayKey(day), { items: next } satisfies DayFile);
+      })
+    );
 
     await writeJson(store, META_KEY, {
       lastSyncAt: brtStamp(now),
       lastError: truncated ? "O SGPO truncou a resposta (mais de 5.000 resultados)." : null,
       updatedAt: options.now ?? Date.now(),
-      fullSyncDay: incremental ? meta.fullSyncDay : today
+      // Carga que não serviu para acertar os dias é tentada de novo na próxima consulta.
+      fullSyncAt: complete ? now : meta.fullSyncAt
     } satisfies SgpoMeta);
     return { fetched: items.length, days: byDay.size };
   } catch (error) {
@@ -490,6 +500,9 @@ function toWork(item: SgpoProgramacao, order: number, suspect: boolean): Planned
     pep: item.pep,
     note: item.nota,
     city: item.municipio,
+    period: item.periodo,
+    feeder: item.alimentador,
+    ...(item.si === undefined ? {} : { si: item.si, siRejected: item.siRejeitada === true, siPending: item.siAMarcar === true }),
     latitude: item.localizacao?.latitude ?? null,
     longitude: item.localizacao?.longitude ?? null,
     points: item.pgs.map((pg) => ({ code: pg.codigo, latitude: pg.latitude, longitude: pg.longitude }))

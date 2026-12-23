@@ -170,6 +170,12 @@ export interface PlannedWork {
   pep: string | null;
   note: string | null;
   city: string | null;
+  period?: string | null;
+  feeder?: string | null;
+  /** Texto do campo SI; ausente quando o SGPO não informou (≠ null, que é "sem SI"). */
+  si?: string | null;
+  siRejected?: boolean;
+  siPending?: boolean;
   latitude: number | null;
   longitude: number | null;
   points: Array<{ code: string; latitude: number; longitude: number }>;
