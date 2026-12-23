@@ -6,6 +6,9 @@ import type { DaySummary } from "../map/day-compare";
 import { MIN_STOP_MINUTES, OVERTIME_TOLERANCE_MIN, scheduleRows, totalInsights } from "../map/day-insights";
 import { pontoDoDia, pontoNoTotal, type PontoDiaEstado } from "../map/ponto-real";
 import { formatWorkdayDuration } from "../map/workday";
+import { Segmented } from "./controls";
+import { PeopleOvertime } from "./PeopleOvertime";
+import { today } from "./usePonto";
 import "./day-insights.css";
 
 const clock = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Fortaleza" });
@@ -28,6 +31,8 @@ function pontoText(state: PontoDiaEstado): string | null {
       const total = state.pessoas > 1 ? ` (total ${hm(state.extraTotal)})` : "";
       return `Ponto: +${hm(state.extraMedio)} por pessoa · ${people}${total}`;
     }
+    case "em-andamento":
+      return "Ponto de hoje ainda em aberto";
     case "nao-carregado":
       return `Ponto ainda não carregado${state.pontoAte ? ` (último dia: ${shortDay(state.pontoAte)})` : ""}`;
     case "sem-batida":
@@ -37,10 +42,23 @@ function pontoText(state: PontoDiaEstado): string | null {
   }
 }
 
+type DaysView = "team" | "people";
+const VIEW_KEY = "pegasus.insightsView";
+const readView = (): DaysView => {
+  try {
+    return localStorage.getItem(VIEW_KEY) === "people" ? "people" : "team";
+  } catch {
+    return "team";
+  }
+};
+
 interface Props {
   plate: string;
   /** Código da equipe (ex.: MA-BCB-O006M), o mesmo do Gerenciador de Equipes. */
   prefix: string;
+  /** Ponto real, do Gerenciador de Equipes: null enquanto carrega. */
+  ponto: PontoResultado | null;
+  pontoLoading: boolean;
   label: string;
   sortedDays: string[];
   days: DaySummary[];
@@ -49,37 +67,22 @@ interface Props {
 }
 
 /** Janela do botão (i): horas extras estimadas, dia a dia, onde o tempo foi e como a conta é feita. */
-export function DayInsightsModal({ plate, prefix, label, sortedDays, days, loading, onClose }: Props) {
+export function DayInsightsModal({ plate, prefix, ponto, pontoLoading, label, sortedDays, days, loading, onClose }: Props) {
   const titleId = useId();
   const closeRef = useRef<HTMLButtonElement>(null);
+  const [view, setView] = useState<DaysView>(readView);
+  const chooseView = (next: DaysView) => {
+    setView(next);
+    try {
+      localStorage.setItem(VIEW_KEY, next);
+    } catch {
+      // Sem armazenamento: vale só enquanto a janela está aberta.
+    }
+  };
   const total = useMemo(() => totalInsights(days.map((item) => item.insight)), [days]);
 
-  // Ponto real, do Gerenciador de Equipes (por equipe). Qualquer falha só tira a linha do ponto.
-  const [ponto, setPonto] = useState<PontoResultado | null>(null);
-  const [pontoLoading, setPontoLoading] = useState(Boolean(prefix));
-  const first = sortedDays[0];
-  const last = sortedDays[sortedDays.length - 1];
-  useEffect(() => {
-    if (!prefix || !first || !last) {
-      setPontoLoading(false);
-      return;
-    }
-    let cancelled = false;
-    setPontoLoading(true);
-    fetch(`/api/ponto-equipe?prefixo=${encodeURIComponent(prefix)}&de=${first}&ate=${last}`)
-      .then((response) => (response.ok ? (response.json() as Promise<PontoResultado>) : { ok: false as const, motivo: "indisponivel" as const }))
-      .catch(() => ({ ok: false as const, motivo: "indisponivel" as const }))
-      .then((result) => {
-        if (cancelled) return;
-        setPonto(result);
-        setPontoLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [prefix, first, last]);
   const gpsByDay = useMemo(() => new Map(days.map((item) => [item.day, item.insight.inProgress ? null : item.insight.overtimeMinutes] as const)), [days]);
-  const pontoTotal = useMemo(() => pontoNoTotal(ponto, sortedDays, gpsByDay), [ponto, sortedDays, gpsByDay]);
+  const pontoTotal = useMemo(() => pontoNoTotal(ponto, sortedDays, gpsByDay, today()), [ponto, sortedDays, gpsByDay]);
 
   useEffect(() => {
     closeRef.current?.focus();
@@ -108,7 +111,7 @@ export function DayInsightsModal({ plate, prefix, label, sortedDays, days, loadi
 
   return createPortal(
     <div className="insights-modal" onClick={onClose}>
-      <div className="insights-modal__panel" role="dialog" aria-modal="true" aria-labelledby={titleId} onClick={(event) => event.stopPropagation()}>
+      <div className={`insights-modal__panel ${view === "people" && sortedDays.length > 4 ? "is-wide" : ""}`} role="dialog" aria-modal="true" aria-labelledby={titleId} onClick={(event) => event.stopPropagation()}>
         <header>
           <div>
             <h2 id={titleId}>Resumo da operação</h2>
@@ -167,7 +170,16 @@ export function DayInsightsModal({ plate, prefix, label, sortedDays, days, loadi
               </section>
 
               <section aria-label="Dia a dia">
-                <h3>Dia a dia</h3>
+                <div className="insights-days__head">
+                  <h3>Dia a dia</h3>
+                  <Segmented
+                    label="Ver as horas"
+                    value={view}
+                    onChange={chooseView}
+                    options={[{ value: "team", label: "Pelo veículo" }, { value: "people", label: "Hora extra por pessoa" }]}
+                  />
+                </div>
+                {view === "people" ? <PeopleOvertime prefix={prefix} days={sortedDays} /> : <>
                 {ponto && !ponto.ok && ponto.motivo === "indisponivel" ? <p className="insights-aside">Não foi possível buscar o ponto agora; mostrando só o GPS.</p> : null}
                 <div className="insights-axis" aria-hidden="true">
                   {ticks.map((hour) => (
@@ -216,7 +228,7 @@ export function DayInsightsModal({ plate, prefix, label, sortedDays, days, loadi
                           {load > 0 ? ` · carga ${hm(load)}` : " · sem carga: tudo é extra"}
                         </small>
                         {(() => {
-                          const state = pontoDoDia(ponto, day, insight.inProgress ? null : insight.overtimeMinutes);
+                          const state = pontoDoDia(ponto, day, insight.inProgress ? null : insight.overtimeMinutes, today());
                           const text = pontoText(state);
                           if (!text && !pontoLoading) return null;
                           return (
@@ -233,6 +245,7 @@ export function DayInsightsModal({ plate, prefix, label, sortedDays, days, loadi
                 <p className="insights-legend-line">
                   <i className="is-regular" /> dentro da carga <i className="is-extra" /> hora extra <b /> fim da carga do dia
                 </p>
+                </>}
               </section>
 
               <section aria-label="Onde o tempo foi">

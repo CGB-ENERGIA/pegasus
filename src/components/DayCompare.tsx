@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ArrowDown, ChevronDown, Eye, EyeOff, Info, X } from "lucide-react";
+import { ArrowDown, ChevronDown, Clock, Eye, EyeOff, Info, X } from "lucide-react";
 import type { Coordinate, FuelStation, Hotel, StopPoint } from "../types";
 import { annotateStopsWithBases } from "../map/bases";
 import { compareDays, type ComparedDay, type DaySummary, type DayTrace, type PairSummary } from "../map/day-compare";
@@ -14,6 +14,8 @@ import { plateKey } from "../map/checklist";
 import { CHOICES_KEY, MIN_KM_OPTIONS, hours, readChoices, type RepetitionChoices } from "../map/repetition-page";
 import { DayChecklistButton, useChecklistDays } from "./Checklist";
 import { DayInsightsModal } from "./DayInsightsModal";
+import { extraDoDia, extraNoTotal } from "../map/ponto-real";
+import { today, usePonto } from "./usePonto";
 import type { CompareLayer } from "./OperationsMap";
 import "./day-compare.css";
 
@@ -332,6 +334,8 @@ function readOpenDays(): string[] {
 export function ComparePanel({ selection, loading, days, pairs, missing, hidden, onToggleDay, shownAt, onShow, onClose, onChange, formatDay }: PanelProps) {
   const sortedDays = [...selection.days].sort();
   const checklists = useChecklistDays(selection.days);
+  const { ponto, loading: pontoLoading } = usePonto(selection.prefix, sortedDays[0], sortedDays[sortedDays.length - 1]);
+  const extraTotal = extraNoTotal(ponto, sortedDays, today());
   const [infoOpen, setInfoOpen] = useState(false);
   const infoButton = useRef<HTMLButtonElement>(null);
   const closeInfo = useCallback(() => {
@@ -394,12 +398,19 @@ export function ComparePanel({ selection, loading, days, pairs, missing, hidden,
           {hotels.length ? ` Hotel mais perto do local: ${hotels.map((hotel) => `${hotel.name} (${km(hotel.km)})`).join(", ")}.` : ""}
         </p>
       ) : null}
+      {extraTotal ? (
+        <p className="compare-extra-total" title="Pelo ponto do Gerenciador de Equipes: o que cada pessoa trabalhou além da carga do dia, somado">
+          {extraTotal.value ? <b>{extraTotal.value}</b> : null} {extraTotal.text}
+        </p>
+      ) : null}
+      {ponto && !ponto.ok && ponto.motivo === "indisponivel" ? <p className="compare-panel__state">Não foi possível buscar o ponto agora.</p> : null}
       {!loading && missing.length > 0 ? <p className="compare-panel__state">Sem percurso em {missing.map(shortDay).join(", ")}.</p> : null}
       <ol className="compare-days-list">
         {sortedDays.map((day, index) => {
           const summary = days.find((item) => item.day === day);
           const pair = pairs.find((item) => item.to === day);
           const off = hidden.has(day);
+          const extra = loading ? null : extraDoDia(ponto, day, summary ? (summary.insight.inProgress ? null : summary.insight.overtimeMinutes) : null, today());
           const color = COMPARE_COLORS[index % COMPARE_COLORS.length];
           return (
             <li key={day}>
@@ -464,6 +475,15 @@ export function ComparePanel({ selection, loading, days, pairs, missing, hidden,
                 ) : (
                   <small className="compare-day__empty">{loading ? "Carregando…" : "Sem percurso neste dia."}</small>
                 )}
+                {extra ? (
+                  <p className="compare-extra">
+                    <Clock size={13} aria-hidden="true" />
+                    <span>
+                      {extra.value ? <b>{extra.value}</b> : null} {extra.text}
+                      {extra.gps ? <em>{extra.gps}</em> : null}
+                    </span>
+                  </p>
+                ) : null}
                 {summary?.stops.length ? (
                   <div className="compare-stops">
                     <button type="button" className="compare-stops__toggle" aria-expanded={openDays.includes(day)} onClick={() => toggleStops(day)}>
@@ -509,7 +529,7 @@ export function ComparePanel({ selection, loading, days, pairs, missing, hidden,
         <button type="button" onClick={onChange}>Trocar equipe ou dias</button>
       </footer>
       {infoOpen ? (
-        <DayInsightsModal plate={selection.plate} prefix={selection.prefix} label={selection.prefix || selection.name} sortedDays={sortedDays} days={days} loading={loading} onClose={closeInfo} />
+        <DayInsightsModal plate={selection.plate} prefix={selection.prefix} ponto={ponto} pontoLoading={pontoLoading} label={selection.prefix || selection.name} sortedDays={sortedDays} days={days} loading={loading} onClose={closeInfo} />
       ) : null}
     </aside>
   );

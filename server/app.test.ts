@@ -37,6 +37,10 @@ test("ponto da equipe: sem o pedido completo é 400", async () => {
   expect(response?.status).toBe(400);
 });
 
+test("ponto por pessoa: também confere o pedido", async () => {
+  expect((await handle(req("http://x/api/ponto-pessoas?prefixo=MA-BCB-O006M")))?.status).toBe(400);
+});
+
 test("ponto da equipe: sem o Gerenciador configurado responde 'não configurado', sem erro", async () => {
   const antes = { url: process.env.GERENCIADOR_URL, token: process.env.GERENCIADOR_TOKEN };
   delete process.env.GERENCIADOR_URL;

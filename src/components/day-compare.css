@@ -495,6 +495,40 @@
   color: var(--chalk-muted);
 }
 
+/* Hora extra pelo ponto (Gerenciador de Equipes), no dia e no total. */
+.compare-extra,
+.compare-extra-total {
+  margin: 0;
+  color: var(--chalk-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.compare-extra {
+  display: flex;
+  flex-basis: 100%;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.compare-extra svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.compare-extra b,
+.compare-extra-total b {
+  color: var(--chalk);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.compare-extra em {
+  display: block;
+  color: color-mix(in srgb, #d99a00 62%, var(--chalk));
+  font-style: normal;
+}
+
 /* As paradas do dia, com o mesmo ponto colorido do mapa: cheio no serviço, vazado no almoço. */
 .compare-stops {
   flex-basis: 100%;

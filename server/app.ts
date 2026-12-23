@@ -23,7 +23,7 @@ import {
 } from "./fuel-refills";
 import { fetchFuelStations } from "./fuel-stations";
 import { pendingHistoryDays, speedingAlertsForDay, SPEED_LIMIT_KMH } from "./history";
-import { fetchPontoEquipe } from "./gerenciador";
+import { fetchPontoEquipe, fetchPontoPessoas } from "./gerenciador";
 import { fetchHotels } from "./hotels";
 import { getLiveDashboard } from "./live";
 import { buildDayPlan, isSgpoConfigured, loadSuspectChecker, readDayPlan, syncSgpo } from "./sgpo";
@@ -506,7 +506,7 @@ export async function handle(request: Request): Promise<Response | null> {
   }
 
   // Ponto real da equipe, do Gerenciador de Equipes (só totais por dia). A chave fica no servidor.
-  if (pathname === "/api/ponto-equipe" && request.method === "GET") {
+  if ((pathname === "/api/ponto-equipe" || pathname === "/api/ponto-pessoas") && request.method === "GET") {
     const prefix = (url.searchParams.get("prefixo") ?? "").trim();
     const from = url.searchParams.get("de") ?? "";
     const to = url.searchParams.get("ate") ?? "";
@@ -515,7 +515,7 @@ export async function handle(request: Request): Promise<Response | null> {
     if (!/^[\w.\- ]{1,40}$/.test(prefix) || !isDay(from) || !isDay(to) || span < 0 || span >= 45) {
       return json({ error: "Informe prefixo, de e ate (AAAA-MM-DD, no máximo 45 dias)." }, 400);
     }
-    return json(await fetchPontoEquipe(prefix, from, to));
+    return json(await (pathname === "/api/ponto-pessoas" ? fetchPontoPessoas : fetchPontoEquipe)(prefix, from, to));
   }
 
   // Ranking da frota: equipes que voltaram à mesma região em dias seguidos.
