@@ -870,6 +870,25 @@ button {
   color: var(--chalk-muted);
 }
 
+.summary-title {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.summary-title strong {
+  min-width: 0;
+}
+
+/* O mesmo (i) de Comparar dias. */
+.summary-heading .compare-info {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--asphalt-600);
+  border-radius: 50%;
+}
+
 .summary-heading button,
 .drawer-heading button {
   display: grid;
