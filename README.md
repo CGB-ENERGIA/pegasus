@@ -40,7 +40,7 @@ Sem credenciais da TrackCEO o sistema abre em modo demonstrativo.
 - **Quilometragem:** o hodômetro da TrackCEO (`/api/device/mileage`; hoje, `todaymileage`), conferido com o GPS.
   Quando vem zerado ou bem abaixo do percurso, vale o GPS (`src/map/travel.ts`).
 - **Combustível:** Ticket Log (Sou Log), por importação.
-- **Programação das equipes:** SGPO (somente leitura), a cada 5 minutos; ver [docs/integracao-sgpo-localizacoes.md](docs/integracao-sgpo-localizacoes.md). Variáveis `SGPO_URL` e `SGPO_TOKEN`.
+- **Programação das equipes:** SGPO (somente leitura), a cada 2 minutos; ver [docs/integracao-sgpo-localizacoes.md](docs/integracao-sgpo-localizacoes.md). Variáveis `SGPO_URL` e `SGPO_TOKEN`.
 
 A API da TrackCEO sustenta cerca de 1 chamada por segundo; o código já respeita esse limite.
 Detalhes, medições e decisões em [TRACKCEO-API.md](TRACKCEO-API.md).
