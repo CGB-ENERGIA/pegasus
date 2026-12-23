@@ -1,4 +1,5 @@
 import type { PessoaDia, PontoPessoas } from "../../server/gerenciador";
+import { countWithLunch, LUNCH_MIN, LUNCH_REQUIRED_AFTER_MIN, LUNCH_TOLERANCE_MIN } from "./lunch-rule";
 import type { DaySi, SiDays } from "./si-rule";
 import { formatWorkdayDuration } from "./workday";
 
@@ -6,11 +7,7 @@ import { formatWorkdayDuration } from "./workday";
 
 /** Limite de hora extra por dia (art. 59 da CLT), o mesmo do Ponto Diário. */
 export const EXTRA_LIMIT_MIN = 120;
-/** Regra da operação: em dia sem SI, 2h de almoço, com a mesma tolerância do Ponto Diário. */
-const LUNCH_MIN = 120;
-const LUNCH_TOLERANCE_MIN = 10;
-/** Só se cobra almoço de quem trabalhou mais de 6h; menos que `LUNCH_NONE_MIN` descontado é "sem almoço". */
-const LUNCH_REQUIRED_AFTER_MIN = 360;
+/** Menos que isto descontado é "sem almoço". */
 const LUNCH_NONE_MIN = 15;
 /** Um dia "concentrou" a semana quando tem pelo menos esta parte do total. */
 const PEAK_SHARE = 0.45;
@@ -25,12 +22,13 @@ export interface PersonDay {
   /** Passou de 2h de hora extra no dia. */
   over: boolean;
   lunch: LunchNote | null;
+  /** Hora extra que a regra do almoço tirou (dia normal com menos de 2h) ou devolveu (dia com SI). */
+  removed: number;
+  restored: number;
 }
 
 export interface LunchNote {
   text: string;
-  /** Minutos que faltaram para as 2h; 0 quando não dá para cobrar. */
-  missing: number;
   /** Dia sem SI, com certeza: a falta de almoço é um problema. */
   alert: boolean;
 }
@@ -102,12 +100,14 @@ export const personName = (value: string) =>
 
 function lunchOf(punched: PessoaDia, si: DaySi | null): LunchNote | null {
   const taken = punched.intervalo_min;
-  if (taken === null || punched.trabalhado_min <= LUNCH_REQUIRED_AFTER_MIN || si?.kind === "si") return null;
+  if (taken === null || punched.trabalhado_min <= LUNCH_REQUIRED_AFTER_MIN ) return null;
   const none = taken < LUNCH_NONE_MIN;
+  // Com SI não há almoço: só vale dizer quando alguém bateu uma pausa mesmo assim.
+  if (si?.kind === "si") return punched.almoco_batido && !none ? { text: `pausa batida ${formatWorkdayDuration(taken)}`, alert: false } : null;
   // Sem saber se o dia tinha SI, só se diz que não houve almoço.
-  if (si?.kind !== "normal") return none ? { text: "sem almoço", missing: 0, alert: false } : null;
+  if (si?.kind !== "normal") return none ? { text: "sem almoço", alert: false } : null;
   if (taken >= LUNCH_MIN - LUNCH_TOLERANCE_MIN) return null;
-  return { text: none ? "sem almoço" : `almoço ${formatWorkdayDuration(taken)}`, missing: LUNCH_MIN - taken, alert: true };
+  return { text: none ? "sem almoço" : `almoço ${formatWorkdayDuration(taken)}`, alert: true };
 }
 
 function noteOf(si: DaySi | null, worked: boolean): DayNote | null {
@@ -121,7 +121,7 @@ function noteOf(si: DaySi | null, worked: boolean): DayNote | null {
 }
 
 function cellOf(day: string, punched: PessoaDia | undefined, pontoAte: string | null, today: string, si: DaySi | null): PersonDay {
-  const cell = (state: PersonDay["state"], text: string, more: Partial<PersonDay> = {}): PersonDay => ({ day, state, minutes: 0, text, clock: null, over: false, lunch: null, ...more });
+  const cell = (state: PersonDay["state"], text: string, more: Partial<PersonDay> = {}): PersonDay => ({ day, state, minutes: 0, text, clock: null, over: false, lunch: null, removed: 0, restored: 0, ...more });
   if (day > today) return cell("future", "");
   if (!punched) {
     if (day === today) return cell("open", "em aberto");
@@ -129,13 +129,15 @@ function cellOf(day: string, punched: PessoaDia | undefined, pontoAte: string | 
   }
   const clock = punched.saida ? `${punched.entrada} às ${punched.saida}${punched.vira_a_noite ? " (+1)" : ""}` : `entrou ${punched.entrada}`;
   if (day === today) return cell("open", "em aberto", { clock });
-  const minutes = punched.extra_min;
+  const { extra: minutes, removed, restored } = countWithLunch(punched, si);
   const extra = minutes > 0 ? formatWorkdayDuration(minutes) : null;
   const facts = {
     clock,
     minutes,
     over: minutes > EXTRA_LIMIT_MIN,
-    lunch: lunchOf(punched, si)
+    lunch: lunchOf(punched, si),
+    removed,
+    restored
   };
   if (!punched.completo) return cell("incomplete", extra ? `${extra}, falta batida` : "falta batida", facts);
   return extra ? cell("extra", extra, facts) : cell("none", "sem extra", facts);
@@ -164,24 +166,36 @@ const people = (count: number) => `${count} ${count === 1 ? "pessoa" : "pessoas"
 
 const listed = (items: string[]) => (items.length > 1 ? `${items.slice(0, -1).join(", ")} e ${items[items.length - 1]}` : items[0]);
 
-/** Quem ficou sem as 2h de almoço em dia sem SI, e quanto da hora extra vem disso. */
+const dayName = (day: string) => WEEKDAYS[weekdayOf(day)].toLocaleLowerCase("pt-BR");
+const sumOf = (table: PeopleTable, pick: (cell: PersonDay) => number) => table.rows.flatMap((row) => row.cells).reduce((sum, cell) => sum + pick(cell), 0);
+
+/** Quem ficou sem as 2h de almoço em dia sem SI, e quanto saiu da hora extra por isso. */
 function lunchCheck(table: PeopleTable): string | null {
   const found = table.days.flatMap((day, index) => {
     const count = table.rows.filter((row) => row.cells[index].lunch?.alert).length;
-    return count ? [{ name: WEEKDAYS[weekdayOf(day)].toLocaleLowerCase("pt-BR"), count }] : [];
+    return count ? [{ name: dayName(day), count }] : [];
   });
   if (!found.length) return null;
   const same = found.length > 1 && found.every((item) => item.count === found[0].count);
   const days = same ? `${listed(found.map((item) => item.name))} (${people(found[0].count)} em cada)` : listed(found.map((item) => `${item.name} (${people(item.count)})`));
-  const extra = table.rows.flatMap((row) => row.cells).reduce((sum, cell) => sum + Math.min(cell.minutes, cell.lunch?.missing ?? 0), 0);
-  return `Menos de 2h de almoço em dia sem SI: ${days}.${extra ? ` ${formatWorkdayDuration(extra)} dessas horas extras vêm disso.` : ""}`;
+  const removed = sumOf(table, (cell) => cell.removed);
+  return `Menos de 2h de almoço em dia sem SI: ${days}.${removed ? ` A conta usa as 2h, e ${formatWorkdayDuration(removed)} saíram da hora extra.` : ""}`;
+}
+
+/** Em dia com SI o almoço só previsto não é descontado: quanto entrou na hora extra por isso. */
+function siCheck(table: PeopleTable): string | null {
+  const restored = sumOf(table, (cell) => cell.restored);
+  if (!restored) return null;
+  const days = table.days.filter((_, index) => table.rows.some((row) => row.cells[index].restored > 0));
+  return `Dia com SI não tem almoço: ${listed(days.map(dayName))}. Sem esse desconto, ${formatWorkdayDuration(restored)} entraram na hora extra.`;
 }
 
 /** A semana em uma frase: quanto, onde pesou e o que vale conferir. */
-export function weekSummary(table: PeopleTable): { total: string | null; text: string; check: string | null } {
+export function weekSummary(table: PeopleTable): { total: string | null; text: string; check: string | null; si: string | null } {
   const check = lunchCheck(table);
+  const si = siCheck(table);
   const soFar = table.ongoing ? ", até agora" : "";
-  if (!table.minutes) return { total: null, text: `Sem hora extra na semana${soFar}.`, check };
+  if (!table.minutes) return { total: null, text: `Sem hora extra na semana${soFar}.`, check, si };
 
   const top = Math.max(...table.dayTotals);
   const topDay = table.days[table.dayTotals.indexOf(top)];
@@ -194,5 +208,5 @@ export function weekSummary(table: PeopleTable): { total: string | null; text: s
   const overCount = table.rows.filter((row) => row.cells.some((cell) => cell.over)).length;
   const over = overCount ? `${people(overCount)} ${overCount === 1 ? "passou" : "passaram"} de 2h em algum dia` : null;
   const facts = [peak, over].filter(Boolean).join(", e ");
-  return { total: formatWorkdayDuration(table.minutes), text: `de hora extra da equipe na semana${soFar}.${facts ? ` ${facts}.` : ""}`, check };
+  return { total: formatWorkdayDuration(table.minutes), text: `de hora extra da equipe na semana${soFar}.${facts ? ` ${facts}.` : ""}`, check, si };
 }
