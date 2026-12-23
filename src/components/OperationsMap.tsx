@@ -66,7 +66,7 @@ interface OperationsMapProps {
   /** Quando muda, o mapa se ajusta aos veículos com coordenadas válidas. */
   fitKey?: string;
   /** Local programado escolhido na lista: destaque no mapa e enquadramento junto com o veículo. */
-  focus?: { latitude: number; longitude: number; label: string; close?: boolean; /** Horário do ponto da comparação: é o que se escreve no mapa. */ time?: string; key?: number; /** Há um painel ocupando a direita (no celular, a parte de baixo). */ beside?: boolean } | null;
+  focus?: { latitude: number; longitude: number; label: string; close?: boolean; /** Horário do ponto da comparação: é o que se escreve no mapa. */ time?: string; key?: number; /** Há um painel ocupando a direita (no celular, a parte de baixo). */ beside?: boolean; /** Ponto do percurso: a janela dele abre junto. */ stop?: StopPoint } | null;
   /** Dia do histórico mostrado; null no ao vivo. */
   day?: string | null;
 }
@@ -1497,6 +1497,9 @@ export function OperationsMap({
   const pointPopupRef = useRef<maplibregl.Popup | null>(null);
   /** Quando a janela do ponto abriu: o clique também move a reprodução, e isso não pode fechá-la. */
   const pointOpenedAt = useRef(-Infinity);
+  const openStopRef = useRef<((stop: StopPoint) => void) | null>(null);
+  /** Quando o mapa foi enquadrado num ponto: a reprodução indo até ele não pode puxar o mapa de novo. */
+  const framedAt = useRef(-Infinity);
   const swirlsRef = useRef<Array<[number, number]>>([]);
   const selectedIdRef = useRef(selectedId);
   selectedIdRef.current = selectedId;
@@ -2012,6 +2015,7 @@ export function OperationsMap({
       };
       const pointsHtml = (stops: StopPoint[]) =>
         stops.map((stop) => { const card = pointCard(stop, tracedRef.current.route); return baseStopHtml({ title: card.title, lines: card.lines.join("\n") }); }).join("");
+      openStopRef.current = (stop) => openPoint([stop.longitude, stop.latitude], pointsHtml([stop]));
       map.on("mousemove", "stop-hit", (event) => {
         const picked = pickedAt(event);
         if (!picked) return;
@@ -2605,7 +2609,15 @@ export function OperationsMap({
     const below = wide ? 60 : Math.round(map.getContainer().clientHeight * 0.5);
     // A obra vem com o veículo e com o nome escrito: precisa de folga dos filtros, em cima, e do cartão, ao lado.
     const padding = !focus.beside ? 90 : focus.close ? { top: 90, left: 60, right: wide ? 400 : 60, bottom: below } : { top: wide ? 150 : 100, left: wide ? 120 : 60, right: wide ? 490 : 60, bottom: below };
+    framedAt.current = performance.now();
+    const { stop } = focus;
     map.fitBounds(bounds, { padding, maxZoom: focus.close ? 14.5 : 12.5, duration: reducedMotion ? 0 : 600 });
+    if (stop) {
+      pointOpenedAt.current = performance.now();
+      const open = () => openStopRef.current?.(stop);
+      if (map.isMoving()) map.once("moveend", open);
+      else open();
+    }
     // Ponto escolhido por alguém: o mapa fica nele.
     userMovedMap.current = true;
   }, [focus?.latitude, focus?.longitude, focus?.label, focus?.close, focus?.beside, focus?.key, selectedId, layersEpoch]);
@@ -2724,7 +2736,7 @@ export function OperationsMap({
       if (replaying && !playing && cursor && sought.current !== progress) {
         sought.current = progress;
         const place: [number, number] = [cursor.longitude, cursor.latitude];
-        if (validCoordinate(cursor.latitude, cursor.longitude) && !map.getBounds().contains(place)) map.panTo(place);
+        if (performance.now() - framedAt.current > 1500 && validCoordinate(cursor.latitude, cursor.longitude) && !map.getBounds().contains(place)) map.panTo(place);
       }
 
       const playedPoints = routeUntilPlayback(mappedRoute, progress).filter((point) =>

@@ -43,12 +43,11 @@ import { buildFuelAudit } from "./map/fuel-audit";
 import { SEEN_KEY, attentionCount, buildInbox, readSeen, type SeenAlert } from "./map/alert-inbox";
 import type { AnalysisViewId } from "./map/analysis-views";
 import { eventFromStop, mergeOutsideField, stayMinutes, totalsByPlate, type AnalyticsEventRow, type RangeAnalyticsPayload, type StopInsightRow, type StopInsights } from "./map/insights";
-import { formatDayLabel, formatDurationMinutes, formatEventTime, formatMonthLabel, formatNumber } from "./format";
+import { formatDayLabel, formatDurationMinutes, formatMonthLabel, formatNumber } from "./format";
 import type { AnalysisScope } from "./components/alerts/AlertsPage";
 import { vehicleMoved } from "./map/movement";
 import { lunchKm, lunchTrips as computeLunchTrips } from "./map/lunch";
-import { annotateStopsWithBases, BASES, nearestBase } from "./map/bases";
-import { nearestHotel } from "./map/hotels";
+import { annotateStopsWithBases, BASES } from "./map/bases";
 import { hasPosition } from "./map/position";
 import { formatWorkdayDuration, markWorkday } from "./map/workday";
 import { GateLoader } from "./components/GateLoader";
@@ -59,13 +58,14 @@ import { useTheme } from "./theme/useTheme";
 import { annotateStopsWithPlan } from "./map/plan-stops";
 import { syncErrorDetail } from "./map/sync-detail";
 import { summaryPages } from "./map/summary-pages";
-import { historyTimeline, numberStops, stopPeriod, type TimelineItem } from "./map/history-timeline";
+import { historyTimeline, numberStops, type TimelineItem } from "./map/history-timeline";
 import { lastSignal, markLastSignal, splitSilence, timelineEntries } from "./map/last-signal";
 import { chooseKm } from "./map/travel";
 import { signalAge } from "./map/signal-age";
 import { currentPoint, playbackPoints, resumeFrom } from "./map/playback-points";
 import { PlaybackPoints, ScrubMarks } from "./components/PlaybackPoints";
 import { VehicleInsights } from "./components/VehicleInsights";
+import { DayHistory } from "./components/DayHistory";
 import { IDLE_TRACE, loadTrace, traceNotice, type DayTrace, type TraceState } from "./map/trace-load";
 import { OdometerSuspects, type OdometerSuspect } from "./components/OdometerSuspects";
 import { describeSelection, filterBySelection, toggleSelection } from "./map/group-selection";
@@ -204,12 +204,6 @@ function relativeTime(timestamp: number) {
 
 const NO_BASES: typeof BASES = [];
 const NO_VEHICLES: Vehicle[] = [];
-
-/** Há quanto tempo foi o sinal, com os minutos: "há 1h38". */
-function sinceSignal(timestamp: number) {
-  const minutes = Math.max(0, Math.round((Date.now() - timestamp) / 60_000));
-  return minutes < 60 ? relativeTime(timestamp) : `há ${formatWorkdayDuration(minutes)}`;
-}
 
 function formatClock(timestamp: number) {
   return new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit" }).format(timestamp);
@@ -1864,7 +1858,7 @@ export default function App() {
   // Obra da programação escolhida na lista: marca o local no mapa e mede a distância até o trajeto.
   const [focusWorkId, setFocusWorkId] = useState<number | null>(null);
   // Ponto do histórico escolhido para ver no mapa. `key` muda a cada clique, para reenquadrar o mesmo ponto.
-  const [focusPoint, setFocusPoint] = useState<{ latitude: number; longitude: number; label: string; key: number; at?: number; time?: string } | null>(null);
+  const [focusPoint, setFocusPoint] = useState<{ latitude: number; longitude: number; label: string; key: number; at?: number; time?: string; stop?: StopPoint } | null>(null);
   useEffect(() => {
     setFocusWorkId(null);
     setFocusPoint(null);
@@ -1873,9 +1867,11 @@ export default function App() {
     setFocusPoint(point && { latitude: point.latitude, longitude: point.longitude, label: point.label, at: point.at, time: point.time, key: Date.now() });
     if (!point) setCompareFit((count) => count + 1);
   };
-  const showHistoryPoint = (latitude: number, longitude: number, label: string) => {
+  /** Do histórico para o mapa: o carro vai até o ponto e a janela dele abre. */
+  const showHistoryPoint = (stop: StopPoint, label: string) => {
     setFocusWorkId(null);
-    setFocusPoint({ latitude, longitude, label, key: Date.now() });
+    setFocusPoint({ latitude: stop.latitude, longitude: stop.longitude, label, key: Date.now(), stop });
+    pickMapStop(stop);
     setHistoryOpen(false);
     setSummaryMinimized(true);
     goToSection("operacao");
@@ -1890,7 +1886,7 @@ export default function App() {
   const focusTarget = useMemo(
     () =>
       focusPoint
-        ? { ...focusPoint, close: true, beside: compare !== null }
+        ? { ...focusPoint, label: focusPoint.stop ? "" : focusPoint.label, close: true, beside: compare !== null || focusPoint.stop !== undefined }
         : focusWork
           ? { latitude: focusWork.latitude!, longitude: focusWork.longitude!, label: workLabel(focusWork), beside: true }
           : null,
@@ -2834,7 +2830,10 @@ export default function App() {
         <div className="drawer-heading">
           <div>
             <h2>Histórico do percurso</h2>
-            <p>{selectedVehicle?.name ?? "Nenhuma equipe selecionada"}</p>
+            <p>
+              {selectedVehicle ? `${formatDayLabel(planDayKey)} · ${vehicleTitle(selectedVehicle)}` : "Nenhuma equipe selecionada"}
+              {selectedVehicle && workday && !selectedIdle ? ` · ${formatClock(workday.start)} às ${workday.end === null ? "agora" : formatClock(workday.end)}` : ""}
+            </p>
           </div>
           <button
             onClick={() => {
@@ -2848,195 +2847,7 @@ export default function App() {
         </div>
         {selectedVehicle ? (
           <>
-            <div className="history-summary history-summary-wide">
-              <span>
-                <small>Distância</small>
-                <b>{formatNumber(selectedVehicle.distanceTodayKm, 1)} km</b>
-              </span>
-              <span>
-                <small>Parado</small>
-                <b>
-                  {selectedIdle
-                    ? "Não trabalhou"
-                    : formatDurationMinutes(
-                        longestStop?.durationMinutes ?? selectedVehicle.stoppedMinutes
-                      )}
-                </b>
-              </span>
-              <span>
-                <small>Postos</small>
-                <b>
-                  {fuelStops.length
-                    ? `${fuelStops.length} · ${formatDurationMinutes(totalFuelMinutes)}`
-                    : "0"}
-                </b>
-              </span>
-              <span>
-                <small>Hotéis</small>
-                <b>
-                  {hotelStops.length
-                    ? `${hotelStops.length} · ${formatDurationMinutes(totalHotelMinutes)}`
-                    : "0"}
-                </b>
-              </span>
-            </div>
-            <div className="history-timeline">
-              {historyEntries.length ? (
-                historyEntries.map((entry) => {
-                  if (entry.kind === "leg")
-                    return (
-                      <div className="history-event leg" key={`leg-${entry.from}`}>
-                        <i aria-hidden="true" />
-                        <p>
-                          <strong>Rodou {formatNumber(entry.km, 1)} km</strong>
-                          <small>
-                            {formatClock(entry.from)} às {formatClock(entry.to)}
-                            {entry.onlyLeg ? " · sem paradas de 15 min ou mais" : ""}
-                          </small>
-                        </p>
-                      </div>
-                    );
-                  if (entry.kind === "signal") {
-                    const { signal } = entry;
-                    const label = `${signal.silent ? "Último sinal" : "Última posição"} · ${formatClock(signal.timestamp)}`;
-                    return (
-                      <div className={`history-event signal${signal.silent ? " is-silent" : ""}`} key="signal">
-                        <i />
-                        <button
-                          type="button"
-                          className="history-event__open"
-                          title="Ver este local no mapa"
-                          onClick={() => showHistoryPoint(signal.latitude, signal.longitude, label)}
-                        >
-                          <strong>{label}</strong>
-                          <small>
-                            {signal.speed >= 5 ? `Rodando a ${Math.round(signal.speed)} km/h` : "Parado"}
-                            {" · "}
-                            {sinceSignal(signal.timestamp)}
-                          </small>
-                          {signal.silent && (
-                            <small className="history-silent">
-                              O rastreador parou de enviar. Não dá para saber o que o veículo fez depois disso.
-                            </small>
-                          )}
-                          <small className="history-coords">
-                            {signal.latitude.toFixed(5)}, {signal.longitude.toFixed(5)}
-                          </small>
-                        </button>
-                      </div>
-                    );
-                  }
-                  const { point, role, number } = entry.item;
-                  const sleptAtBase = role === "start" || role === "end" ? nearestBase(point.latitude, point.longitude) : null;
-                  const sleptAtHotel = (role === "start" || role === "end") && !sleptAtBase ? nearestHotel(point.latitude, point.longitude, hotels, 700)?.hotel : null;
-                  const kindClass = role === "rest"
-                    ? "rest"
-                    : point.meal
-                    ? "hotel"
-                    : point.support
-                    ? "support"
-                    : point.plan
-                    ? point.plan.inside ? "plan-in" : "plan-out"
-                    : point.baseName
-                    ? "base"
-                    : point.isFuelStop
-                    ? "fuel"
-                    : point.isHotelStop
-                      ? "hotel"
-                      : point.kind === "start"
-                        ? "start"
-                        : point.kind === "end"
-                          ? "end"
-                          : point.kind === "jump"
-                            ? "jump"
-                            : "stop";
-                  const title = selectedIdle
-                    ? "Não trabalhou"
-                    : role === "rest"
-                    ? point.baseName ? `Descanso · ${point.baseName}` : point.isHotelStop ? `Descanso · ${point.hotelName ?? "Hotel"}` : "Descanso"
-                    : point.meal
-                    ? point.baseName || point.hotelName ? `Almoço · ${point.baseName || point.hotelName}` : "Almoço"
-                    : point.support
-                    ? `Ponto de apoio · ${formatDurationMinutes(point.durationMinutes)}`
-                    : point.plan
-                    ? `${point.plan.inside ? "Na programação" : "Fora da programação"} · ${formatDurationMinutes(point.durationMinutes)}`
-                    : point.baseName
-                    ? `${point.baseName} · ${formatDurationMinutes(point.durationMinutes)}`
-                    : point.isFuelStop
-                    ? `Posto · ${point.fuelStationName ?? "Abastecimento"}`
-                    : point.isHotelStop
-                      ? `Hotel · ${point.hotelName ?? "Hospedagem"}`
-                      : point.kind === "start"
-                        ? workday?.carried ? "Continuação do turno de ontem" : workday ? "Início da jornada" : "Início do percurso"
-                        : point.kind === "end"
-                          ? workday?.continues ? "Fim do dia" : workday ? "Fim da jornada" : "Fim do percurso"
-                          : point.kind === "jump" || point.anchor
-                            ? point.title
-                            : point.title || "Parada";
-                  const litersLabel =
-                    point.isFuelStop && point.fuelLiters && point.fuelLiters > 0
-                      ? ` · ${point.fuelLiters.toLocaleString("pt-BR", {
-                          maximumFractionDigits: 1
-                        })} L`
-                      : "";
-                  const detail = role === "rest"
-                    ? `Fora da jornada · ${formatDurationMinutes(point.stayMinutes ?? point.durationMinutes)} parado`
-                    : point.meal
-                    ? `${formatDurationMinutes(point.durationMinutes)} · descontado da jornada`
-                    : point.support
-                    ? `${formatDurationMinutes(point.durationMinutes)} parado onde a equipe descansa`
-                    : point.plan
-                    ? `${formatDurationMinutes(point.durationMinutes)} parado · a ${point.plan.distanceM < 1000 ? `${point.plan.distanceM} m` : `${formatNumber(point.plan.distanceM / 1000, 1)} km`} da obra${point.plan.inside ? "" : " mais próxima"}`
-                    : point.baseName
-                    ? `${formatDurationMinutes(point.durationMinutes)} parado na base`
-                    : point.isFuelStop
-                    ? `${formatDurationMinutes(point.durationMinutes)} parado no posto${litersLabel}`
-                    : point.isHotelStop
-                      ? `${formatDurationMinutes(point.durationMinutes)} parado no hotel`
-                      : selectedIdle
-                        ? "Sem movimentação no dia"
-                        : point.kind === "stop" && point.durationMinutes > 0
-                        ? `${formatDurationMinutes(point.durationMinutes)} parado`
-                        : point.kind === "start"
-                          ? workday?.carried ? "Já estava rodando na virada do dia" : workday?.arrived ? (sleptAtBase ? `Primeiro sinal do dia, na Base ${sleptAtBase.name}` : "Primeiro sinal do dia") : sleptAtBase ? `Saiu da Base ${sleptAtBase.name}` : sleptAtHotel ? `Saiu do hotel (${sleptAtHotel.name})` : workday ? "Saiu de onde dormiu" : "Partida"
-                          : point.kind === "end"
-                            ? workday?.continues ? "O turno segue no dia seguinte" : sleptAtBase ? `Dormiu na Base ${sleptAtBase.name}` : sleptAtHotel ? `Dormiu no hotel (${sleptAtHotel.name})` : workday ? "Dormiu fora da base" : "Chegada"
-                            : point.kind === "jump"
-                              ? "Relatório sem caminho entre os pontos"
-                              : point.anchor
-                                ? "Ponto do relatório"
-                                : "Evento do percurso";
-
-                  const label = number === null ? title : `Ponto ${number} · ${title}`;
-                  return (
-                    <div className={`history-event ${kindClass}`} key={`${role}-${point.index}-${point.timestamp}`}>
-                      <i />
-                      <button
-                        type="button"
-                        className="history-event__open"
-                        title="Ver este local no mapa"
-                        onClick={() => showHistoryPoint(point.latitude, point.longitude, label)}
-                      >
-                        <strong>{label}</strong>
-                        <small>
-                          {(!selectedIdle && stopPeriod(point)) || formatEventTime(point.timestamp)}
-                          {" · "}
-                          {detail}
-                        </small>
-                        <small className="history-coords">
-                          {point.latitude.toFixed(5)}, {point.longitude.toFixed(5)}
-                        </small>
-                      </button>
-                    </div>
-                  );
-                })
-              ) : (
-                <div className="history-empty-copy">
-                  Sem eventos de parada neste percurso. Reproduza a rota no mapa ou aguarde o
-                  carregamento do dia.
-                </div>
-              )}
-            </div>
+            <DayHistory entries={historyEntries} workday={workday} idle={selectedIdle} distanceKm={selectedVehicle.distanceTodayKm} route={playbackRoute} hotels={hotels} onOpen={showHistoryPoint} />
           </>
         ) : (
           <div className="analytics-block">

@@ -1,4 +1,5 @@
 import { useEffect, useRef, type CSSProperties } from "react";
+import { historyDuration } from "../map/day-history";
 import "./playback-points.css";
 
 interface Point {
@@ -10,7 +11,6 @@ interface Point {
 }
 
 const clock = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Fortaleza" });
-const duration = (minutes: number) => (minutes < 60 ? `${Math.round(minutes)} min` : `${(minutes / 60).toFixed(1)} h`);
 
 /** Os momentos marcados sobre a barra de progresso. */
 export function ScrubMarks({ points }: { points: ReadonlyArray<{ key: string; at: number }> }) {
@@ -42,7 +42,7 @@ export function PlaybackPoints<P extends Point>({ points, current, onPick }: { p
           <button type="button" aria-current={index === current ? "step" : undefined} onClick={() => onPick(point)}>
             <time>{clock.format(point.timestamp)}</time>
             <span>{point.title}</span>
-            {point.minutes >= 1 ? <small>{duration(point.minutes)}</small> : null}
+            {point.minutes >= 1 ? <small>{historyDuration(point.minutes)}</small> : null}
           </button>
         </li>
       ))}
