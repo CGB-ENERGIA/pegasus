@@ -73,7 +73,7 @@ import { DayHistory } from "./components/DayHistory";
 import { IDLE_TRACE, loadTrace, traceNotice, type DayTrace, type TraceState } from "./map/trace-load";
 import { OdometerSuspects, type OdometerSuspect } from "./components/OdometerSuspects";
 import { describeSelection, filterBySelection, toggleSelection } from "./map/group-selection";
-import { keepsSelection, withOpened } from "./map/open-vehicle";
+import { followVehicle, keepsSelection, withOpened } from "./map/open-vehicle";
 import { liveAvailableFrom, nextSelection, vehicleTitle } from "./map/live-state";
 import {
   applyTeamFilters,
@@ -353,9 +353,6 @@ export default function App() {
   const [mapMaximized, setMapMaximized] = useState(initialView.mapMaximized);
   const [summaryMinimized, setSummaryMinimized] = useState(initialView.summaryMinimized);
   const [summaryPage, setSummaryPage] = useState(0);
-  useEffect(() => {
-    setSummaryPage(0);
-  }, [selectedId]);
   const [basemap, setBasemap] = useState<BasemapId>(initialView.basemap);
   const { theme, toggle: toggleTheme } = useTheme();
   const [fuelStations, setFuelStations] = useState<FuelStation[]>([]);
@@ -416,6 +413,14 @@ export default function App() {
     });
   }, [selectedId, selectedDay, counterFocus, sideMenuOpen, lunchLayer, showFuelStations, showHotels, showBases, showShortStops, showPlan, basemap, statusFilters, includeMotos, includeGroups, groupSelection, compare, isCompact, initialView.sidebarOpen, sidebarOpen, activeSection, alertsView, analysisScope, analysisFrom, analysisTo, analysisMonth, timeRange, mapMaximized, summaryMinimized]);
 
+  /** Veículo que outra página mandou abrir: aparece mesmo escondido pelos filtros. */
+  const [askedId, setAskedId] = useState<string | null>(null);
+  /** O carro que o usuário deixou aberto, para achá-lo de novo na lista de outro dia. */
+  const followed = useRef<Pick<Vehicle, "id" | "imei" | "plate"> | null>(null);
+  const closeVehicle = () => {
+    followed.current = null;
+    setSelectedId(null);
+  };
   const loadDashboard = useCallback(
     async (background = false, day = selectedDay) => {
       background ? setRefreshing(true) : setLoading(true);
@@ -430,7 +435,11 @@ export default function App() {
         setData(dashboard);
         if (liveAvailableFrom(dashboard)) setLiveAvailable(true);
         if (dashboard.selectedDay) setSelectedDay(dashboard.selectedDay);
-        setSelectedId((current) => nextSelection(current, dashboard.vehicles, dashboard.source));
+        // Ao trocar de dia o carro aberto continua aberto, mesmo com outro id.
+        const opened = followed.current;
+        const same = background ? null : followVehicle(opened, dashboard.vehicles);
+        setSelectedId((current) => same ?? nextSelection(current, dashboard.vehicles, dashboard.source));
+        if (same) setAskedId((asked) => (asked !== null && asked === opened?.id ? same : asked));
         setError(null);
       } catch (reason) {
         setError(reason instanceof Error ? reason.message : "Não foi possível carregar a operação.");
@@ -468,7 +477,7 @@ export default function App() {
   const startCompare = (selection: CompareSelection) => {
     compareHidden.reset();
     setCompare(selection);
-    setSelectedId(null);
+    closeVehicle();
     setHistoryOpen(false);
     setTeamPanelOpen(false);
     setActiveSection("operacao");
@@ -744,9 +753,14 @@ export default function App() {
     return () => window.cancelAnimationFrame(frame);
   }, [playing, playbackRoute]);
 
-  /** Veículo que outra página mandou abrir: aparece mesmo escondido pelos filtros do mapa. */
-  const [askedId, setAskedId] = useState<string | null>(null);
   const selectedVehicle = data.vehicles.find((vehicle) => vehicle.id === selectedId) ?? null;
+  useEffect(() => {
+    if (!selectedVehicle) return;
+    const { id, imei, plate } = selectedVehicle;
+    // Outro carro começa na primeira página do cartão; o mesmo, em outro dia, continua na que estava.
+    if (followed.current?.plate !== plate) setSummaryPage(0);
+    followed.current = { id, imei, plate };
+  }, [selectedVehicle]);
   const selectedIdle = Boolean(selectedVehicle && !vehicleMoved(selectedVehicle));
 
   const registryReady = teamsConfigured || data.vehicles.some((vehicle) => vehicle.team);
@@ -2592,7 +2606,7 @@ export default function App() {
                       onClick={() => {
                         setPlaying(false);
                         setSummaryMinimized(false);
-                        setSelectedId(null);
+                        closeVehicle();
                       }}
                       aria-label="Fechar detalhe do veículo"
                     >
@@ -2810,7 +2824,7 @@ export default function App() {
           onToggleSelection={(key) => {
             setGroupSelection((current) => toggleSelection(current, key, baseVehicles));
             // Com um veículo aberto o mapa mostra só ele; ao marcar um grupo, volta a mostrar o grupo.
-            setSelectedId(null);
+            closeVehicle();
           }}
           selectedId={selectedId}
           forceOpen={search.trim() !== "" || !isAllStatusSelected(statusFilters)}
