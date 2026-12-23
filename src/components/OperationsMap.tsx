@@ -1495,6 +1495,8 @@ export function OperationsMap({
   /** Percurso e paradas desenhados agora, para o balão do ponto clicado. */
   const tracedRef = useRef<{ stops: StopPoint[]; route: Coordinate[] }>({ stops: [], route: [] });
   const pointPopupRef = useRef<maplibregl.Popup | null>(null);
+  /** Quando a janela do ponto abriu: o clique também move a reprodução, e isso não pode fechá-la. */
+  const pointOpenedAt = useRef(-Infinity);
   const swirlsRef = useRef<Array<[number, number]>>([]);
   const selectedIdRef = useRef(selectedId);
   selectedIdRef.current = selectedId;
@@ -1945,6 +1947,7 @@ export function OperationsMap({
       pointPopupRef.current = pinned;
       /** Abre a janela do ponto e, se ela não couber entre os filtros e o cartão do veículo, move o mapa. */
       const openPoint = (place: [number, number], html: string) => {
+        pointOpenedAt.current = performance.now();
         pinned.setLngLat(place).setHTML(html).addTo(map);
         const area = map.getContainer().getBoundingClientRect();
         const page = map.getContainer().closest(".map-area");
@@ -2651,6 +2654,11 @@ export function OperationsMap({
   useEffect(() => {
     pointPopupRef.current?.remove();
   }, [selectedId, day, playing, compare]);
+
+  // Pulou para outro momento pela lista ou pela barra: a janela aberta já não é de onde o carro está.
+  useEffect(() => {
+    if (performance.now() - pointOpenedAt.current > 500) pointPopupRef.current?.remove();
+  }, [playbackProgress]);
 
   // Programação do SGPO: a região (raio) de cada obra; com um veículo escolhido, só a dele.
   useEffect(() => {
