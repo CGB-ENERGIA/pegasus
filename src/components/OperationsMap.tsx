@@ -2602,7 +2602,9 @@ export function OperationsMap({
     );
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const wide = window.innerWidth > 900;
-    const padding = focus.beside ? { top: 90, left: 60, right: wide ? 400 : 60, bottom: wide ? 60 : Math.round(map.getContainer().clientHeight * 0.5) } : 90;
+    const below = wide ? 60 : Math.round(map.getContainer().clientHeight * 0.5);
+    // A obra vem com o veículo e com o nome escrito: precisa de folga dos filtros, em cima, e do cartão, ao lado.
+    const padding = !focus.beside ? 90 : focus.close ? { top: 90, left: 60, right: wide ? 400 : 60, bottom: below } : { top: wide ? 150 : 100, left: wide ? 120 : 60, right: wide ? 490 : 60, bottom: below };
     map.fitBounds(bounds, { padding, maxZoom: focus.close ? 14.5 : 12.5, duration: reducedMotion ? 0 : 600 });
     // Ponto escolhido por alguém: o mapa fica nele.
     userMovedMap.current = true;

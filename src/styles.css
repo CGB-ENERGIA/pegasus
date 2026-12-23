@@ -2483,6 +2483,12 @@ button {
   white-space: nowrap;
 }
 
+.plan-main b svg {
+  margin-left: 5px;
+  color: var(--accent-text);
+  vertical-align: -1px;
+}
+
 .plan-main small {
   color: var(--chalk-muted);
   font-size: 11px;

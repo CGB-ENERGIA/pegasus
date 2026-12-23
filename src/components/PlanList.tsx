@@ -1,3 +1,4 @@
+import { MapPin } from "lucide-react";
 import type { PlannedWork, TeamPlan } from "../types";
 
 const STATUS_LABEL: Record<string, string> = {
@@ -19,6 +20,9 @@ function summary(works: PlannedWork[]) {
   const total = `${works.length} ${works.length === 1 ? "obra" : "obras"}`;
   return done ? `${total}, ${done} ${done === 1 ? "concluída" : "concluídas"}` : total;
 }
+
+/** Como a obra escolhida é chamada no mapa. */
+export const workLabel = (work: Pick<PlannedWork, "city" | "suspect">) => `${work.city ?? "Obra"}${work.suspect ? " (local suspeito)" : ""}`;
 
 interface PlanListProps {
   team: TeamPlan | null;
@@ -43,7 +47,8 @@ export function PlanList({ team, stale, selectedId = null, onSelect, selectedDis
       {team?.works.length ? (
         <ol>
           {team.works.map((work) => {
-            const mappable = !work.suspect && work.latitude !== null && work.longitude !== null && Boolean(onSelect);
+            // A suspeita também abre: ver onde ela caiu é o que ajuda a corrigir o cadastro.
+            const mappable = work.latitude !== null && work.longitude !== null && Boolean(onSelect);
             const active = selectedId === work.id;
             const content = (
               <>
@@ -51,7 +56,10 @@ export function PlanList({ team, stale, selectedId = null, onSelect, selectedDis
                   {work.order}
                 </span>
                 <span className="plan-main">
-                  <b>{work.city ?? "Obra programada"}</b>
+                  <b>
+                    {work.city ?? "Obra programada"}
+                    {mappable ? <MapPin size={12} aria-hidden="true" /> : null}
+                  </b>
                   <small>
                     {work.time ?? "sem horário"}
                     {work.latitude === null ? " · sem localização" : ""}
