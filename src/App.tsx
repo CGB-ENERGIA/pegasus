@@ -61,6 +61,8 @@ import { syncErrorDetail } from "./map/sync-detail";
 import { summaryPages } from "./map/summary-pages";
 import { historyTimeline, numberStops, type TimelineItem } from "./map/history-timeline";
 import { shortStops } from "./map/short-stops";
+import { useTodayStops } from "./components/useTodayStops";
+import { estimateLocations, isLostEme, needsEstimate } from "./map/plan-estimate";
 import { lastSignal, markLastSignal, splitSilence, timelineEntries } from "./map/last-signal";
 import { chooseKm } from "./map/travel";
 import { signalAge } from "./map/signal-age";
@@ -206,6 +208,7 @@ function relativeTime(timestamp: number) {
 
 const NO_BASES: typeof BASES = [];
 const NO_STOPS: StopPoint[] = [];
+const NO_TEAMS: DayPlan["teams"] = [];
 const NO_VEHICLES: Vehicle[] = [];
 
 function formatClock(timestamp: number) {
@@ -872,6 +875,23 @@ export default function App() {
       route: playbackRoute.length >= 2 ? playbackRoute : selectedVehicle?.route ?? []
     }));
   }, [fuelStations, hotels, planDay, planDayKey, playbackRoute, playbackStops, selectedId, selectedIdle, selectedPlateRefills, selectedVehicle]);
+
+  /** Ao vivo, os veículos com EME sem local, cujas paradas de hoje o painel não traz. */
+  const emeVehicles = useMemo(
+    () => (planDay?.day === planDayKey ? planDay.teams.flatMap((team) => (team.vehicleId && team.works.some(needsEstimate) ? [team.vehicleId] : [])) : []),
+    [planDay, planDayKey]
+  );
+  const todayStops = useTodayStops(emeVehicles, isLiveView && !selectedDay && showPlan);
+  /** As paradas do dia de um veículo que não está aberto, com o que se sabe do lugar de cada uma. */
+  const dayStopsOf = useCallback(
+    (vehicle: Vehicle) => {
+      const trace = vehicle.stops?.length ? { route: vehicle.route, stops: vehicle.stops } : todayStops.get(vehicle.id);
+      if (!trace || !vehicleMoved(vehicle)) return NO_STOPS;
+      const places = annotateStopsWithBases(annotateStopsWithHotels(annotateStopsWithFuel(trace.stops, fuelStations), hotels), vehicle.team?.base);
+      return markWorkday(places, { day: planDayKey, now: Date.now(), moved: true, route: trace.route }).stops;
+    },
+    [fuelStations, hotels, planDayKey, todayStops]
+  );
 
   /** Paradas de 5 a 14 min no caminho: ficam à parte, sem número e fora das contas de parada. */
   const briefStops = useMemo(() => {
@@ -1869,9 +1889,20 @@ export default function App() {
   }, [data.vehicles, mileage, selectedId]);
 
   /** Programação do SGPO da equipe do veículo selecionado. */
+  /** As equipes do dia com o local estimado das EMEs que o SGPO manda sem ele; só para o mapa e o cartão. */
+  const planTeams = useMemo(() => {
+    const teams = planDay?.teams ?? [];
+    if (planDay?.day !== planDayKey) return teams;
+    return teams.map((team) => {
+      if (!team.vehicleId || !team.works.some(isLostEme)) return team;
+      const vehicle = data.vehicles.find((item) => item.id === team.vehicleId);
+      const stops = !vehicle ? NO_STOPS : vehicle.id === selectedId ? journeyPoints : dayStopsOf(vehicle);
+      return { ...team, works: estimateLocations(team.works, stops) };
+    });
+  }, [data.vehicles, dayStopsOf, journeyPoints, planDay, planDayKey, selectedId]);
   const selectedTeamPlan = useMemo(
-    () => planDay?.teams.find((team) => team.vehicleId !== null && team.vehicleId === selectedId) ?? null,
-    [planDay, selectedId]
+    () => planTeams.find((team) => team.vehicleId !== null && team.vehicleId === selectedId) ?? null,
+    [planTeams, selectedId]
   );
 
   // Obra da programação escolhida na lista: marca o local no mapa e mede a distância até o trajeto.
@@ -2407,7 +2438,7 @@ export default function App() {
                   fuelStations={showFuelStations ? fuelStations : []}
                   hotels={showHotels || compare ? hotels : []}
                   bases={showBases || compare ? BASES : NO_BASES}
-                  plan={showPlan && !compare ? (planDay?.teams ?? []) : []}
+                  plan={showPlan && !compare ? planTeams : NO_TEAMS}
                   compare={compareMap}
                   onCompareStop={(stopDay, at) => showMoment(compareData.days.find((item) => item.day === stopDay)?.stops.find((stop) => stop.at === at) ?? null)}
                   onPickStop={pickMapStop}

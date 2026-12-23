@@ -2374,6 +2374,16 @@ button {
   font-size: 12px;
 }
 
+.plan-details .plan-estimated {
+  margin: 0 0 6px;
+  color: var(--chalk-muted);
+  line-height: 1.4;
+}
+
+.plan-estimated b {
+  color: var(--chalk);
+}
+
 .plan-details dl {
   display: grid;
   gap: 4px;

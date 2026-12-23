@@ -1,4 +1,5 @@
 import { ExternalLink, MapPin } from "lucide-react";
+import { historyDuration } from "../map/day-history";
 import { workInfo } from "../map/work-info";
 import type { PlannedWork, TeamPlan } from "../types";
 
@@ -25,7 +26,10 @@ function summary(all: PlannedWork[]) {
 }
 
 /** Como a obra escolhida é chamada no mapa. */
-export const workLabel = (work: Pick<PlannedWork, "city" | "suspect">) => `${work.city ?? "Obra"}${work.suspect ? " (local suspeito)" : ""}`;
+export const workLabel = (work: Pick<PlannedWork, "city" | "suspect" | "estimated">) => `${work.city ?? "Obra"}${work.suspect ? " (local suspeito)" : work.estimated ? " (local estimado)" : ""}`;
+
+/** Mais longe que isto da cidade da obra, o ponto estimado pode não ser o dela. */
+const FAR_FROM_CITY_KM = 30;
 
 interface PlanListProps {
   team: TeamPlan | null;
@@ -69,13 +73,13 @@ export function PlanList({ team, stale, selectedId = null, onSelect, selectedDis
                   {info.dayOff ? null : (
                     <small>
                       {work.time ?? "sem horário"}
-                      {work.latitude === null ? " · sem localização" : ""}
+                      {work.latitude === null ? " · sem localização" : work.estimated ? " · local estimado" : ""}
                     </small>
                   )}
                   {work.suspect ? (
                     <small className="plan-suspect">Localização suspeita: longe das outras obras do município. Conferir no SGPO.</small>
                   ) : null}
-                  {active && selectedDistanceKm !== null ? (
+                  {active && selectedDistanceKm !== null && !work.estimated ? (
                     <small className="plan-distance">
                       {selectedDistanceKm < 0.05 ? "No trajeto do veículo" : `${selectedDistanceKm.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} km do trajeto do veículo`}
                     </small>
@@ -101,6 +105,12 @@ export function PlanList({ team, stale, selectedId = null, onSelect, selectedDis
                 )}
                 {rows.length || (active && mappable) ? (
                   <div className="plan-details">
+                    {active && work.estimated ? (
+                      <p className="plan-estimated">
+                        Onde o carro mais ficou parado: <b>{historyDuration(work.estimated.minutes)}</b>
+                        {work.city && work.estimated.cityKm !== null && work.estimated.cityKm > FAR_FROM_CITY_KM ? `, a ${Math.round(work.estimated.cityKm)} km de ${work.city}` : ""}. O SGPO não informa o local.
+                      </p>
+                    ) : null}
                     <dl>
                       {rows.map(([label, value]) => (
                         <div key={label}>

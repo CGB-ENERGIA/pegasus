@@ -64,6 +64,7 @@ export function planFeatures(teams: TeamPlan[], vehicleIds: ReadonlySet<string>,
         note: work.note ?? "",
         team: team.prefix,
         selected: selectedId ? 1 : 0,
+        estimated: work.estimated ? 1 : 0,
         latitude,
         longitude,
         reach
