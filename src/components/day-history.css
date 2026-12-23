@@ -158,7 +158,12 @@
   vertical-align: -1px;
 }
 
+.day-history__place b small {
+  font-weight: 400;
+}
+
 .day-history__place b {
+  text-align: right;
   font-size: 14px;
   font-weight: 650;
   line-height: 20px;

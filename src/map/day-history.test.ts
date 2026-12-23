@@ -135,6 +135,32 @@ test("o que rodou antes e depois da jornada é contado à parte", () => {
   expect(build().outsideKm).toBe(0);
 });
 
+test("cada parada diz até quando o veículo ficou", () => {
+  const [start, first, , third] = places(build().rows);
+  expect([start.stay, first.stay, third.stay]).toEqual([null, "parado até 09:50", "parado até 18:53"]);
+  expect(places(build({ entries: [event("stop", point("stop", "12:00", 107, { meal: true }), 1)] }).rows)[0].stay).toBe("parado até 13:47");
+});
+
+test("ainda parado no mesmo lugar na última notícia: a parada continua, não vira deslocamento", () => {
+  // SNX2B54 em 23/12: chegou 09:37, trajeto registrado até 11:22 e última posição 11:52, no mesmo ponto.
+  const stop = point("stop", "09:37", 105);
+  const signal = { latitude: stop.latitude, longitude: stop.longitude, timestamp: at("11:52"), speed: 0, silent: false };
+  const open = { start: at("07:50"), end: null, minutes: 250 };
+  const day = build({ entries: [event("start", point("start", "07:50")), leg("07:50", "09:37", 40), event("stop", stop, 1), { kind: "signal", signal }], workday: open, now: at("12:00") });
+  expect(places(day.rows)).toHaveLength(2);
+  expect(places(day.rows)[1]).toMatchObject({ duration: "2h15", stay: "ainda parado às 11:52" });
+  expect(day.parked).toEqual({ minutes: 135, count: 1 });
+  expect(day.bar).toEqual([{ tone: "moving", minutes: 107 }, { tone: "field", minutes: 135 }]);
+  // Longe da parada, ou andando, é outra notícia.
+  for (const other of [{ ...signal, latitude: -4.4 }, { ...signal, speed: 30 }]) {
+    expect(places(build({ entries: [event("stop", stop, 1), { kind: "signal", signal: other }], workday: open, now: at("12:00") }).rows)).toHaveLength(2);
+  }
+  // Rastreador mudo: a parada vai até o último sinal, e o silêncio continua avisado.
+  const mute = build({ entries: [event("stop", stop, 1), { kind: "signal", signal: { ...signal, silent: true } }], workday: open, now: at("14:00") });
+  expect(places(mute.rows).map((row) => [row.duration, row.silent])).toEqual([["2h15", false], [null, true]]);
+  expect(mute.bar).toEqual([{ tone: "field", minutes: 135 }, { tone: "silent", minutes: 128 }]);
+});
+
 test("dia parado não tem barra, e diz que não houve movimento", () => {
   const day = build({ idle: true, workday: null, entries: [event("other", point("stop", "00:00", 900, { baseName: "Base Bacabal" }))] });
   expect(day.bar).toEqual([]);

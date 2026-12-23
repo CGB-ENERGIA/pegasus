@@ -15,6 +15,8 @@ export interface HistoryPlace {
   title: string;
   note: string;
   duration: string | null;
+  /** "parado até 08:42", ou "ainda parado às 11:52" na última notícia do veículo. */
+  stay: string | null;
   tone: HistoryTone;
   /** O rastreador parou de enviar aqui. */
   silent: boolean;
@@ -74,6 +76,9 @@ interface Input {
 const MIN = 60_000;
 /** Mais rápido que isto não é estrada: ou a posição ou o horário está errado. */
 const MAX_TRIP_KMH = 130;
+/** Até aqui, e sem velocidade, a última posição ainda é a da parada. */
+const SAME_STOP_M = 300;
+const STOPPED_KMH = 5;
 
 export const historyDuration = (minutes: number) => (minutes < 60 ? `${Math.round(minutes)} min` : formatWorkdayDuration(Math.round(minutes)));
 const distance = (meters: number) => (meters < 1000 ? `${Math.round(meters)} m` : `${(meters / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} km`);
@@ -182,10 +187,27 @@ export function dayHistory({ entries, workday, idle, now, names, route = [], tim
     }
     if (entry.kind === "signal") {
       const { signal } = entry;
-      travel(signal);
+      const last = rows[rows.length - 1];
+      const parking = last?.kind === "place" && last.stop.kind === "stop" && last.tone !== "meal" && last.tone !== "rest" ? last : null;
+      const still =
+        parking !== null && !leg && !lostMeters && signal.speed < STOPPED_KMH && left !== null && signal.timestamp > left &&
+        distanceMeters(parking.stop.latitude, parking.stop.longitude, signal.latitude, signal.longitude) <= SAME_STOP_M;
+      if (parking && still) {
+        // O trajeto registrado termina antes da última posição: o veículo continuou no mesmo lugar.
+        const minutes = Math.round((signal.timestamp - parking.stop.timestamp) / MIN);
+        const more = minutes - bar[bar.length - 1].minutes;
+        parking.duration = historyDuration(minutes);
+        parking.stay = `ainda parado às ${clock.format(signal.timestamp)}`;
+        bar[bar.length - 1].minutes = minutes;
+        parked = { ...parked, minutes: parked.minutes + more };
+        if (!signal.silent) {
+          left = null;
+          continue;
+        }
+      } else travel(signal);
       const stop: StopPoint = { index: 0, kind: "end", latitude: signal.latitude, longitude: signal.longitude, timestamp: signal.timestamp, durationMinutes: 0, label: "", title: "", lastSignal: true };
       rows.push({
-        kind: "place", key: "signal", time: clock.format(signal.timestamp), title: names.base(stop) ?? whereOf(stop), note: signalNote(signal), duration: null,
+        kind: "place", key: "signal", time: clock.format(signal.timestamp), title: names.base(stop) ?? whereOf(stop), note: signalNote(signal), duration: null, stay: null,
         tone: signal.silent ? "silent" : "edge", silent: signal.silent, stop
       });
       const mute = Math.round((now - signal.timestamp) / MIN);
@@ -218,7 +240,7 @@ export function dayHistory({ entries, workday, idle, now, names, route = [], tim
     const minutes = role === "start" || role === "end" ? 0 : Math.max(0, point.durationMinutes);
     rows.push({
       kind: "place", key: `${role}-${point.index}-${point.timestamp}`, time: clock.format(point.timestamp), title, note: noteOf(point, role, number),
-      duration: minutes > 0 && !idle ? historyDuration(minutes) : null, tone, silent: false, stop: point
+      duration: minutes > 0 && !idle ? historyDuration(minutes) : null, stay: minutes > 0 && !idle ? `parado até ${clock.format(point.timestamp + minutes * MIN)}` : null, tone, silent: false, stop: point
     });
     if (minutes > 0) {
       bar.push({ tone, minutes });

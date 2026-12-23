@@ -139,7 +139,12 @@ export function DayHistory({ entries, workday, idle: still, distanceKm, route, h
                     </small>
                     {row.silent ? <small className="day-history__silent">O rastreador parou de enviar. Não dá para saber o que o veículo fez depois disso.</small> : null}
                   </span>
-                  {row.duration ? <b>{row.duration}</b> : null}
+                  {row.duration ? (
+                    <b>
+                      {row.duration}
+                      {row.stay ? <small>{row.stay}</small> : null}
+                    </b>
+                  ) : null}
                 </button>
               </li>
             )
