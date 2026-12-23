@@ -40,6 +40,8 @@ interface OperationsMapProps {
   onSelect: (id: string) => void;
   playbackRoute?: Coordinate[];
   playbackStops?: StopPoint[];
+  /** Paradas de 5 a 14 min no caminho: bolinhas cinza, sem número. */
+  briefStops?: StopPoint[];
   playbackProgress?: number;
   playbackProgressRef?: MutableRefObject<number>;
   playing?: boolean;
@@ -70,6 +72,8 @@ interface OperationsMapProps {
   /** Dia do histórico mostrado; null no ao vivo. */
   day?: string | null;
 }
+
+const NO_BRIEF_STOPS: StopPoint[] = [];
 
 function validCoordinate(latitude: number, longitude: number) {
   return (
@@ -683,6 +687,7 @@ async function installOperationalLayers(map: Map, surface: () => MapSurface) {
     "bases",
     "base-areas",
     "base-stops",
+    "brief-stops",
     "plan-areas",
     "plan-swirls",
     "plan-points",
@@ -1109,6 +1114,19 @@ async function installOperationalLayers(map: Map, surface: () => MapSurface) {
     },
     paint: { "text-color": "#f3ead8", "text-halo-color": "#121010", "text-halo-width": 1.6 }
   });
+  // Paradas curtas: menores e sem número, por baixo dos pontos do dia.
+  add({
+    id: "brief-stop-dots",
+    type: "circle",
+    source: "brief-stops",
+    paint: { "circle-radius": 5, "circle-color": "#a39b9d", "circle-stroke-width": 1.5, "circle-stroke-color": "#f5f4f4" }
+  });
+  add({
+    id: "brief-stop-hit",
+    type: "circle",
+    source: "brief-stops",
+    paint: { "circle-radius": 14, "circle-opacity": 0 }
+  });
   add({
     id: "stop-halos",
     type: "circle",
@@ -1482,6 +1500,7 @@ export function OperationsMap({
   lunchTrips = [],
   compare = null,
   onCompareStop,
+  briefStops = NO_BRIEF_STOPS,
   onPickStop,
   fitKey,
   focus = null,
@@ -1492,6 +1511,7 @@ export function OperationsMap({
   const onSelectRef = useRef(onSelect);
   const onCompareStopRef = useRef(onCompareStop);
   const onPickStopRef = useRef(onPickStop);
+  const briefStopsRef = useRef(briefStops);
   /** Percurso e paradas desenhados agora, para o balão do ponto clicado. */
   const tracedRef = useRef<{ stops: StopPoint[]; route: Coordinate[] }>({ stops: [], route: [] });
   const pointPopupRef = useRef<maplibregl.Popup | null>(null);
@@ -1615,6 +1635,7 @@ export function OperationsMap({
   onSelectRef.current = onSelect;
   onCompareStopRef.current = onCompareStop;
   onPickStopRef.current = onPickStop;
+  briefStopsRef.current = briefStops;
 
   const markLayersReady = () => {
     refreshDataRef.current();
@@ -1918,7 +1939,7 @@ export function OperationsMap({
       });
       map.on("mousemove", "plan-areas", (event) => {
         // Com a janela de um ponto aberta, ou em cima de um ponto, a obra não disputa o lugar.
-        if (pointPopupRef.current?.isOpen() || map.queryRenderedFeatures(event.point, { layers: ["stop-hit"] }).length) {
+        if (pointPopupRef.current?.isOpen() || map.queryRenderedFeatures(event.point, { layers: ["stop-hit", "brief-stop-hit"] }).length) {
           planPopup.remove();
           return;
         }
@@ -1972,7 +1993,7 @@ export function OperationsMap({
       };
       // Fecha só ao clicar fora dos pontos: com `closeOnClick`, o clique que abre o próximo também o fecharia.
       map.on("click", (event) => {
-        if (pinned.isOpen() && !map.queryRenderedFeatures(event.point, { layers: ["stop-hit", "base-stop-dots"] }).length) pinned.remove();
+        if (pinned.isOpen() && !map.queryRenderedFeatures(event.point, { layers: ["stop-hit", "base-stop-dots", "brief-stop-hit"] }).length) pinned.remove();
       });
       map.on("mousemove", "base-stop-dots", (event) => {
         const feature = event.features?.[0];
@@ -2033,6 +2054,33 @@ export function OperationsMap({
         hoverPopup.remove();
         openPoint(picked.place, pointsHtml(picked.stops));
         onPickStopRef.current?.(picked.stops[0]);
+      });
+      /** Parada curta sob o ponteiro; um ponto do dia ou outro veículo por cima ganha o clique. */
+      const briefAt = (event: maplibregl.MapLayerMouseEvent) => {
+        if (map.queryRenderedFeatures(event.point, { layers: ["stop-hit", "base-stop-dots"] }).length) return null;
+        const other = map.queryRenderedFeatures(event.point, { layers: ["vehicle-points"] })[0]?.properties?.id;
+        if (typeof other === "string" && other !== selectedIdRef.current) return null;
+        const hits = new Set((event.features ?? []).map((feature) => Number(feature.properties?.at)));
+        const off = (stop: StopPoint) => {
+          const spot = map.project([stop.longitude, stop.latitude]);
+          return Math.hypot(spot.x - event.point.x, spot.y - event.point.y);
+        };
+        return briefStopsRef.current.filter((stop) => hits.has(stop.timestamp)).sort((a, b) => off(a) - off(b))[0] ?? null;
+      };
+      map.on("mousemove", "brief-stop-hit", (event) => {
+        if (!briefAt(event)) return;
+        map.getCanvas().style.cursor = "pointer";
+        hoverPopup.remove();
+      });
+      map.on("mouseleave", "brief-stop-hit", () => {
+        map.getCanvas().style.cursor = "";
+      });
+      map.on("click", "brief-stop-hit", (event) => {
+        const stop = briefAt(event);
+        if (!stop) return;
+        hoverPopup.remove();
+        openPoint([stop.longitude, stop.latitude], pointsHtml([stop]));
+        onPickStopRef.current?.(stop);
       });
       map.on("mousemove", "base-areas", (event) => {
         // Em cima de um ponto valem os detalhes daquela parada, não o resumo da base.
@@ -2621,6 +2669,17 @@ export function OperationsMap({
     // Ponto escolhido por alguém: o mapa fica nele.
     userMovedMap.current = true;
   }, [focus?.latitude, focus?.longitude, focus?.label, focus?.close, focus?.beside, focus?.key, selectedId, layersEpoch]);
+
+  useEffect(() => {
+    (mapRef.current?.getSource("brief-stops") as GeoJSONSource | undefined)?.setData({
+      type: "FeatureCollection",
+      features: (selectedId ? briefStops : []).map((stop) => ({
+        type: "Feature" as const,
+        properties: { at: stop.timestamp },
+        geometry: { type: "Point" as const, coordinates: [stop.longitude, stop.latitude] }
+      }))
+    });
+  }, [briefStops, selectedId, layersEpoch]);
 
   useEffect(() => {
     const map = mapRef.current;

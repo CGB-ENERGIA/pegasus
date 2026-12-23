@@ -25,6 +25,7 @@ import {
   Settings,
   UserCog,
   Users,
+  Timer,
   Warehouse,
   X,
   Car,
@@ -59,6 +60,7 @@ import { annotateStopsWithPlan } from "./map/plan-stops";
 import { syncErrorDetail } from "./map/sync-detail";
 import { summaryPages } from "./map/summary-pages";
 import { historyTimeline, numberStops, type TimelineItem } from "./map/history-timeline";
+import { shortStops } from "./map/short-stops";
 import { lastSignal, markLastSignal, splitSilence, timelineEntries } from "./map/last-signal";
 import { chooseKm } from "./map/travel";
 import { signalAge } from "./map/signal-age";
@@ -203,6 +205,7 @@ function relativeTime(timestamp: number) {
 }
 
 const NO_BASES: typeof BASES = [];
+const NO_STOPS: StopPoint[] = [];
 const NO_VEHICLES: Vehicle[] = [];
 
 function formatClock(timestamp: number) {
@@ -359,6 +362,7 @@ export default function App() {
   const [hotelsReady, setHotelsReady] = useState(false);
   const [showHotels, setShowHotels] = useState(initialView.showHotels);
   const [showBases, setShowBases] = useState(initialView.showBases);
+  const [showShortStops, setShowShortStops] = useState(initialView.showShortStops);
   const [showPlan, setShowPlan] = useState(initialView.planLayer);
   const [planDay, setPlanDay] = useState<DayPlan | null>(null);
   const [deviationRows, setDeviationRows] = useState<
@@ -387,6 +391,7 @@ export default function App() {
       showFuelStations,
       showHotels,
       showBases,
+      showShortStops,
       planLayer: showPlan,
       basemap,
       statusFilters,
@@ -406,7 +411,7 @@ export default function App() {
       mapMaximized,
       summaryMinimized
     });
-  }, [selectedId, selectedDay, counterFocus, sideMenuOpen, lunchLayer, showFuelStations, showHotels, showBases, showPlan, basemap, statusFilters, includeMotos, includeGroups, groupSelection, compare, isCompact, initialView.sidebarOpen, sidebarOpen, activeSection, alertsView, analysisScope, analysisFrom, analysisTo, analysisMonth, timeRange, mapMaximized, summaryMinimized]);
+  }, [selectedId, selectedDay, counterFocus, sideMenuOpen, lunchLayer, showFuelStations, showHotels, showBases, showShortStops, showPlan, basemap, statusFilters, includeMotos, includeGroups, groupSelection, compare, isCompact, initialView.sidebarOpen, sidebarOpen, activeSection, alertsView, analysisScope, analysisFrom, analysisTo, analysisMonth, timeRange, mapMaximized, summaryMinimized]);
 
   const loadDashboard = useCallback(
     async (background = false, day = selectedDay) => {
@@ -859,6 +864,12 @@ export default function App() {
       route: playbackRoute.length >= 2 ? playbackRoute : selectedVehicle?.route ?? []
     }));
   }, [fuelStations, hotels, planDay, planDayKey, playbackRoute, playbackStops, selectedId, selectedIdle, selectedPlateRefills, selectedVehicle]);
+
+  /** Paradas de 5 a 14 min no caminho: ficam à parte, sem número e fora das contas de parada. */
+  const briefStops = useMemo(() => {
+    if (!selectedVehicle || selectedIdle || playbackRoute.length < 2) return NO_STOPS;
+    return annotateStopsWithBases(annotateStopsWithFuel(shortStops(playbackRoute, journeyPoints, workday), fuelStations), selectedVehicle.team?.base);
+  }, [fuelStations, journeyPoints, playbackRoute, selectedIdle, selectedVehicle, workday]);
 
   const fuelStops = useMemo(
     () => journeyPoints.filter((point) => point.isFuelStop && !point.rest && !point.meal),
@@ -2323,6 +2334,7 @@ export default function App() {
                   <LayerToggle icon={<Fuel size={15} aria-hidden="true" />} label="Postos" on={showFuelStations} onToggle={() => setShowFuelStations((value) => !value)} />
                   <LayerToggle icon={<Warehouse size={15} aria-hidden="true" />} label="Bases" on={showBases} onToggle={() => setShowBases((value) => !value)} />
                   <LayerToggle icon={<BedDouble size={15} aria-hidden="true" />} label="Hotéis" on={showHotels} onToggle={() => setShowHotels((value) => !value)} />
+                  <LayerToggle icon={<Timer size={15} aria-hidden="true" />} label="Paradas curtas" on={showShortStops} onToggle={() => setShowShortStops((value) => !value)} />
                 </div>
                 <button
                   className="compact-button"
@@ -2377,6 +2389,7 @@ export default function App() {
                   onSelect={selectVehicle}
                   playbackRoute={playbackRoute}
                   playbackStops={journeyPoints}
+                  briefStops={showShortStops && !compare ? briefStops : NO_STOPS}
                   playbackProgress={playbackProgress}
                   playbackProgressRef={playbackProgressRef}
                   playing={playing}
@@ -2847,7 +2860,7 @@ export default function App() {
         </div>
         {selectedVehicle ? (
           <>
-            <DayHistory entries={historyEntries} workday={workday} idle={selectedIdle} distanceKm={selectedVehicle.distanceTodayKm} route={playbackRoute} hotels={hotels} onOpen={showHistoryPoint} />
+            <DayHistory entries={historyEntries} workday={workday} idle={selectedIdle} distanceKm={selectedVehicle.distanceTodayKm} route={playbackRoute} hotels={hotels} brief={briefStops} showBrief={showShortStops} onToggleBrief={() => setShowShortStops((value) => !value)} onOpen={showHistoryPoint} />
           </>
         ) : (
           <div className="analytics-block">
@@ -3146,6 +3159,7 @@ export default function App() {
             />
             <Switch icon={<Fuel size={16} aria-hidden="true" />} label="Postos" on={showFuelStations} onToggle={() => setShowFuelStations((value) => !value)} />
             <Switch icon={<Warehouse size={16} aria-hidden="true" />} label="Bases" on={showBases} onToggle={() => setShowBases((value) => !value)} />
+            <Switch icon={<Timer size={16} aria-hidden="true" />} label="Paradas curtas (5 a 14 min)" on={showShortStops} onToggle={() => setShowShortStops((value) => !value)} />
             <Switch icon={<BedDouble size={16} aria-hidden="true" />} label="Hotéis" on={showHotels} onToggle={() => setShowHotels((value) => !value)} />
           </div>
         </div>

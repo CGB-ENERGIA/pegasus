@@ -6,7 +6,16 @@ import { formatWorkdayDuration, type Workday } from "./workday";
 
 /** O dia de um veículo como se lê: onde esteve, quanto ficou e quanto rodou entre um lugar e outro. */
 
-export type HistoryTone = "moving" | "onPlan" | "offPlan" | "field" | "base" | "fuel" | "hotel" | "support" | "meal" | "silent" | "rest" | "edge";
+export type HistoryTone = "moving" | "onPlan" | "offPlan" | "field" | "base" | "fuel" | "hotel" | "support" | "meal" | "silent" | "rest" | "edge" | "brief";
+
+/** Parada curta dentro de um trecho. */
+export interface HistoryBrief {
+  key: string;
+  time: string;
+  title: string;
+  duration: string;
+  stop: StopPoint;
+}
 
 export interface HistoryPlace {
   kind: "place";
@@ -35,6 +44,9 @@ export interface HistoryTrip {
   glitchKm: number;
   /** O veículo mudou de lugar mais rápido do que daria: a distância vale, o horário registrado não. */
   timeUnsure: boolean;
+  /** Paradas de 5 a 14 min no caminho, e a parte de `minutes` que foi delas. */
+  brief: HistoryBrief[];
+  briefMinutes: number;
   /** O dia inteiro foi um trajeto só. */
   onlyLeg: boolean;
 }
@@ -70,6 +82,8 @@ interface Input {
   now: number;
   names: HistoryNames;
   route?: readonly Coordinate[];
+  /** Paradas curtas do dia; vazio quando estão escondidas. */
+  brief?: readonly StopPoint[];
   timeZone?: string;
 }
 
@@ -121,7 +135,7 @@ function kmOutside(route: readonly Coordinate[], workday: Workday | null): numbe
   return meters / 1000;
 }
 
-export function dayHistory({ entries, workday, idle, now, names, route = [], timeZone }: Input): DayHistory {
+export function dayHistory({ entries, workday, idle, now, names, route = [], brief = [], timeZone }: Input): DayHistory {
   const clock = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone });
   const whereOf = (at: At) => {
     const place = names.place(at);
@@ -164,6 +178,8 @@ export function dayHistory({ entries, workday, idle, now, names, route = [], tim
       const minutes = Math.round((next.timestamp - left) / MIN);
       const measured = leg?.km ?? 0;
       const lost = lostMeters / 1000;
+      const since = left;
+      const pauses = leg || lost > 0 ? brief.filter((stop) => stop.timestamp >= since && leftAt(stop) <= next.timestamp) : [];
       if (leg || lost > 0) {
         const inTime = minutes > 0 && measured + lost <= (MAX_TRIP_KMH * minutes) / 60;
         // Chegou a um lugar que o trecho medido não alcança: o salto aconteceu, só foi registrado tarde.
@@ -171,10 +187,22 @@ export function dayHistory({ entries, workday, idle, now, names, route = [], tim
         const possible = inTime || moved > measured + 1;
         rows.push({
           kind: "trip", key: `trip-${left}`, km: measured + (possible ? lost : 0), minutes: Math.max(0, minutes),
-          lostKm: possible ? lost : 0, glitchKm: possible ? 0 : lost, timeUnsure: possible && !inTime && lost > 0, onlyLeg: leg?.onlyLeg ?? false
+          lostKm: possible ? lost : 0, glitchKm: possible ? 0 : lost, timeUnsure: possible && !inTime && lost > 0, onlyLeg: leg?.onlyLeg ?? false,
+          brief: pauses.map((stop) => ({ key: `brief-${stop.timestamp}`, time: clock.format(stop.timestamp), title: titleOf(stop, "stop"), duration: historyDuration(stop.durationMinutes), stop })),
+          briefMinutes: pauses.reduce((sum, stop) => sum + stop.durationMinutes, 0)
         });
       }
-      if (minutes > 0) bar.push({ tone: "moving", minutes });
+      // As curtas saem do tempo rodando; o que sobra continua somando o trecho inteiro.
+      let used = 0;
+      for (const stop of pauses) {
+        const begin = Math.max(used, Math.round((stop.timestamp - since) / MIN));
+        const length = Math.min(stop.durationMinutes, minutes - begin);
+        if (length <= 0) continue;
+        if (begin > used) bar.push({ tone: "moving", minutes: begin - used });
+        bar.push({ tone: "brief", minutes: length });
+        used = begin + length;
+      }
+      if (minutes > used) bar.push({ tone: "moving", minutes: minutes - used });
     }
     leg = null;
     lostMeters = 0;

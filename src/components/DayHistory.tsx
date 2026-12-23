@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { Moon, SatelliteDish, UtensilsCrossed } from "lucide-react";
+import { Moon, SatelliteDish, Timer, UtensilsCrossed } from "lucide-react";
 import type { Coordinate, Hotel, StopPoint } from "../types";
 import { nearestBase } from "../map/bases";
 import { dayHistory, historyDuration, type HistoryTone } from "../map/day-history";
@@ -7,6 +7,7 @@ import { nearestHotel } from "../map/hotels";
 import type { TimelineEntry } from "../map/last-signal";
 import { placeName } from "../map/place-name";
 import { formatWorkdayDuration, type Workday } from "../map/workday";
+import { Switch } from "./controls";
 import "./day-history.css";
 
 /** As mesmas cores da rosca "Tempo do dia". */
@@ -22,6 +23,7 @@ const TONES: Record<HistoryTone, { label: string; color: string }> = {
   silent: { label: "sem sinal", color: "#877a7d" },
   meal: { label: "almoço, fora da jornada", color: "#c9a46a" },
   rest: { label: "descanso, fora da jornada", color: "#877a7d" },
+  brief: { label: "em paradas curtas", color: "#a39b9d" },
   edge: { label: "", color: "var(--chalk-faint)" }
 };
 
@@ -35,12 +37,16 @@ interface Props {
   distanceKm: number;
   route: Coordinate[];
   hotels: Hotel[];
+  /** Paradas de 5 a 14 min do dia; aparecem só com `showBrief`. */
+  brief: StopPoint[];
+  showBrief: boolean;
+  onToggleBrief: () => void;
   /** Leva o carro até o ponto no mapa e abre a janela dele. */
   onOpen: (stop: StopPoint, label: string) => void;
 }
 
 /** O dia do veículo do começo ao fim: a barra do dia, os lugares e o que foi rodado entre eles. */
-export function DayHistory({ entries, workday, idle: still, distanceKm, route, hotels, onOpen }: Props) {
+export function DayHistory({ entries, workday, idle: still, distanceKm, route, hotels, brief, showBrief, onToggleBrief, onOpen }: Props) {
   // Um sinal solto num dia parado vira uma jornada de um minuto: não é dia trabalhado.
   const idle = still || (distanceKm < 0.1 && workday !== null && workday.end !== null && workday.minutes <= 1);
   const day = useMemo(
@@ -51,6 +57,7 @@ export function DayHistory({ entries, workday, idle: still, distanceKm, route, h
         idle,
         now: Date.now(),
         route,
+        brief: showBrief ? brief : [],
         names: {
           base: (at) => {
             const base = nearestBase(at.latitude, at.longitude);
@@ -60,7 +67,7 @@ export function DayHistory({ entries, workday, idle: still, distanceKm, route, h
           place: placeName
         }
       }),
-    [entries, hotels, idle, route, workday]
+    [brief, entries, hotels, idle, route, showBrief, workday]
   );
   const legend = useMemo(() => {
     const totals = new Map<HistoryTone, number>();
@@ -103,6 +110,11 @@ export function DayHistory({ entries, workday, idle: still, distanceKm, route, h
           </ul>
         </>
       ) : null}
+      {brief.length ? (
+        <div className="day-history__switch">
+          <Switch icon={<Timer size={15} aria-hidden="true" />} label={`${brief.length} ${brief.length === 1 ? "parada curta" : "paradas curtas"}, de 5 a 14 min`} on={showBrief} onToggle={onToggleBrief} />
+        </div>
+      ) : null}
       {day.rows.length ? (
         <ol className="day-history">
           {day.rows.map((row) =>
@@ -113,6 +125,7 @@ export function DayHistory({ entries, workday, idle: still, distanceKm, route, h
                 <p>
                   {km(row.km)}
                   {row.timeUnsure ? ", com o horário impreciso" : row.minutes ? ` em ${historyDuration(row.minutes)}` : ""}
+                  {row.brief.length ? `, com ${historyDuration(row.briefMinutes)} em ${row.brief.length === 1 ? "1 parada curta" : `${row.brief.length} paradas curtas`}` : ""}
                   {row.onlyLeg ? ", sem paradas de 15 min ou mais" : ""}
                   {row.lostKm >= 0.1 ? (
                     <em title="O GPS pulou de um ponto ao outro: o caminho entre eles não foi registrado">
@@ -125,6 +138,14 @@ export function DayHistory({ entries, workday, idle: still, distanceKm, route, h
                     </em>
                   ) : null}
                 </p>
+                {row.brief.map((item) => (
+                  <button key={item.key} type="button" className="day-history__brief" title="Mostrar no mapa" onClick={() => onOpen(item.stop, `${item.time}, ${item.title}`)}>
+                    <time>{item.time}</time>
+                    <i aria-hidden="true" />
+                    <span>{item.title}</span>
+                    <b>{item.duration}</b>
+                  </button>
+                ))}
               </li>
             ) : (
               <li key={row.key} className={`day-history__place${row.silent ? " is-silent" : ""}`}>

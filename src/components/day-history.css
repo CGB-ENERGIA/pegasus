@@ -191,6 +191,65 @@
   vertical-align: -2px;
 }
 
+/* Parada curta: a mesma grade do dia, mais discreta que um ponto. */
+.day-history__brief {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: 40px 14px minmax(0, 1fr) auto;
+  column-gap: 10px;
+  align-items: center;
+  min-height: 30px;
+  margin-right: -8px;
+  padding: 4px 8px 4px 0;
+  color: var(--chalk-muted);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.day-history__brief:hover {
+  color: var(--chalk);
+  background: rgb(var(--ink-rgb) / 0.05);
+}
+
+.day-history__brief:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.day-history__brief time {
+  font-size: 12px;
+}
+
+.day-history__brief i {
+  z-index: 1;
+  justify-self: center;
+  width: 7px;
+  height: 7px;
+  background: #a39b9d;
+  border: 2px solid var(--asphalt-850);
+  border-radius: 50%;
+  box-sizing: content-box;
+}
+
+.day-history__brief b {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.day-history__switch {
+  margin-top: 8px;
+}
+
+/* Alinhado aos horários da lista. */
+.day-history__switch .setting-switch {
+  padding-inline: 0;
+}
+
 .day-history__silent {
   color: var(--danger-text) !important;
 }

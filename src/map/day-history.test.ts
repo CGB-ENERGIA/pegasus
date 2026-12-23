@@ -175,3 +175,23 @@ test("dia parado com início e fim no mesmo lugar mostra o lugar uma vez só", (
 test("sem cidade por perto, o lugar fica com as coordenadas", () => {
   expect(places(build({ names: { ...names, place: () => null } }).rows)[1].title).toBe("-4.30000, -45.00000");
 });
+
+const brief = (clock: string, minutes: number, extra: Partial<StopPoint> = {}) => point("stop", clock, minutes, { brief: true, ...extra });
+
+test("parada curta entra no trecho em que aconteceu, sem virar ponto", () => {
+  const day = build({ brief: [brief("09:10", 10), brief("10:00", 6, { isFuelStop: true, fuelStationName: "Ipiranga" }), brief("10:20", 5)] });
+  const [first, second, third] = trips(day.rows);
+  expect(first).toMatchObject({ minutes: 38, briefMinutes: 10 });
+  expect(first.brief.map((item) => [item.time, item.title, item.duration])).toEqual([["09:10", "A 11 km de Bom Lugar", "10 min"]]);
+  expect(second.brief.map((item) => [item.time, item.title, item.duration])).toEqual([["10:00", "Posto Ipiranga", "6 min"], ["10:20", "A 11 km de Bom Lugar", "5 min"]]);
+  expect(third).toMatchObject({ briefMinutes: 0, brief: [] });
+  // Os pontos numerados e o total parado continuam os mesmos.
+  expect(day.parked).toEqual(build().parked);
+  expect(places(day.rows)).toEqual(places(build().rows));
+});
+
+test("na barra, a parada curta sai do tempo rodando e a jornada continua fechando", () => {
+  const { bar } = build({ brief: [brief("09:10", 10)] });
+  expect(bar.slice(0, 4)).toEqual([{ tone: "moving", minutes: 14 }, { tone: "brief", minutes: 10 }, { tone: "moving", minutes: 14 }, { tone: "offPlan", minutes: 16 }]);
+  expect(bar.reduce((sum, part) => sum + part.minutes, 0)).toBe(618);
+});
