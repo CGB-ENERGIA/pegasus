@@ -39,6 +39,8 @@ test("ponto da equipe: sem o pedido completo é 400", async () => {
 
 test("ponto por pessoa: também confere o pedido", async () => {
   expect((await handle(req("http://x/api/ponto-pessoas?prefixo=MA-BCB-O006M")))?.status).toBe(400);
+  // O SGPO aceita até 31 dias por consulta.
+  expect((await handle(req("http://x/api/si-equipe?prefixo=MA-BCB-O006M&de=2026-12-01&ate=2027-01-01")))?.status).toBe(400);
 });
 
 test("ponto da equipe: sem o Gerenciador configurado responde 'não configurado', sem erro", async () => {

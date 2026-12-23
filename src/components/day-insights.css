@@ -760,9 +760,28 @@
 
 .people-overtime td em {
   display: block;
-  color: var(--chalk);
+  color: var(--chalk-muted);
   font-size: 11px;
   font-style: normal;
+}
+
+.people-overtime td em.is-alert,
+.people-overtime thead small.is-alert {
+  color: color-mix(in srgb, #d99a00 62%, var(--chalk));
+}
+
+/* Sobre a célula colorida, o âmbar perde contraste: vale o texto claro, em negrito. */
+.people-overtime td[style] em {
+  color: color-mix(in srgb, var(--chalk) 78%, transparent);
+}
+
+.people-overtime td[style] em.is-alert {
+  color: var(--chalk);
+  font-weight: 650;
+}
+
+.people-overtime thead th {
+  vertical-align: top;
 }
 
 .people-overtime tfoot th,

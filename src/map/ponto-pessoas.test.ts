@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import type { PessoaDia, PontoPessoas } from "../../server/gerenciador";
+import type { SiDays } from "./si-rule";
 import { peopleTable, personName, shiftWeek, weekLabel, weekOf, weekSummary } from "./ponto-pessoas";
 
 const bateu = (data: string, entrada: string, saida: string | null, extra: number, more: Partial<PessoaDia> = {}): PessoaDia => ({
@@ -47,20 +48,54 @@ test("sábado e domingo só aparecem quando alguém bateu o ponto", () => {
   expect(peopleTable(sabado, semana, "2026-12-23").days).toEqual(semana.slice(0, 6));
 });
 
-test("cada dia: hora extra, mais de 2h e sem almoço descontado", () => {
+test("cada dia: hora extra, mais de 2h e sem almoço, que não é alerta enquanto a SI é desconhecida", () => {
   const [elismar] = peopleTable(equipe, semana, "2026-12-23").rows;
-  expect(elismar.cells[1]).toEqual({ day: "2026-12-15", state: "extra", minutes: 108, text: "1h48", clock: "07:00 às 19:00", over: false, noLunch: false });
-  expect(elismar.cells[3]).toMatchObject({ minutes: 240, text: "4h00", over: true, noLunch: true });
+  expect(elismar.cells[1]).toEqual({ day: "2026-12-15", state: "extra", minutes: 108, text: "1h48", clock: "07:00 às 19:00", over: false, lunch: null });
+  expect(elismar.cells[3]).toMatchObject({ minutes: 240, text: "4h00", over: true, lunch: { text: "sem almoço", missing: 0, alert: false } });
   expect(elismar.cells[0]).toMatchObject({ state: "absent", text: "não bateu", clock: null });
 });
 
-test("sem almoço só vale para jornada acima de 6h, e nunca sem a informação do Gerenciador", () => {
-  const cell = (more: Partial<PessoaDia>) =>
-    peopleTable({ ponto_ate: "2026-12-17", pessoas: [{ nome: "ANA", funcao: "", dias: [bateu("2026-12-17", "07:25", "12:15", 0, more)] }] }, semana, "2026-12-23").rows[0].cells[3];
-  expect(cell({ trabalhado_min: 290, intervalo_min: 0 }).noLunch).toBe(false);
-  expect(cell({ trabalhado_min: 361, intervalo_min: 0 }).noLunch).toBe(true);
-  expect(cell({ trabalhado_min: 500, intervalo_min: null }).noLunch).toBe(false);
-  expect(cell({ trabalhado_min: 500, intervalo_min: 60 }).noLunch).toBe(false);
+const normal: SiDays = Object.fromEntries(["15", "16", "17", "18"].map((day) => [`2026-12-${day}`, { kind: "normal" as const }]));
+const almoco = (more: Partial<PessoaDia>, si: SiDays | null, extra = 240) =>
+  peopleTable({ ponto_ate: "2026-12-17", pessoas: [{ nome: "ANA", funcao: "", dias: [bateu("2026-12-17", "07:00", "19:00", extra, { trabalhado_min: 600, ...more })] }] }, semana, "2026-12-23", si).rows[0].cells[3].lunch;
+
+test("dia sem SI: 2h de almoço são obrigatórias, com 10 minutos de tolerância", () => {
+  expect(almoco({ intervalo_min: 0 }, normal)).toEqual({ text: "sem almoço", missing: 120, alert: true });
+  expect(almoco({ intervalo_min: 64 }, normal)).toEqual({ text: "almoço 1h04", missing: 56, alert: true });
+  expect(almoco({ intervalo_min: 109 }, normal)).toMatchObject({ alert: true });
+  expect(almoco({ intervalo_min: 110 }, normal)).toBeNull();
+  expect(almoco({ intervalo_min: 150 }, normal)).toBeNull();
+});
+
+test("dia com SI: a equipe não tira almoço, e isso não é alerta", () => {
+  const comSi: SiDays = { "2026-12-17": { kind: "si", numbers: ["221956"] } };
+  expect(almoco({ intervalo_min: 0 }, comSi)).toBeNull();
+  expect(almoco({ intervalo_min: 60 }, comSi)).toBeNull();
+});
+
+test("na dúvida sobre a SI, mostra que não houve almoço sem acusar", () => {
+  const duvida: Array<SiDays | null> = [null, {}, { "2026-12-17": { kind: "unplanned" } }, { "2026-12-17": { kind: "check", label: "conferir SI", detail: "INC 1491276797" } }];
+  for (const si of duvida) {
+    expect(almoco({ intervalo_min: 0 }, si)).toEqual({ text: "sem almoço", missing: 0, alert: false });
+    expect(almoco({ intervalo_min: 60 }, si)).toBeNull();
+  }
+});
+
+test("quem trabalhou até 6h, ou sem intervalo informado, não é cobrado", () => {
+  expect(almoco({ trabalhado_min: 290, intervalo_min: 0 }, normal)).toBeNull();
+  expect(almoco({ trabalhado_min: 360, intervalo_min: 0 }, normal)).toBeNull();
+  expect(almoco({ intervalo_min: null }, normal)).toBeNull();
+});
+
+test("o topo de cada dia diz a SI ou o que conferir", () => {
+  const si: SiDays = {
+    "2026-12-15": { kind: "si", numbers: ["221956", "221957"] }, "2026-12-16": { kind: "check", label: "SI rejeitada", detail: "207930" }, "2026-12-17": { kind: "normal" }
+  };
+  expect(peopleTable(equipe, semana, "2026-12-23", si).dayNotes).toEqual([
+    null, { text: "SI 221956 +1", title: "SI 221956, 221957: a equipe não tira almoço", check: false }, { text: "SI rejeitada", title: "No SGPO: 207930", check: true }, null,
+    { text: "sem programação", title: "O SGPO não tem programação ativa da equipe neste dia", check: false }
+  ]);
+  expect(peopleTable(equipe, semana, "2026-12-23").dayNotes).toEqual([null, null, null, null, null]);
 });
 
 test("exatamente 2h não passa do limite", () => {
@@ -89,7 +124,7 @@ test("a frase do topo diz o total, o dia que pesou e o que conferir", () => {
   expect(weekSummary(peopleTable(equipe, semana, "2026-12-23"))).toEqual({
     total: "37h17",
     text: "de hora extra da equipe na semana. Quinta-feira concentrou 19h14, e 5 pessoas passaram de 2h em algum dia.",
-    check: "Sem almoço descontado na quinta-feira (5 pessoas): confira se trabalharam direto ou se faltou registrar o intervalo."
+    check: null
   });
 });
 
@@ -106,4 +141,17 @@ test("a frase não exagera: dia que não concentra, uma pessoa só, semana em an
 test("nome legível, com as partículas em minúscula", () => {
   expect(personName("JOSE RAIMUNDO SILVA DA COSTA")).toBe("Jose Raimundo Silva da Costa");
   expect(personName("  ANA   D'AVILA E SILVA ")).toBe("Ana D'avila e Silva");
+});
+
+test("a frase do almoço diz os dias, quantas pessoas e quanto da hora extra vem disso", () => {
+  // 17/12 da MA-BCB-O006M: sem SI, cinco pessoas sem almoço, 2h de cada uma.
+  expect(weekSummary(peopleTable(equipe, semana, "2026-12-23", normal)).check).toBe("Menos de 2h de almoço em dia sem SI: quinta-feira (5 pessoas). 10h00 dessas horas extras vêm disso.");
+  const curto: PontoPessoas = { ponto_ate: "2026-12-18", pessoas: [{ nome: "ANA", funcao: "", dias: [bateu("2026-12-15", "07:00", "18:00", 20, { intervalo_min: 60 }), bateu("2026-12-16", "07:00", "17:00", 0, { intervalo_min: 60 }), bateu("2026-12-18", "07:00", "17:00", 0, { intervalo_min: 90 })] }] };
+  expect(weekSummary(peopleTable(curto, semana, "2026-12-23", normal)).check).toBe("Menos de 2h de almoço em dia sem SI: terça-feira, quarta-feira e sexta-feira (1 pessoa em cada). 0h20 dessas horas extras vêm disso.");
+  const semExtra: PontoPessoas = { ponto_ate: "2026-12-18", pessoas: [{ nome: "ANA", funcao: "", dias: [bateu("2026-12-16", "07:00", "17:00", 0, { intervalo_min: 60 })] }] };
+  expect(weekSummary(peopleTable(semExtra, semana, "2026-12-23", normal)).check).toBe("Menos de 2h de almoço em dia sem SI: quarta-feira (1 pessoa).");
+});
+
+test("com SI na quinta, a semana não cobra almoço", () => {
+  expect(weekSummary(peopleTable(equipe, semana, "2026-12-23", { ...normal, "2026-12-17": { kind: "si", numbers: ["221956"] } })).check).toBeNull();
 });
