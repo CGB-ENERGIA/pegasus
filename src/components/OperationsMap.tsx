@@ -19,8 +19,10 @@ import type { Theme } from "../theme/theme";
 import { distanceMeters } from "../map/fuel";
 import { vehicleMoved } from "../map/movement";
 import { pointAtPlayback, readableRoute, routeUntilPlayback } from "../map/playback";
+import { pickedStops, pointCard } from "../map/map-point";
 import { baseMarkers, baseStopDots, nearestBase, type Base } from "../map/bases";
-import { circle, planFeatures } from "../map/plan-areas";
+import { circle, planFeatures, planSwirls } from "../map/plan-areas";
+import { ICON_SIZE, tornadoImage, TORNADO_FRAME_MS } from "../map/tornado";
 import type { Coordinate, FuelStation, Hotel, StopPoint, TeamPlan, Vehicle } from "../types";
 
 /** Um dia de uma mesma equipe, desenhado em cor própria na comparação de dias. */
@@ -59,6 +61,8 @@ interface OperationsMapProps {
   compare?: { key: string; days: CompareLayer[] } | null;
   /** Clique numa parada da comparação: o dia e o começo dela. */
   onCompareStop?: (day: string, at: number) => void;
+  /** Clique num ponto do percurso, para a reprodução ir até ele. */
+  onPickStop?: (stop: StopPoint) => void;
   /** Quando muda, o mapa se ajusta aos veículos com coordenadas válidas. */
   fitKey?: string;
   /** Local programado escolhido na lista: destaque no mapa e enquadramento junto com o veículo. */
@@ -579,6 +583,15 @@ function createAlertImage() {
   return context.getImageData(0, 0, size, size);
 }
 
+const SWIRL_MIN_ZOOM = 8.5;
+const calmMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function ensureTornado(map: Map, surface: () => MapSurface) {
+  if (map.hasImage("plan-tornado")) return;
+  const image = tornadoImage(() => surface() !== "light", calmMotion);
+  if (image) map.addImage("plan-tornado", image);
+}
+
 async function ensureAlertIcon(map: Map) {
   if (map.hasImage("alert-triangle")) return;
   const image = createAlertImage();
@@ -618,7 +631,7 @@ const besidePin = (place: (offset: { x: number; y: number }) => [number, number]
     ["literal", place({ x: 0, y: 0 })]
   ] as unknown as ExpressionSpecification;
 
-async function installOperationalLayers(map: Map) {
+async function installOperationalLayers(map: Map, surface: () => MapSurface) {
   if (!map.isStyleLoaded()) {
     await new Promise<void>((resolve) => {
       map.once("style.load", () => resolve());
@@ -649,6 +662,12 @@ async function installOperationalLayers(map: Map) {
     // O alerta de sem comunicação é um complemento: a frota não depende dele.
   }
 
+  try {
+    ensureTornado(map, surface);
+  } catch {
+    // O redemoinho é enfeite: sem ele fica o círculo da obra.
+  }
+
   if (map.getLayer("vehicle-points")?.type === "circle") map.removeLayer("vehicle-points");
   if (map.getLayer("playback-point")?.type === "circle") map.removeLayer("playback-point");
 
@@ -665,6 +684,7 @@ async function installOperationalLayers(map: Map) {
     "base-areas",
     "base-stops",
     "plan-areas",
+    "plan-swirls",
     "plan-points",
     "focus",
     "lunch",
@@ -1006,6 +1026,21 @@ async function installOperationalLayers(map: Map) {
       "fill-opacity": ["case", ["==", ["get", "selected"], 1], 0.22, 0.13]
     }
   });
+  // Longe demais o círculo tem poucos pixels: o redemoinho só entra quando dá para ver.
+  add({
+    id: "plan-swirls",
+    type: "symbol",
+    source: "plan-swirls",
+    minzoom: SWIRL_MIN_ZOOM,
+    layout: {
+      "icon-image": "plan-tornado",
+      "icon-size": ICON_SIZE,
+      "icon-pitch-alignment": "map",
+      "icon-rotation-alignment": "map",
+      "icon-allow-overlap": true,
+      "icon-ignore-placement": true
+    }
+  });
   add({
     id: "plan-areas-outline",
     type: "line",
@@ -1190,6 +1225,14 @@ async function installOperationalLayers(map: Map) {
       "text-halo-color": "#121010",
       "text-halo-width": 1.4
     }
+  });
+  // Alvo maior que o desenho, para o dedo.
+  add({
+    id: "stop-hit",
+    type: "circle",
+    source: "stops",
+    filter: ["!=", ["get", "isBase"], true],
+    paint: { "circle-radius": 17, "circle-opacity": 0 }
   });
   add({
     id: "base-stop-dots",
@@ -1439,6 +1482,7 @@ export function OperationsMap({
   lunchTrips = [],
   compare = null,
   onCompareStop,
+  onPickStop,
   fitKey,
   focus = null,
   day = null
@@ -1447,6 +1491,15 @@ export function OperationsMap({
   const mapRef = useRef<Map | null>(null);
   const onSelectRef = useRef(onSelect);
   const onCompareStopRef = useRef(onCompareStop);
+  const onPickStopRef = useRef(onPickStop);
+  /** Percurso e paradas desenhados agora, para o balão do ponto clicado. */
+  const tracedRef = useRef<{ stops: StopPoint[]; route: Coordinate[] }>({ stops: [], route: [] });
+  const pointPopupRef = useRef<maplibregl.Popup | null>(null);
+  /** Quando a janela do ponto abriu: o clique também move a reprodução, e isso não pode fechá-la. */
+  const pointOpenedAt = useRef(-Infinity);
+  const swirlsRef = useRef<Array<[number, number]>>([]);
+  const selectedIdRef = useRef(selectedId);
+  selectedIdRef.current = selectedId;
   const fittedAllRef = useRef(false);
   const lastExternalFit = useRef<string | undefined>(undefined);
   const vehiclesRef = useRef(vehicles);
@@ -1558,6 +1611,7 @@ export function OperationsMap({
   };
   onSelectRef.current = onSelect;
   onCompareStopRef.current = onCompareStop;
+  onPickStopRef.current = onPickStop;
 
   const markLayersReady = () => {
     refreshDataRef.current();
@@ -1860,6 +1914,11 @@ export function OperationsMap({
         hotelPopup.remove();
       });
       map.on("mousemove", "plan-areas", (event) => {
+        // Com a janela de um ponto aberta, ou em cima de um ponto, a obra não disputa o lugar.
+        if (pointPopupRef.current?.isOpen() || map.queryRenderedFeatures(event.point, { layers: ["stop-hit"] }).length) {
+          planPopup.remove();
+          return;
+        }
         const feature = event.features?.[0];
         if (!feature) return;
         const { lng: longitude, lat: latitude } = event.lngLat;
@@ -1883,14 +1942,40 @@ export function OperationsMap({
         ].join("");
         return `<div class="vehicle-hover-card">${lines}</div>`;
       };
-      // Clique deixa os detalhes abertos (e é o que funciona no celular); o mouse só espia.
-      const pinned = new maplibregl.Popup({ closeButton: true, closeOnClick: true, offset: 14, className: "vehicle-hover-popup base-stop-popup", maxWidth: "260px" });
+      // Os detalhes de um ponto abrem só no clique, e ficam até fechar ou clicar fora.
+      const pinned = new maplibregl.Popup({ closeButton: true, closeOnClick: false, offset: 14, className: "vehicle-hover-popup base-stop-popup", maxWidth: "260px" });
+      pointPopupRef.current = pinned;
+      /** Abre a janela do ponto e, se ela não couber entre os filtros e o cartão do veículo, move o mapa. */
+      const openPoint = (place: [number, number], html: string) => {
+        pointOpenedAt.current = performance.now();
+        pinned.setLngLat(place).setHTML(html).addTo(map);
+        const area = map.getContainer().getBoundingClientRect();
+        const page = map.getContainer().closest(".map-area");
+        const filters = page?.querySelector(".op-top")?.getBoundingClientRect();
+        const card = page?.querySelector(".vehicle-summary")?.getBoundingClientRect();
+        const wide = Boolean(card && card.width > area.width * 0.7);
+        const gap = 10;
+        const free = {
+          left: area.left + gap,
+          top: Math.max(area.top, filters?.bottom ?? 0) + gap,
+          right: (card && !wide ? Math.min(area.right, card.left) : area.right) - gap,
+          bottom: (card && wide ? Math.min(area.bottom, card.top) : area.bottom) - gap
+        };
+        const box = pinned.getElement().getBoundingClientRect();
+        // Sem espaço para tudo, o começo da janela é que precisa aparecer.
+        const shift = (start: number, end: number, from: number, to: number) => (start < from || end - start > to - from ? start - from : end > to ? end - to : 0);
+        const move: [number, number] = [shift(box.left, box.right, free.left, free.right), shift(box.top, box.bottom, free.top, free.bottom)];
+        if (move[0] || move[1]) map.panBy(move, { duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 350 });
+      };
+      // Fecha só ao clicar fora dos pontos: com `closeOnClick`, o clique que abre o próximo também o fecharia.
+      map.on("click", (event) => {
+        if (pinned.isOpen() && !map.queryRenderedFeatures(event.point, { layers: ["stop-hit", "base-stop-dots"] }).length) pinned.remove();
+      });
       map.on("mousemove", "base-stop-dots", (event) => {
         const feature = event.features?.[0];
-        if (!feature || feature.geometry.type !== "Point" || pinned.isOpen()) return;
+        if (!feature) return;
         map.getCanvas().style.cursor = "pointer";
-        const [longitude, latitude] = feature.geometry.coordinates as [number, number];
-        hoverPopup.setLngLat([longitude, latitude]).setHTML(baseStopHtml(feature.properties)).addTo(map);
+        hoverPopup.remove();
       });
       map.on("mouseleave", "base-stop-dots", () => {
         map.getCanvas().style.cursor = "";
@@ -1901,7 +1986,49 @@ export function OperationsMap({
         if (!feature || feature.geometry.type !== "Point") return;
         const [longitude, latitude] = feature.geometry.coordinates as [number, number];
         hoverPopup.remove();
-        pinned.setLngLat([longitude, latitude]).setHTML(baseStopHtml(feature.properties)).addTo(map);
+        openPoint([longitude, latitude], baseStopHtml(feature.properties));
+        const arrived = feature.properties?.at;
+        const stop = tracedRef.current.stops.find((item) => item.baseName && item.timestamp === arrived);
+        if (stop) onPickStopRef.current?.(stop);
+      });
+
+      // Pontos do percurso (paradas, saltos de GPS, início e fim): o balão conta o que foi e o carro vai até lá.
+      const pickedAt = (event: maplibregl.MapLayerMouseEvent) => {
+        // Outro veículo por cima do ponto: o clique é dele.
+        const other = map.queryRenderedFeatures(event.point, { layers: ["vehicle-points"] })[0]?.properties?.id;
+        if (typeof other === "string" && other !== selectedIdRef.current) return null;
+        const marks = (event.features ?? []).flatMap((feature) => {
+          if (feature.geometry.type !== "Point") return [];
+          const place = feature.geometry.coordinates as [number, number];
+          const spot = map.project(place);
+          return [{ place, spot, off: Math.hypot(spot.x - event.point.x, spot.y - event.point.y), number: String(feature.properties?.number ?? ""), at: Number(feature.properties?.at) }];
+        });
+        const nearest = marks.sort((a, b) => a.off - b.off)[0];
+        if (!nearest) return null;
+        // Marcadores empilhados contam juntos; os vizinhos, não.
+        const stacked = marks.filter((mark) => Math.hypot(mark.spot.x - nearest.spot.x, mark.spot.y - nearest.spot.y) <= 12);
+        const stops = pickedStops(tracedRef.current.stops, stacked);
+        return stops.length ? { place: nearest.place, stops } : null;
+      };
+      const pointsHtml = (stops: StopPoint[]) =>
+        stops.map((stop) => { const card = pointCard(stop, tracedRef.current.route); return baseStopHtml({ title: card.title, lines: card.lines.join("\n") }); }).join("");
+      map.on("mousemove", "stop-hit", (event) => {
+        const picked = pickedAt(event);
+        if (!picked) return;
+        // Passar o mouse só mostra que dá para clicar; as informações abrem no clique.
+        map.getCanvas().style.cursor = "pointer";
+        hoverPopup.remove();
+      });
+      map.on("mouseleave", "stop-hit", () => {
+        map.getCanvas().style.cursor = "";
+        hoverPopup.remove();
+      });
+      map.on("click", "stop-hit", (event) => {
+        const picked = pickedAt(event);
+        if (!picked) return;
+        hoverPopup.remove();
+        openPoint(picked.place, pointsHtml(picked.stops));
+        onPickStopRef.current?.(picked.stops[0]);
       });
       map.on("mousemove", "base-areas", (event) => {
         // Em cima de um ponto valem os detalhes daquela parada, não o resumo da base.
@@ -1933,7 +2060,7 @@ export function OperationsMap({
         credits?.classList.remove("maplibregl-compact-show");
         credits?.removeAttribute("open");
       }
-      void installOperationalLayers(map).then(() => {
+      void installOperationalLayers(map, () => basemapRef.current).then(() => {
         bindInteractions();
         applyBasemap(map, basemapRef.current);
         applyMapTheme(map, paintThemeFor(basemapRef.current));
@@ -2132,12 +2259,14 @@ export function OperationsMap({
         .filter((point) => validCoordinate(point.latitude, point.longitude))
         .map((point) => [point.longitude, point.latitude] as [number, number]);
 
+      tracedRef.current = { stops: activeStops, route: activeRoute };
       const visibleStops = selected ? meaningfulStops(activeStops, 12) : [];
       const idleDay = Boolean(selected && !vehicleMoved(selected));
       const stopFeatures = visibleStops.map((stop, order) => ({
         type: "Feature" as const,
         properties: {
           number: stop.pointLabel ?? "",
+          at: stop.timestamp,
           rest: Boolean(stop.rest),
           kind: stop.kind,
           isFuelStop: Boolean(stop.isFuelStop),
@@ -2494,7 +2623,7 @@ export function OperationsMap({
       type: "FeatureCollection",
       features: baseStopDots(selectedId ? playbackStops : []).map((dot) => ({
         type: "Feature" as const,
-        properties: { number: dot.number, title: dot.title, lines: dot.lines.join("\n") },
+        properties: { number: dot.number, title: dot.title, lines: dot.lines.join("\n"), at: dot.at },
         geometry: { type: "Point" as const, coordinates: [dot.longitude, dot.latitude] }
       }))
     });
@@ -2508,6 +2637,29 @@ export function OperationsMap({
     });
   }, [bases, selectedId, playbackStops, layersEpoch]);
 
+  // Os redemoinhos giram só com algum à vista: fora disso o mapa não precisa se redesenhar.
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const map = mapRef.current;
+      if (!map || document.hidden || calmMotion() || !swirlsRef.current.length || map.getZoom() < SWIRL_MIN_ZOOM) return;
+      const view = map.getBounds();
+      // Folga de uma obra: o centro pode estar fora da tela com o círculo ainda aparecendo.
+      const [west, south, east, north] = [view.getWest() - 0.05, view.getSouth() - 0.05, view.getEast() + 0.05, view.getNorth() + 0.05];
+      if (swirlsRef.current.some(([longitude, latitude]) => longitude >= west && longitude <= east && latitude >= south && latitude <= north)) map.triggerRepaint();
+    }, TORNADO_FRAME_MS);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  // O balão é de um ponto deste percurso: sai quando o veículo ou o dia muda e quando o carro volta a andar.
+  useEffect(() => {
+    pointPopupRef.current?.remove();
+  }, [selectedId, day, playing, compare]);
+
+  // Pulou para outro momento pela lista ou pela barra: a janela aberta já não é de onde o carro está.
+  useEffect(() => {
+    if (performance.now() - pointOpenedAt.current > 500) pointPopupRef.current?.remove();
+  }, [playbackProgress]);
+
   // Programação do SGPO: a região (raio) de cada obra; com um veículo escolhido, só a dele.
   useEffect(() => {
     const map = mapRef.current;
@@ -2517,6 +2669,9 @@ export function OperationsMap({
     );
     const { areas, points } = planFeatures(plan, ids, selectedId);
     (map.getSource("plan-areas") as GeoJSONSource | undefined)?.setData({ type: "FeatureCollection", features: areas });
+    const swirls = planSwirls(areas);
+    swirlsRef.current = swirls.map((item) => item.geometry.coordinates);
+    (map.getSource("plan-swirls") as GeoJSONSource | undefined)?.setData({ type: "FeatureCollection", features: swirls });
     (map.getSource("plan-points") as GeoJSONSource | undefined)?.setData({ type: "FeatureCollection", features: points });
     if (!areas.length) planPopupRef.current?.remove();
 
@@ -2595,6 +2750,7 @@ export function OperationsMap({
           type: "Feature" as const,
           properties: {
             number: stop.pointLabel ?? "",
+            at: stop.timestamp,
             rest: Boolean(stop.rest),
             kind: stop.kind,
             isFuelStop: Boolean(stop.isFuelStop),

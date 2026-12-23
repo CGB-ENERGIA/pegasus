@@ -1,5 +1,6 @@
 import type { PlannedWork, TeamPlan } from "../types";
 import { distanceMeters } from "./fuel";
+import { iconScale } from "./tornado";
 
 /** Raio mínimo da região de uma obra programada. */
 const MIN_RADIUS_M = 3000;
@@ -62,11 +63,30 @@ export function planFeatures(teams: TeamPlan[], vehicleIds: ReadonlySet<string>,
         pep: work.pep ?? "",
         note: work.note ?? "",
         team: team.prefix,
-        selected: selectedId ? 1 : 0
+        selected: selectedId ? 1 : 0,
+        latitude,
+        longitude,
+        reach
       };
       areas.push({ type: "Feature", properties, geometry: { type: "Polygon", coordinates: [circle(latitude, longitude, reach)] } });
       if (selectedId) points.push({ type: "Feature", properties, geometry: { type: "Point", coordinates: [longitude, latitude] } });
     }
   }
   return { areas, points };
+}
+
+/** Onde desenhar o redemoinho: um por lugar, com o maior raio, mesmo que várias equipes estejam na mesma obra. */
+export function planSwirls(areas: PlanAreaFeature[]) {
+  const places = new Map<string, { latitude: number; longitude: number; reach: number }>();
+  for (const { properties } of areas) {
+    const place = { latitude: Number(properties.latitude), longitude: Number(properties.longitude), reach: Number(properties.reach) };
+    const key = `${place.latitude.toFixed(3)},${place.longitude.toFixed(3)}`;
+    const known = places.get(key);
+    if (!known || known.reach < place.reach) places.set(key, place);
+  }
+  return [...places.values()].map(({ latitude, longitude, reach }) => ({
+    type: "Feature" as const,
+    properties: { scale: iconScale(reach, latitude) },
+    geometry: { type: "Point" as const, coordinates: [longitude, latitude] as [number, number] }
+  }));
 }

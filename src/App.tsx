@@ -85,7 +85,7 @@ import { CounterPills } from "./components/operation/CounterPills";
 import { MapLegend } from "./components/operation/MapLegend";
 import { countStates } from "./map/vehicle-groups";
 import { SideMenu, type RankingSection } from "./components/operation/SideMenu";
-import { readableRoute } from "./map/playback";
+import { progressAtStop, readableRoute } from "./map/playback";
 import { annotateStopsWithHotels } from "./map/hotels";
 import type { BasemapId } from "./map/basemaps";
 import {
@@ -1313,6 +1313,14 @@ export default function App() {
     setReplaying(at < 1);
   };
 
+  /** Ponto clicado no mapa: o carro vai até ele e fica parado, para dar tempo de ler. */
+  const pickMapStop = (stop: Pick<StopPoint, "latitude" | "longitude" | "timestamp" | "durationMinutes">) => {
+    if (playbackRoute.length < 2) return;
+    setPlaying(false);
+    seekPlayback(progressAtStop(readableRoute(playbackRoute), stop));
+    setSummaryMinimized(true);
+  };
+
   const analytics = useMemo(() => {
     const byStatus = {
       moving: data.vehicles.filter((vehicle) => vehicle.status === "moving").length,
@@ -2384,6 +2392,7 @@ export default function App() {
                   plan={showPlan && !compare ? (planDay?.teams ?? []) : []}
                   compare={compareMap}
                   onCompareStop={(stopDay, at) => showMoment(compareData.days.find((item) => item.day === stopDay)?.stops.find((stop) => stop.at === at) ?? null)}
+                  onPickStop={pickMapStop}
                   highlightIds={highlightIds}
                   lunchTrips={lunchLayerTrips}
                   fitKey={`${JSON.stringify(filters)}|${groupSelection.join("|")}|${selectedDay ?? data.selectedDay ?? "ao-vivo"}|${counterFocus ?? "todos"}`}

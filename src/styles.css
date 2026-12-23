@@ -2392,7 +2392,7 @@ button {
   gap: 8px;
   padding: 10px 12px;
   margin-top: 10px;
-  background: rgba(12, 19, 22, 0.45);
+  background: rgb(var(--asphalt-950-rgb) / 0.45);
   border: 1px solid var(--asphalt-700);
   border-radius: 6px;
 }
@@ -3258,6 +3258,11 @@ button {
 /* Detalhes de uma parada na base, fixados com clique. */
 .base-stop-popup .vehicle-hover-card {
   padding-right: 22px;
+}
+
+/* Dois pontos no mesmo lugar: um embaixo do outro, separados. */
+.vehicle-hover-card + .vehicle-hover-card {
+  border-top: 1px solid var(--asphalt-700);
 }
 
 /* O balão de passar o mouse não pode roubar o clique do ponto que está embaixo dele. */

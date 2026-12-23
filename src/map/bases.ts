@@ -108,6 +108,8 @@ export interface BaseStopDot {
   number: string;
   title: string;
   lines: string[];
+  /** Chegada: é para onde a reprodução vai quando se clica. */
+  at: number;
 }
 
 /** Um ponto por parada feita em base, com o que mostrar ao passar o mouse ou clicar. */
@@ -134,7 +136,7 @@ export function baseStopDots(stops: StopPoint[], timeZone?: string): BaseStopDot
     const left = stop.timestamp + (stop.stayMinutes ?? stop.durationMinutes) * 60_000;
     const period = [`Chegou às ${time.format(stop.timestamp)}`, `Saiu às ${time.format(left)}`];
     if (stop.rest) {
-      dots.push({ latitude, longitude, number: "", title: `Base ${base.name} · Descanso`, lines: [...period, "Fora da jornada"] });
+      dots.push({ latitude, longitude, number: "", title: `Base ${base.name} · Descanso`, lines: [...period, "Fora da jornada"], at: stop.timestamp });
       continue;
     }
     const number = stop.pointLabel ?? "";
@@ -143,7 +145,8 @@ export function baseStopDots(stops: StopPoint[], timeZone?: string): BaseStopDot
       longitude,
       number,
       title: number ? `Ponto ${number} · Base ${base.name}` : `Base ${base.name}`,
-      lines: [...period, `Ficou ${formatMinutes(stop.durationMinutes)}`]
+      lines: [...period, `Ficou ${formatMinutes(stop.durationMinutes)}`],
+      at: stop.timestamp
     });
   }
   return dots;

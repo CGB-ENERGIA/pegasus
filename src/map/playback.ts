@@ -1,4 +1,4 @@
-import type { Coordinate } from "../types";
+import type { Coordinate, StopPoint } from "../types";
 import { distanceMeters } from "./fuel";
 
 const MOVE_METERS = 40;
@@ -222,4 +222,30 @@ export function progressAtTimestamp(route: Coordinate[], timestamp: number) {
     }
   }
   return 1;
+}
+
+/** Até aqui o carro está "no ponto". */
+const AT_STOP_M = 300;
+
+/**
+ * O progresso em que o carro está num ponto do percurso. Vale o horário da chegada; quando ele deixa
+ * o carro longe (registros com o mesmo horário, como nos saltos de GPS), vale o registro mais perto
+ * do ponto naquele intervalo.
+ */
+export function progressAtStop(route: Coordinate[], stop: Pick<StopPoint, "latitude" | "longitude" | "timestamp" | "durationMinutes">) {
+  const byTime = progressAtTimestamp(route, stop.timestamp);
+  const away = (point: { latitude: number; longitude: number } | null) => (point ? distanceMeters(point.latitude, point.longitude, stop.latitude, stop.longitude) : Infinity);
+  if (route.length < 2 || away(pointAtPlayback(route, byTime)) <= AT_STOP_M) return byTime;
+
+  const until = stop.timestamp + Math.max(1, stop.durationMinutes) * 60_000;
+  let best = -1;
+  route.forEach((point, index) => {
+    if (point.timestamp < stop.timestamp - 60_000 || point.timestamp > until) return;
+    if (best < 0 || away(point) < away(route[best])) best = index;
+  });
+  if (best < 0 || away(route[best]) > AT_STOP_M) return byTime;
+  if (best === route.length - 1) return 1;
+  const legs = legsOf(route);
+  // Um fio além da chegada: no fim exato de um salto o carro ainda contaria como antes dele.
+  return Math.min(1, totalWeight(legs.slice(0, best)) / totalWeight(legs) + 1e-9);
 }
