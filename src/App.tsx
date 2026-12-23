@@ -94,7 +94,7 @@ import {
   type TimeSlice,
 } from "./components/TimeAllocationDonut";
 import { MileageStrip } from "./components/MileageStrip";
-import { PlanList } from "./components/PlanList";
+import { PlanList, workLabel } from "./components/PlanList";
 import { TeamControlPage } from "./components/TeamControlPage";
 import { FuelUpload } from "./components/FuelUpload";
 import { TeamsUpload } from "./components/TeamsUpload";
@@ -1892,7 +1892,7 @@ export default function App() {
       focusPoint
         ? { ...focusPoint, close: true, beside: compare !== null }
         : focusWork
-          ? { latitude: focusWork.latitude!, longitude: focusWork.longitude!, label: focusWork.city ?? "Obra" }
+          ? { latitude: focusWork.latitude!, longitude: focusWork.longitude!, label: workLabel(focusWork), beside: true }
           : null,
     [compare, focusPoint, focusWork]
   );
