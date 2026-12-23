@@ -3260,6 +3260,11 @@ button {
   padding-right: 22px;
 }
 
+/* Dois pontos no mesmo lugar: um embaixo do outro, separados. */
+.vehicle-hover-card + .vehicle-hover-card {
+  border-top: 1px solid var(--asphalt-700);
+}
+
 /* O balão de passar o mouse não pode roubar o clique do ponto que está embaixo dele. */
 .vehicle-hover-popup:not(.base-stop-popup, .vehicle-group-popup) {
   pointer-events: none;

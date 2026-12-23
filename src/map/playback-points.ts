@@ -1,6 +1,6 @@
 import type { Coordinate, StopPoint } from "../types";
 import type { TimelineEntry } from "./last-signal";
-import { progressAtTimestamp, readableRoute } from "./playback";
+import { progressAtStop, progressAtTimestamp, readableRoute } from "./playback";
 
 /** Os momentos do dia para pular durante a reprodução. */
 
@@ -27,12 +27,13 @@ function placeOf(point: StopPoint, number: number | null) {
 export function playbackPoints(entries: readonly TimelineEntry[], route: readonly Coordinate[]): PlaybackPoint[] {
   const shown = readableRoute([...route]);
   if (shown.length < 2) return [];
-  const spot = (key: string, title: string, timestamp: number, minutes = 0): PlaybackPoint => ({
+  const spot = (key: string, title: string, timestamp: number, minutes = 0, stop?: StopPoint): PlaybackPoint => ({
     key,
     title,
     timestamp,
     minutes,
-    at: progressAtTimestamp(shown, timestamp)
+    // O mesmo lugar da barra para onde leva o clique no mapa.
+    at: stop ? progressAtStop(shown, stop) : progressAtTimestamp(shown, timestamp)
   });
   return entries.flatMap((entry) => {
     if (entry.kind === "signal") return [spot("signal", "Última posição", entry.signal.timestamp)];
@@ -42,7 +43,7 @@ export function playbackPoints(entries: readonly TimelineEntry[], route: readonl
     if (role === "start") return [spot(key, "Início", point.timestamp)];
     if (role === "end") return [spot(key, "Fim", point.timestamp)];
     const parked = role === "stop" || (role === "other" && !point.anchor && point.durationMinutes > 0);
-    return parked ? [spot(key, placeOf(point, number), point.timestamp, point.durationMinutes)] : [];
+    return parked ? [spot(key, placeOf(point, number), point.timestamp, point.durationMinutes, point)] : [];
   });
 }
 

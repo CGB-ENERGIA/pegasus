@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { pointAtPlayback, progressAtTimestamp, readableRoute } from "./playback";
+import { progressAtStop, pointAtPlayback, progressAtTimestamp, readableRoute } from "./playback";
 import type { Coordinate } from "../types";
 
 const route: Coordinate[] = [
@@ -33,4 +33,27 @@ describe("playback", () => {
     expect(arrival).toBeLessThan(1);
     expect(progressAtTimestamp(cleaned, 1_000)).toBe(0);
   });
+});
+
+const T0 = Date.parse("2026-12-21T17:44:00-03:00");
+const gps = (minute: number, longitude: number, gapBefore = false) => ({ latitude: -4.38, longitude, timestamp: T0 + minute * 60_000, speed: 40, ...(gapBefore ? { gapBefore } : {}) });
+const mark = (kind: "stop" | "jump", minute: number, longitude: number, durationMinutes = 0) => ({ kind, latitude: -4.38, longitude, timestamp: T0 + minute * 60_000, durationMinutes });
+const lands = (route: Parameters<typeof progressAtStop>[0], stop: Parameters<typeof progressAtStop>[1]) => pointAtPlayback(route, progressAtStop(route, stop))?.longitude;
+
+test("salto de GPS: o carro vai para onde o sinal voltou, mesmo com horários repetidos", () => {
+  // Três registros no mesmo minuto; o salto é o último deles.
+  const route = [gps(-10, -45.2), gps(0, -45.15), gps(0, -45.14), gps(0, -45.08, true), gps(8, -45.02)];
+  expect(lands(route, mark("jump", 0, -45.08))).toBeCloseTo(-45.08, 4);
+  expect(lands([gps(-10, -45.2), gps(0, -45.08, true)], mark("jump", 0, -45.08))).toBeCloseTo(-45.08, 4);
+});
+
+test("parada continua no horário da chegada quando o carro já está nela", () => {
+  const route = [gps(-10, -45.2), gps(0, -45.1), gps(60, -45.1), gps(70, -45.05)];
+  const stop = mark("stop", 0, -45.1, 60);
+  expect(progressAtStop(route, stop)).toBe(progressAtTimestamp(route, stop.timestamp));
+});
+
+test("sem registro perto do ponto, vale o horário", () => {
+  const route = [gps(-10, -45.2), gps(0, -45.1), gps(70, -45.05)];
+  expect(progressAtStop(route, mark("stop", 0, -46))).toBe(progressAtTimestamp(route, T0));
 });
