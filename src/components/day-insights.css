@@ -542,9 +542,9 @@
 }
 
 /* ---------- hora extra por pessoa ---------- */
-/* Uma coluna por dia: a janela abre espaço para até 6 dias e o total. */
+/* Nome, total da semana e uma coluna por dia. */
 .insights-modal__panel.is-wide {
-  width: min(940px, 100%);
+  width: min(860px, 100%);
 }
 
 .insights-days__head {
@@ -560,7 +560,89 @@
   margin: 0;
 }
 
+.people-week {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.people-week__nav {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 13px;
+}
+
+.people-week__nav strong {
+  min-width: 128px;
+  font-weight: 650;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.people-week button {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0 8px;
+  color: var(--chalk);
+  font: inherit;
+  font-size: 12px;
+  background: transparent;
+  border: 1px solid var(--asphalt-700);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.people-week button:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.people-week button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.people-week button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.people-week button[aria-pressed="true"] {
+  color: var(--selected-text);
+  background: var(--selected-bg);
+  border-color: var(--selected-line);
+}
+
+.people-summary {
+  margin: 14px 0 0;
+  color: var(--chalk-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.people-summary strong {
+  color: var(--chalk);
+  font-size: 24px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.people-check {
+  margin: 6px 0 0;
+  color: color-mix(in srgb, #d99a00 62%, var(--chalk));
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 .people-overtime {
+  margin-top: 14px;
   overflow-x: auto;
 }
 
@@ -571,30 +653,31 @@
 
 .people-overtime table {
   width: 100%;
-  border-collapse: collapse;
+  border-spacing: 3px;
+  border-collapse: separate;
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
 
 .people-overtime th,
 .people-overtime td {
-  padding: 9px 0 9px 12px;
-  text-align: right;
-  vertical-align: top;
+  min-width: 76px;
+  padding: 7px 6px;
+  text-align: center;
   white-space: nowrap;
-  border-bottom: 1px solid var(--asphalt-700);
 }
 
 .people-overtime thead th {
-  padding-top: 0;
+  padding-block: 0 4px;
   color: var(--chalk-muted);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
 }
 
 /* O nome fica parado quando os dias rolam para o lado. */
 .people-overtime th:first-child {
   position: sticky;
+  z-index: 1;
   left: 0;
   min-width: 118px;
   padding-left: 0;
@@ -616,21 +699,79 @@
   font-weight: 400;
 }
 
-.people-overtime td span {
-  color: var(--chalk-muted);
+.people-overtime table:not(.has-clocks) td small {
+  display: none;
 }
 
-.people-overtime td.is-extra span {
-  color: var(--chalk);
+.people-overtime .is-total {
+  min-width: 112px;
+  padding-right: 16px;
+  text-align: left;
+}
+
+.people-overtime td.is-total strong {
+  font-size: 17px;
   font-weight: 650;
 }
 
-.people-overtime td.is-incomplete span {
-  color: color-mix(in srgb, #d99a00 62%, var(--chalk));
+.people-overtime td.is-total i {
+  display: block;
+  height: 5px;
+  margin-top: 4px;
+  overflow: hidden;
+  background: rgb(var(--ink-rgb) / 0.08);
+  border-radius: 3px;
+}
+
+.people-overtime td.is-total i b {
+  display: block;
+  height: 100%;
+  background: var(--wine-500);
+  border-radius: 3px;
+}
+
+.people-overtime tbody td:not(.is-total) {
+  border-radius: 6px;
+}
+
+.people-overtime td span {
+  color: var(--chalk-muted);
+  font-size: 12px;
+}
+
+.people-overtime td[style] {
+  background: color-mix(in srgb, var(--wine-500) var(--heat), transparent);
+}
+
+.people-overtime td[style] span {
+  color: var(--chalk);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.people-overtime td[style] small {
+  color: color-mix(in srgb, var(--chalk) 78%, transparent);
+}
+
+.people-overtime td svg {
+  margin-right: 4px;
+  vertical-align: -1px;
+}
+
+.people-overtime td em {
+  display: block;
+  color: var(--chalk);
+  font-size: 11px;
+  font-style: normal;
 }
 
 .people-overtime tfoot th,
 .people-overtime tfoot td {
+  padding-top: 10px;
   font-weight: 650;
-  border-bottom: 0;
+  border-top: 1px solid var(--asphalt-700);
+}
+
+.people-overtime + .insights-aside svg {
+  vertical-align: -1px;
 }

@@ -1,49 +1,106 @@
 import { expect, test } from "bun:test";
-import type { PontoPessoas } from "../../server/gerenciador";
-import { peopleTable, personName } from "./ponto-pessoas";
+import type { PessoaDia, PontoPessoas } from "../../server/gerenciador";
+import { peopleTable, personName, shiftWeek, weekLabel, weekOf, weekSummary } from "./ponto-pessoas";
 
-const bateu = (data: string, entrada: string, saida: string | null, extra: number, noite = false) => ({
-  data, entrada, saida, vira_a_noite: noite, completo: saida !== null, trabalhado_min: 500 + extra, extra_min: extra
+const bateu = (data: string, entrada: string, saida: string | null, extra: number, more: Partial<PessoaDia> = {}): PessoaDia => ({
+  data, entrada, saida, vira_a_noite: false, completo: saida !== null, trabalhado_min: 510 + extra, extra_min: extra, intervalo_min: saida ? 120 : null, ...more
 });
-// MA-BCB-O006M: em 21/12 uma pessoa saiu às 11:32 e as outras perto das 02:00.
-const dados: PontoPessoas = {
+// MA-BCB-O006M na semana de 14/12, como o Gerenciador mostrou (minutos de hora extra de ter a sex).
+const semana = weekOf("2026-12-17");
+const pessoa = (nome: string, extras: number[]) => ({
+  nome, funcao: "ELETRICISTA",
+  dias: extras.map((extra, i) => bateu(`2026-12-${15 + i}`, "07:00", "19:00", extra, i === 2 ? { intervalo_min: 0 } : {}))
+});
+const equipe: PontoPessoas = {
   ponto_ate: "2026-12-22",
   pessoas: [
-    { nome: "CLEBSON ANACLETO DA SILVA", funcao: "ELETRICISTA", dias: [bateu("2026-12-17", "06:49", "19:17", 118), bateu("2026-12-21", "08:00", "02:09", 459, true), bateu("2026-12-22", "07:01", null, 0)] },
-    { nome: "VILCEAN ROSA DE SOUSA", funcao: "ELETRICISTA", dias: [bateu("2026-12-17", "07:04", null, 0), bateu("2026-12-21", "07:56", "11:32", 0)] }
+    pessoa("VILCEAN ROSA DE SOUSA", [91, 75, 223, 0]),
+    pessoa("ELISMAR ROCHA DE SOUSA", [108, 96, 240, 50]),
+    pessoa("CLEBSON ANACLETO DA SILVA", [98, 104, 238, 15]),
+    pessoa("TEONILDO DA SILVA CARVALHO", [94, 62, 228, 54]),
+    pessoa("JOSE RAIMUNDO SILVA DA CONCEICAO", [105, 82, 225, 49])
   ]
 };
-const dias = ["2026-12-17", "2026-12-18", "2026-12-21", "2026-12-22"];
 
-test("cada pessoa, cada dia: quanto gerou e a que horas entrou e saiu", () => {
-  const [clebson, vilcean] = peopleTable(dados, dias, "2026-12-22").rows;
-  expect(clebson.cells).toEqual([
-    { day: "2026-12-17", state: "extra", text: "1h58", clock: "06:49 às 19:17" },
-    { day: "2026-12-18", state: "absent", text: "não bateu", clock: null },
-    { day: "2026-12-21", state: "extra", text: "7h39", clock: "08:00 às 02:09 (+1)" },
-    { day: "2026-12-22", state: "open", text: "em aberto", clock: "entrou 07:01" }
+test("a semana vai de segunda a domingo, também na virada do ano", () => {
+  expect(semana).toEqual(["2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20"]);
+  expect(weekOf("2026-12-20")).toEqual(semana);
+  expect(weekOf("2026-12-14")).toEqual(semana);
+  expect(shiftWeek(semana, 2)[0]).toBe("2026-12-28");
+  expect(shiftWeek(semana, -1)[6]).toBe("2026-12-13");
+  expect(weekLabel(semana)).toBe("14 a 20 de dez.");
+  expect(weekLabel(weekOf("2026-12-31"))).toBe("28 de dez. a 03 de jan.");
+});
+
+test("os totais fecham com os que o Gerenciador mostrou", () => {
+  const table = peopleTable(equipe, semana, "2026-12-23");
+  expect(table.rows.map((row) => [row.name, row.minutes])).toEqual([
+    ["Elismar Rocha de Sousa", 494], ["Jose Raimundo Silva da Conceicao", 461], ["Clebson Anacleto da Silva", 455], ["Teonildo da Silva Carvalho", 438], ["Vilcean Rosa de Sousa", 389]
   ]);
-  expect(vilcean.cells[0]).toEqual({ day: "2026-12-17", state: "incomplete", text: "falta batida", clock: "entrou 07:04" });
-  expect(vilcean.cells[2]).toEqual({ day: "2026-12-21", state: "none", text: "sem extra", clock: "07:56 às 11:32" });
+  expect(table.dayTotals).toEqual([0, 496, 419, 1154, 168]);
+  expect(table.minutes).toBe(2237); // 37h17
 });
 
-test("quem gerou mais vem primeiro, e o total fecha por pessoa, por dia e no geral", () => {
-  const table = peopleTable({ ...dados, pessoas: [...dados.pessoas].reverse() }, dias, "2026-12-22");
-  expect(table.rows.map((row) => [row.name, row.total])).toEqual([["Clebson Anacleto da Silva", "9h37"], ["Vilcean Rosa de Sousa", null]]);
-  expect(table.dayTotals).toEqual(["1h58", null, "7h39", null]);
-  expect(table.total).toBe("9h37");
+test("sábado e domingo só aparecem quando alguém bateu o ponto", () => {
+  expect(peopleTable(equipe, semana, "2026-12-23").days).toEqual(semana.slice(0, 5));
+  const sabado: PontoPessoas = { ...equipe, pessoas: [...equipe.pessoas, { nome: "ANA", funcao: "", dias: [bateu("2026-12-19", "07:00", "12:00", 300)] }] };
+  expect(peopleTable(sabado, semana, "2026-12-23").days).toEqual(semana.slice(0, 6));
 });
 
-test("batida faltando, com hora extra já contada, mostra o que há e avisa", () => {
+test("cada dia: hora extra, mais de 2h e sem almoço descontado", () => {
+  const [elismar] = peopleTable(equipe, semana, "2026-12-23").rows;
+  expect(elismar.cells[1]).toEqual({ day: "2026-12-15", state: "extra", minutes: 108, text: "1h48", clock: "07:00 às 19:00", over: false, noLunch: false });
+  expect(elismar.cells[3]).toMatchObject({ minutes: 240, text: "4h00", over: true, noLunch: true });
+  expect(elismar.cells[0]).toMatchObject({ state: "absent", text: "não bateu", clock: null });
+});
+
+test("sem almoço só vale para jornada acima de 6h, e nunca sem a informação do Gerenciador", () => {
+  const cell = (more: Partial<PessoaDia>) =>
+    peopleTable({ ponto_ate: "2026-12-17", pessoas: [{ nome: "ANA", funcao: "", dias: [bateu("2026-12-17", "07:25", "12:15", 0, more)] }] }, semana, "2026-12-23").rows[0].cells[3];
+  expect(cell({ trabalhado_min: 290, intervalo_min: 0 }).noLunch).toBe(false);
+  expect(cell({ trabalhado_min: 361, intervalo_min: 0 }).noLunch).toBe(true);
+  expect(cell({ trabalhado_min: 500, intervalo_min: null }).noLunch).toBe(false);
+  expect(cell({ trabalhado_min: 500, intervalo_min: 60 }).noLunch).toBe(false);
+});
+
+test("exatamente 2h não passa do limite", () => {
+  const dois: PontoPessoas = { ponto_ate: "2026-12-17", pessoas: [pessoa("ANA", [120, 121])] };
+  expect(peopleTable(dois, semana, "2026-12-23").rows[0].cells.slice(1, 3).map((cell) => cell.over)).toEqual([false, true]);
+});
+
+test("saída da madrugada, batida faltando, hoje, dias à frente e ponto não carregado", () => {
+  const dados: PontoPessoas = {
+    ponto_ate: "2026-12-22",
+    pessoas: [{ nome: "ANA", funcao: "", dias: [bateu("2026-12-21", "08:00", "02:09", 459, { vira_a_noite: true }), bateu("2026-12-22", "07:04", null, 0), bateu("2026-12-23", "07:01", null, 0)] }]
+  };
+  const cells = peopleTable(dados, weekOf("2026-12-23"), "2026-12-23").rows[0].cells;
+  expect(cells.map((cell) => [cell.state, cell.text, cell.clock])).toEqual([
+    ["extra", "7h39", "08:00 às 02:09 (+1)"], ["incomplete", "falta batida", "entrou 07:04"], ["open", "em aberto", "entrou 07:01"], ["future", "", null], ["future", "", null]
+  ]);
+  expect(peopleTable({ ...dados, ponto_ate: "2026-12-21", pessoas: [{ ...dados.pessoas[0], dias: [] }] }, weekOf("2026-12-22"), "2026-12-26").rows[0].cells[1]).toMatchObject({ state: "waiting", text: "sem ponto ainda" });
+});
+
+test("batida faltando com hora extra já contada mostra as duas coisas", () => {
   const falta: PontoPessoas = { ponto_ate: "2026-12-17", pessoas: [{ nome: "ANA", funcao: "", dias: [bateu("2026-12-17", "05:00", null, 60)] }] };
-  const table = peopleTable(falta, ["2026-12-17"], "2026-12-22");
-  expect(table.rows[0].cells[0]).toEqual({ day: "2026-12-17", state: "incomplete", text: "1h00, falta batida", clock: "entrou 05:00" });
-  expect(table.total).toBe("1h00");
+  expect(peopleTable(falta, semana, "2026-12-23").rows[0].cells[3]).toMatchObject({ state: "incomplete", minutes: 60, text: "1h00, falta batida" });
 });
 
-test("dia que o Gerenciador ainda não carregou não vira falta", () => {
-  const table = peopleTable({ ...dados, ponto_ate: "2026-12-17" }, dias, "2026-12-23");
-  expect(table.rows[0].cells[1]).toEqual({ day: "2026-12-18", state: "waiting", text: "sem ponto ainda", clock: null });
+test("a frase do topo diz o total, o dia que pesou e o que conferir", () => {
+  expect(weekSummary(peopleTable(equipe, semana, "2026-12-23"))).toEqual({
+    total: "37h17",
+    text: "de hora extra da equipe na semana. Quinta-feira concentrou 19h14, e 5 pessoas passaram de 2h em algum dia.",
+    check: "Sem almoço descontado na quinta-feira (5 pessoas): confira se trabalharam direto ou se faltou registrar o intervalo."
+  });
+});
+
+test("a frase não exagera: dia que não concentra, uma pessoa só, semana em andamento e semana sem extra", () => {
+  const igual: PontoPessoas = { ponto_ate: "2026-12-18", pessoas: [{ nome: "ANA", funcao: "", dias: [bateu("2026-12-15", "07:00", "19:00", 130), bateu("2026-12-16", "07:00", "19:00", 110), bateu("2026-12-18", "07:00", "19:00", 100)] }] };
+  expect(weekSummary(peopleTable(igual, semana, "2026-12-23"))).toEqual({ total: "5h40", text: "de hora extra da equipe na semana. 1 pessoa passou de 2h em algum dia.", check: null });
+  expect(weekSummary(peopleTable(igual, semana, "2026-12-17")).text).toStartWith("de hora extra da equipe na semana, até agora.");
+  const umDia: PontoPessoas = { ponto_ate: "2026-12-18", pessoas: [{ nome: "ANA", funcao: "", dias: [bateu("2026-12-19", "07:00", "12:00", 300)] }] };
+  expect(weekSummary(peopleTable(umDia, semana, "2026-12-23")).text).toBe("de hora extra da equipe na semana. Foi tudo no sábado, e 1 pessoa passou de 2h em algum dia.");
+  const nada: PontoPessoas = { ponto_ate: "2026-12-18", pessoas: [pessoa("ANA", [0, 0])] };
+  expect(weekSummary(peopleTable(nada, semana, "2026-12-23"))).toMatchObject({ total: null, text: "Sem hora extra na semana." });
 });
 
 test("nome legível, com as partículas em minúscula", () => {

@@ -31,6 +31,8 @@ export interface PessoaDia {
   completo: boolean;
   trabalhado_min: number;
   extra_min: number;
+  /** Entre a entrada e a saída, o que não contou como trabalho; null se falta batida ou se o Gerenciador não informa. */
+  intervalo_min: number | null;
 }
 
 export interface PontoPessoas {
@@ -102,7 +104,7 @@ export function parsePessoas(value: unknown): PontoPessoas | null {
       const exit = typeof d.saida === "string" && CLOCK.test(d.saida) ? d.saida : null;
       return [{
         data: d.data, entrada: d.entrada, saida: exit, vira_a_noite: d.vira_a_noite === true, completo: d.completo === true && exit !== null,
-        trabalhado_min: d.trabalhado_min, extra_min: d.extra_min
+        trabalhado_min: d.trabalhado_min, extra_min: d.extra_min, intervalo_min: count(d.intervalo_min) ? d.intervalo_min : null
       }];
     });
     return [{ nome: person.nome, funcao: typeof person.funcao === "string" ? person.funcao : "", dias: days }];

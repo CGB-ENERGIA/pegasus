@@ -111,7 +111,7 @@ export function DayInsightsModal({ plate, prefix, ponto, pontoLoading, label, so
 
   return createPortal(
     <div className="insights-modal" onClick={onClose}>
-      <div className={`insights-modal__panel ${view === "people" && sortedDays.length > 4 ? "is-wide" : ""}`} role="dialog" aria-modal="true" aria-labelledby={titleId} onClick={(event) => event.stopPropagation()}>
+      <div className={`insights-modal__panel ${view === "people" ? "is-wide" : ""}`} role="dialog" aria-modal="true" aria-labelledby={titleId} onClick={(event) => event.stopPropagation()}>
         <header>
           <div>
             <h2 id={titleId}>Resumo da operação</h2>
