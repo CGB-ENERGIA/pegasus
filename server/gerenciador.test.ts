@@ -104,7 +104,7 @@ test("a resposta é conferida: dia com número estranho é descartado", () => {
 const PESSOAS = {
   ponto_ate: "2026-12-21",
   pessoas: [
-    { nome: "ANA SILVA", funcao: "ELETRICISTA", dias: [{ data: "2026-12-21", entrada: "08:00", saida: "02:09", vira_a_noite: true, completo: true, trabalhado_min: 969, extra_min: 459 }] },
+    { nome: "ANA SILVA", funcao: "ELETRICISTA", dias: [{ data: "2026-12-21", entrada: "08:00", saida: "02:09", vira_a_noite: true, completo: true, trabalhado_min: 969, extra_min: 459, intervalo_min: 120 }] },
     { nome: "BIA SOUZA", funcao: "MOTORISTA", dias: [] }
   ]
 };
@@ -132,4 +132,9 @@ test("por pessoa: só passa adiante o que a tela usa, e descarta o que veio tort
   expect(parsePessoas(extra)).toEqual({ ...PESSOAS, pessoas: [PESSOAS.pessoas[0]] });
   expect(parsePessoas({ pessoas: "x" })).toBeNull();
   expect(parsePessoas(null)).toBeNull();
+});
+
+test("por pessoa: Gerenciador antigo, sem o intervalo, continua servindo", () => {
+  const { intervalo_min: _, ...antigo } = PESSOAS.pessoas[0].dias[0];
+  expect(parsePessoas({ ...PESSOAS, pessoas: [{ ...PESSOAS.pessoas[0], dias: [antigo] }] })?.pessoas[0].dias[0].intervalo_min).toBeNull();
 });
