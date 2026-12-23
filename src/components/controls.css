@@ -811,7 +811,21 @@ input[type="range"]:disabled {
   text-underline-offset: 3px;
 }
 
-/* Barra do mapa em duas linhas: em cima o que muda o mapa todo; embaixo as camadas, com nome e do tamanho do dedo. */
+/* Com quatro camadas, os botões que o ícone já explica cedem o nome antes de a barra sair da tela. */
+@container map-panel (max-width: 980px) {
+  .map-actions .segmented .map-chrome-label,
+  .map-actions .compact-button .map-chrome-label {
+    display: none;
+  }
+}
+
+@container map-panel (max-width: 800px) {
+  .map-actions .layer-toggle .map-chrome-label {
+    display: none;
+  }
+}
+
+/* Barra do mapa: em cima o que muda o mapa todo; embaixo as camadas, duas por linha, com nome e do tamanho do dedo. */
 @container map-panel (max-width: 639px) {
   .map-actions {
     flex-wrap: wrap;
@@ -823,12 +837,18 @@ input[type="range"]:disabled {
   }
 
   .map-actions .layer-group {
+    display: grid;
     order: 1;
+    grid-template-columns: 1fr 1fr;
     width: 100%;
   }
 
-  .map-actions .layer-toggle {
-    flex: 1;
+  .map-actions .layer-toggle:nth-child(odd) {
+    box-shadow: none;
+  }
+
+  .map-actions .layer-toggle:nth-child(n + 3) {
+    border-top: 1px solid var(--asphalt-700);
   }
 
   .map-actions .layer-toggle .map-chrome-label {

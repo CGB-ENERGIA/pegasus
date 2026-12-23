@@ -34,6 +34,8 @@ export interface ViewState {
   showHotels: boolean;
   /** Camada com as bases da empresa. */
   showBases: boolean;
+  /** Paradas de 5 a 14 min, no mapa e no histórico. */
+  showShortStops: boolean;
   /** Camada Programação. Nome novo de propósito: o antigo `showPlan` ficou salvo desligado de quando esse era o padrão. */
   planLayer: boolean;
   basemap: "dark" | "satellite";
@@ -74,6 +76,7 @@ export const DEFAULT_VIEW: ViewState = {
   showFuelStations: true,
   showHotels: true,
   showBases: true,
+  showShortStops: true,
   planLayer: true,
   basemap: "dark",
   statusFilters: [...ALL_STATUS_IDS],
@@ -146,6 +149,7 @@ export function parseViewState(raw: string | null): ViewState {
     showFuelStations: bool(d.showFuelStations, DEFAULT_VIEW.showFuelStations),
     showHotels: bool(d.showHotels, DEFAULT_VIEW.showHotels),
     showBases: bool(d.showBases, DEFAULT_VIEW.showBases),
+    showShortStops: bool(d.showShortStops, DEFAULT_VIEW.showShortStops),
     planLayer: bool(d.planLayer, DEFAULT_VIEW.planLayer),
     basemap: pick(d.basemap, ["dark", "satellite"] as const, DEFAULT_VIEW.basemap),
     statusFilters: parseStatusIds(d.statusFilters),

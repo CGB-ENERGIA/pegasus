@@ -30,6 +30,7 @@ function kindOf(stop: StopPoint): string {
   if (stop.baseName) return stop.baseName;
   if (stop.isFuelStop) return named("Posto", stop.fuelStationName);
   if (stop.isHotelStop) return named("Hotel", stop.hotelName);
+  if (stop.brief) return "Parada curta";
   if (stop.plan) return stop.plan.inside ? "Na programação" : "Fora da programação";
   return stop.anchor ? stop.title : "Parada";
 }

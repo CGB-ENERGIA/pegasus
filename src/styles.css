@@ -1629,28 +1629,10 @@ button {
   border-radius: 6px;
 }
 
-.history-summary-wide {
-  grid-template-columns: repeat(2, 1fr);
-}
-
-@media (min-width: 420px) {
-  .history-summary-wide {
-    grid-template-columns: repeat(4, 1fr);
-  }
-}
-
 .history-summary span {
   padding: 12px;
   border-right: 1px solid var(--asphalt-700);
   border-bottom: 1px solid var(--asphalt-700);
-}
-
-.history-summary-wide span:nth-child(2n) {
-  border-right: 0;
-}
-
-.history-summary-wide span:nth-last-child(-n + 2) {
-  border-bottom: 0;
 }
 
 @media (min-width: 420px) {
@@ -1658,18 +1640,6 @@ button {
     border-bottom: 0;
   }
 
-  .history-summary-wide span:nth-child(2n) {
-    border-right: 1px solid var(--asphalt-700);
-  }
-
-  .history-summary-wide span:nth-child(4n),
-  .history-summary-wide span:last-child {
-    border-right: 0;
-  }
-
-  .history-summary-wide span:nth-last-child(-n + 2) {
-    border-bottom: 0;
-  }
 }
 
 .history-summary small,
@@ -1685,102 +1655,6 @@ button {
 .history-summary b {
   margin-top: 5px;
   font-size: 13px;
-}
-
-.history-timeline {
-  display: grid;
-}
-
-.history-timeline > div {
-  position: relative;
-  display: grid;
-  grid-template-columns: 17px 1fr;
-  gap: 10px;
-  min-height: 62px;
-}
-
-.history-timeline > div::before {
-  position: absolute;
-  top: 17px;
-  bottom: -7px;
-  left: 5px;
-  width: 1px;
-  content: "";
-  background: var(--asphalt-600);
-}
-
-.history-timeline > div:last-child::before {
-  display: none;
-}
-
-.history-timeline i {
-  z-index: 1;
-  width: 11px;
-  height: 11px;
-  margin-top: 4px;
-  background: var(--survey-cyan);
-  border: 3px solid var(--asphalt-850);
-  border-radius: 50%;
-  box-shadow: 0 0 0 1px var(--survey-cyan);
-}
-
-.history-event.fuel i {
-  background: #79b889;
-  box-shadow: 0 0 0 1px #79b889;
-}
-
-.history-event.hotel i {
-  background: #c9a46a;
-  box-shadow: 0 0 0 1px #c9a46a;
-}
-
-.history-event.support i {
-  background: #8aa4b8;
-  box-shadow: 0 0 0 1px #8aa4b8;
-}
-
-.history-event.plan-in i {
-  background: #8fd14f;
-  box-shadow: 0 0 0 1px #8fd14f;
-}
-
-.history-event.plan-out i {
-  background: #ef7a45;
-  box-shadow: 0 0 0 1px #ef7a45;
-}
-
-.history-event.stop i {
-  background: var(--warn);
-  box-shadow: 0 0 0 1px var(--warn);
-}
-
-.history-event.end i {
-  background: var(--field-green);
-  box-shadow: 0 0 0 1px var(--field-green);
-}
-
-.history-event.jump i {
-  background: var(--works-red);
-  box-shadow: 0 0 0 1px var(--works-red);
-}
-
-.history-timeline strong,
-.history-timeline small {
-  display: block;
-}
-
-.history-timeline strong {
-  font-size: 11px;
-}
-
-.history-timeline small {
-  margin-top: 4px;
-  color: var(--chalk-muted);
-  font-size: 11px;
-}
-
-.history-coords {
-  font-variant-numeric: tabular-nums;
 }
 
 .history-backdrop {
@@ -3017,26 +2891,6 @@ button {
   outline-offset: 2px;
 }
 
-/* Evento do histórico clicável: mostra o local no mapa. */
-.history-event__open {
-  display: block;
-  width: 100%;
-  margin: -4px -6px 4px;
-  padding: 4px 6px;
-  color: inherit;
-  background: transparent;
-  border: 0;
-  border-radius: 6px;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.history-event__open:hover {
-  background: var(--asphalt-800);
-}
-
-.history-event__open:focus-visible,
 .point-focus button:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
@@ -3230,54 +3084,6 @@ button {
   color: var(--works-red);
   font-weight: 650;
   font-variant-numeric: tabular-nums;
-}
-
-/* Trajeto entre dois eventos: liga os pontos, sem disputar com eles. */
-.history-event.leg {
-  min-height: 48px;
-}
-
-.history-event.leg i {
-  width: 5px;
-  height: 5px;
-  margin: 7px 0 0 3px;
-  background: var(--chalk-muted);
-  border: 0;
-  box-shadow: none;
-}
-
-.history-event.leg p {
-  margin: 0;
-}
-
-.history-event.leg strong {
-  color: var(--chalk-soft);
-  font-weight: 600;
-}
-
-.history-event.signal.is-silent i {
-  background: var(--works-red);
-  box-shadow: 0 0 0 1px var(--works-red);
-}
-
-.history-event.signal .history-silent {
-  color: var(--chalk-soft);
-}
-
-/* Descanso no histórico: presente, mas fora da jornada. */
-.history-event.rest i {
-  background: var(--asphalt-600);
-  box-shadow: 0 0 0 1px var(--asphalt-600);
-}
-
-.history-event.rest .history-event__open {
-  opacity: 0.62;
-}
-
-/* Parada em base da empresa, no histórico. */
-.history-event.base i {
-  background: #9b8cf0;
-  box-shadow: 0 0 0 1px #9b8cf0;
 }
 
 /* Detalhes de uma parada na base, fixados com clique. */

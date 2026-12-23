@@ -20,7 +20,8 @@ const NEW_FIELDS = {
   analysisMonth: "2026-11",
   timeRange: "4h" as const,
   mapMaximized: false,
-  summaryMinimized: true
+  summaryMinimized: true,
+  showShortStops: false
 };
 
 test("valores válidos são mantidos", () => {

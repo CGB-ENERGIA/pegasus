@@ -49,6 +49,8 @@ export interface StopPoint {
   meal?: boolean;
   /** Parada no meio do turno no lugar onde a equipe descansa: ponto de apoio, não serviço de campo. */
   support?: boolean;
+  /** Parada curta (5 a 14 min) no meio de um trecho: não é um ponto do dia nem entra nas contas de parada. */
+  brief?: boolean;
   /** Parada de trabalho comparada com a programação do SGPO; ausente quando não dá para afirmar. */
   plan?: { inside: boolean; distanceM: number };
 }

@@ -1,0 +1,271 @@
+.day-history__totals {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 18px 0 14px;
+}
+
+.day-history__totals dt,
+.day-history__totals small {
+  color: var(--chalk-muted);
+  font-size: 12px;
+}
+
+.day-history__totals dd {
+  margin: 2px 0 0;
+  font-size: 19px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  font-variant-numeric: tabular-nums;
+}
+
+.day-history__bar {
+  display: flex;
+  gap: 2px;
+  height: 14px;
+  overflow: hidden;
+  border-radius: 4px;
+}
+
+.day-history__bar i {
+  flex-basis: 0;
+  min-width: 3px;
+}
+
+/* Fora da jornada: a cor aparece, mas mais fraca. */
+.day-history__bar i.is-off,
+.day-history__legend i.is-off {
+  opacity: 0.45;
+}
+
+.day-history__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 9px 0 0;
+  padding: 0;
+  color: var(--chalk-muted);
+  font-size: 12px;
+  list-style: none;
+}
+
+.day-history__legend i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 5px;
+  border-radius: 2px;
+}
+
+.day-history__legend b {
+  color: var(--chalk);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.day-history {
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.day-history__place button,
+.day-history__trip {
+  position: relative;
+  display: grid;
+  grid-template-columns: 40px 14px minmax(0, 1fr) auto;
+  column-gap: 10px;
+}
+
+.day-history__place button {
+  width: 100%;
+  padding: 9px 8px 9px 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.day-history__place button:hover {
+  background: rgb(var(--ink-rgb) / 0.05);
+}
+
+.day-history__place button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+/* A linha do dia passa atrás das marcas. */
+.day-history li::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 56px;
+  width: 2px;
+  background: var(--asphalt-600);
+  content: "";
+}
+
+.day-history li {
+  position: relative;
+}
+
+.day-history li:first-child::before {
+  top: 18px;
+}
+
+.day-history li:last-child::before {
+  bottom: calc(100% - 18px);
+}
+
+.day-history time {
+  color: var(--chalk-muted);
+  font-size: 13px;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+}
+
+.day-history__place i {
+  z-index: 1;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--asphalt-850);
+  border-radius: 50%;
+  box-sizing: content-box;
+  margin: 2px 0 0 -1px;
+}
+
+.day-history__place strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 20px;
+}
+
+.day-history__place small {
+  display: block;
+  margin-top: 1px;
+  color: var(--chalk-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.day-history__place small svg {
+  margin-right: 4px;
+  vertical-align: -1px;
+}
+
+.day-history__place b small {
+  font-weight: 400;
+}
+
+.day-history__place b {
+  text-align: right;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+}
+
+.day-history__trip {
+  padding: 4px 8px 4px 0;
+  color: var(--chalk-muted);
+  font-size: 12px;
+}
+
+.day-history__trip p {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.day-history__trip em {
+  display: block;
+  color: color-mix(in srgb, #d99a00 62%, var(--chalk));
+  font-style: normal;
+}
+
+.day-history__trip svg {
+  vertical-align: -2px;
+}
+
+/* Parada curta: a mesma grade do dia, mais discreta que um ponto. */
+.day-history__brief {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: 40px 14px minmax(0, 1fr) auto;
+  column-gap: 10px;
+  align-items: center;
+  min-height: 30px;
+  margin-right: -8px;
+  padding: 4px 8px 4px 0;
+  color: var(--chalk-muted);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.day-history__brief:hover {
+  color: var(--chalk);
+  background: rgb(var(--ink-rgb) / 0.05);
+}
+
+.day-history__brief:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.day-history__brief time {
+  font-size: 12px;
+}
+
+.day-history__brief i {
+  z-index: 1;
+  justify-self: center;
+  width: 7px;
+  height: 7px;
+  background: #a39b9d;
+  border: 2px solid var(--asphalt-850);
+  border-radius: 50%;
+  box-sizing: content-box;
+}
+
+.day-history__brief b {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.day-history__switch {
+  margin-top: 8px;
+}
+
+/* Alinhado aos horários da lista. */
+.day-history__switch .setting-switch {
+  padding-inline: 0;
+}
+
+.day-history__silent {
+  color: var(--danger-text) !important;
+}
+
+.day-history__rest {
+  display: flex;
+  gap: 7px;
+  margin: 12px 0 0;
+  padding-top: 12px;
+  color: var(--chalk-muted);
+  font-size: 12px;
+  line-height: 1.5;
+  border-top: 1px solid var(--asphalt-700);
+}
+
+.day-history__rest svg {
+  flex: none;
+  margin-top: 2px;
+}
