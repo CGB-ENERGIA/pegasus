@@ -10,10 +10,10 @@ operação.
 ## Como funciona
 
 - **Servidor** (`server/sgpo.ts`): consulta a API do SGPO a cada 5 minutos, guarda um arquivo por dia
-  (`sgpo/AAAA-MM-DD.json`, na pasta `data/` localmente e no Blob privado no Vercel) e, depois da
-  primeira carga, pede só o que mudou (`alteradas_desde`). Uma vez por dia refaz a janela inteira, para
-  a janela que avança não perder obras antigas. Se o SGPO falhar, o que já estava guardado continua
-  valendo e o painel mostra "desatualizado".
+  (`sgpo/AAAA-MM-DD.json`, na pasta `data/` localmente e no Blob privado no Vercel) e pede só o que mudou
+  (`alteradas_desde`). De hora em hora traz a janela inteira e troca cada dia pelo que o SGPO devolveu,
+  porque `alteradas_desde` não avisa o que foi apagado nem o que mudou para uma data fora da janela.
+  Se o SGPO falhar, ou responder vazio ou cortado, o que já estava guardado continua valendo.
 - **Janela:** de ontem até 7 dias à frente.
 - **Quem consulta:** a rotina agendada (cron no Vercel, uma vez por minuto, que só age a cada 5) ou o
   processo local. Os usuários só leem o que foi guardado.
