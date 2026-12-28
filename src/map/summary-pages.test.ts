@@ -13,3 +13,7 @@ test("com só uma das duas, a página leva o nome dela", () => {
   expect(summaryPages({ mileage: true, plan: false }).map((page) => page.title)).toEqual(["Resumo", "Quilometragem"]);
   expect(summaryPages({ mileage: false, plan: true }).map((page) => page.title)).toEqual(["Resumo", "Programação"]);
 });
+
+test("com a escala do Gerenciador, a equipe é a última página", () => {
+  expect(summaryPages({ mileage: true, plan: true, team: true }).map((page) => page.title)).toEqual(["Resumo", "Quilometragem e programação", "Equipe hoje e amanhã"]);
+});

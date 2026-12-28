@@ -23,7 +23,7 @@ import {
 } from "./fuel-refills";
 import { fetchFuelStations } from "./fuel-stations";
 import { pendingHistoryDays, speedingAlertsForDay, SPEED_LIMIT_KMH } from "./history";
-import { fetchPontoPessoas } from "./gerenciador";
+import { fetchEquipeDias, fetchPontoPessoas } from "./gerenciador";
 import { pontoDaEquipe } from "./ponto-equipe";
 import { fetchSiEquipe } from "./sgpo-si";
 import { fetchHotels } from "./hotels";
@@ -508,15 +508,15 @@ export async function handle(request: Request): Promise<Response | null> {
   }
 
   // Ponto real da equipe, do Gerenciador de Equipes, e a SI de cada dia, do SGPO. As chaves ficam no servidor.
-  const teamReader = { "/api/ponto-equipe": pontoDaEquipe, "/api/ponto-pessoas": fetchPontoPessoas, "/api/si-equipe": fetchSiEquipe }[pathname];
+  const teamReader = { "/api/ponto-equipe": pontoDaEquipe, "/api/ponto-pessoas": fetchPontoPessoas, "/api/si-equipe": fetchSiEquipe, "/api/equipe-dias": fetchEquipeDias }[pathname];
   if (teamReader && request.method === "GET") {
     const prefix = (url.searchParams.get("prefixo") ?? "").trim();
     const from = url.searchParams.get("de") ?? "";
     const to = url.searchParams.get("ate") ?? "";
     const isDay = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T12:00:00Z`));
     const span = (Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86_400_000;
-    if (!/^[\w.\- ]{1,40}$/.test(prefix) || !isDay(from) || !isDay(to) || span < 0 || span >= (pathname === "/api/si-equipe" ? 31 : 45)) {
-      return json({ error: "Informe prefixo, de e ate (AAAA-MM-DD, no máximo 45 dias; 31 para a SI)." }, 400);
+    if (!/^[\w.\- ]{1,40}$/.test(prefix) || !isDay(from) || !isDay(to) || span < 0 || span >= (pathname === "/api/si-equipe" ? 31 : pathname === "/api/equipe-dias" ? 7 : 45)) {
+      return json({ error: "Informe prefixo, de e ate (AAAA-MM-DD, no máximo 45 dias; 31 para a SI e 7 para a escala)." }, 400);
     }
     return json(await teamReader(prefix, from, to));
   }

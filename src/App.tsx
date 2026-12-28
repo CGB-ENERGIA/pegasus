@@ -62,6 +62,9 @@ import { summaryPages } from "./map/summary-pages";
 import { historyTimeline, numberStops, type TimelineItem } from "./map/history-timeline";
 import { shortStops } from "./map/short-stops";
 import { useTodayStops } from "./components/useTodayStops";
+import { TeamDays } from "./components/TeamDays";
+import { today as brToday, useEquipeDias } from "./components/usePonto";
+import { teamDays } from "./map/team-days";
 import { estimateLocations, isLostEme, needsEstimate } from "./map/plan-estimate";
 import { lastSignal, markLastSignal, splitSilence, timelineEntries } from "./map/last-signal";
 import { chooseKm } from "./map/travel";
@@ -906,6 +909,13 @@ export default function App() {
     },
     [fuelStations, hotels, planDayKey, todayStops]
   );
+
+  // Escala da equipe do veículo aberto, só no ao vivo: é para antes de sair, não para dia que passou.
+  const teamPrefix = !selectedDay && isLiveView && /\d/.test(selectedVehicle?.team?.prefix ?? "") ? (selectedVehicle?.team?.prefix ?? "") : "";
+  const crewToday = brToday();
+  const crewTomorrow = new Date(Date.parse(`${crewToday}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+  const crew = useEquipeDias(teamPrefix, crewToday, crewTomorrow);
+  const crewView = crew?.ok ? teamDays(crew.ponto, crewToday, crewTomorrow, new Date(Date.now() - 3 * 3600_000).toISOString().slice(11, 16)) : null;
 
   /** Paradas de 5 a 14 min no caminho: ficam à parte, sem número e fora das contas de parada. */
   const briefStops = useMemo(() => {
@@ -2536,7 +2546,8 @@ export default function App() {
             {selectedVehicle && (() => {
               const pages = summaryPages({
                 mileage: Boolean(selectedMileage),
-                plan: Boolean(planDay?.configured)
+                plan: Boolean(planDay?.configured),
+                team: crewView !== null
               });
               // O número de páginas muda quando os dados chegam; a página atual nunca fica de fora.
               const pageIndex = Math.min(summaryPage, pages.length - 1);
@@ -2614,6 +2625,12 @@ export default function App() {
                     </button>
                   </div>
                 </div>
+                {!summaryMinimized && page.kind === "resumo" && crewView?.notice ? (
+                  <button type="button" className="team-notice" title="Ver a equipe de hoje e amanhã" onClick={() => setSummaryPage(pages.length - 1)}>
+                    <Timer size={15} aria-hidden="true" />
+                    {crewView.notice}
+                  </button>
+                ) : null}
                 {traceMessage ? (
                   <p className="trace-note" role="status">
                     <span>{traceMessage.text}</span>
@@ -2725,6 +2742,7 @@ export default function App() {
                     selectedDistanceKm={focusDistanceKm}
                   />
                 ) : null}
+                {!summaryMinimized && page.kind === "equipe" && crewView ? <TeamDays view={crewView} /> : null}
                 {!summaryMinimized && pages.length > 1 && (
                   <nav className="summary-pager" aria-label="Páginas do veículo">
                     <button

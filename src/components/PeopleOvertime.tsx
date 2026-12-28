@@ -23,10 +23,13 @@ function DayCell({ cell }: { cell: PersonDay }) {
   return (
     <td className={`is-${cell.state}`} style={cell.minutes > 0 ? heat(cell.minutes) : undefined}>
       <span>
-        {cell.over ? <TriangleAlert size={12} role="img" aria-label="Passou de 2h no dia" /> : null}
+        {cell.over ? <TriangleAlert size={12} role="img" aria-label="Passou do limite do dia" /> : null}
         {cell.text}
       </span>
       {cell.lunch ? <em className={cell.lunch.alert ? "is-alert" : ""}>{cell.lunch.text}</em> : null}
+      {cell.alerts.map((alert) => (
+        <em key={alert.code} className="is-alert" title={alert.title}>{alert.text}</em>
+      ))}
       {cell.clock ? <small>{cell.clock}</small> : null}
     </td>
   );
@@ -91,6 +94,7 @@ export function PeopleOvertime({ prefix, days }: { prefix: string; days: string[
             {summary.total ? <strong>{summary.total}</strong> : null} {summary.text}
           </p>
           {summary.check ? <p className="people-check">{summary.check}</p> : null}
+          {summary.rest ? <p className="people-check">{summary.rest}</p> : null}
           {summary.si ? <p className="insights-aside">{summary.si}</p> : null}
           {si && !si.ok ? <p className="people-check">Não foi possível ler a SI no SGPO agora, então a regra do almoço não foi aplicada.</p> : null}
           <div className="people-overtime" tabIndex={0} role="region" aria-label="Hora extra por pessoa na semana">
@@ -143,7 +147,7 @@ export function PeopleOvertime({ prefix, days }: { prefix: string; days: string[
           <p className="insights-aside">
             {marks.some((cell) => cell.over) ? (
               <>
-                <TriangleAlert size={12} aria-hidden="true" /> passou de 2h no dia.{" "}
+                <TriangleAlert size={12} aria-hidden="true" /> passou de 2h extras ou de 10h de trabalho no dia.{" "}
               </>
             ) : null}
             Pelo ponto do Gerenciador de Equipes, com quem está na equipe hoje. Sem SI no SGPO, contam 2h de almoço; com SI, nenhuma. Por isso o total pode ser diferente do Gerenciador, que não conhece a SI.

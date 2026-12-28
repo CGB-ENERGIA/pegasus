@@ -1,11 +1,11 @@
 import { expect, test } from "bun:test";
-import { fetchPontoPessoas, parsePessoas, resetPontoCache } from "./gerenciador";
+import { type EquipeDias, fetchEquipeDias, fetchPontoPessoas, parseEquipeDias, parsePessoas, type PontoPessoas, resetPontoCache } from "./gerenciador";
 
-const PESSOAS = {
+const PESSOAS: PontoPessoas = {
   ponto_ate: "2026-12-21",
   pessoas: [
-    { nome: "ANA SILVA", funcao: "ELETRICISTA", dias: [{ data: "2026-12-21", entrada: "08:00", saida: "02:09", vira_a_noite: true, completo: true, trabalhado_min: 969, extra_min: 459, intervalo_min: 120, almoco_batido: true, base_min: 510 }] },
-    { nome: "BIA SOUZA", funcao: "MOTORISTA", dias: [] }
+    { nome: "ANA SILVA", funcao: "ELETRICISTA", dias: [{ data: "2026-12-21", entrada: "08:00", saida: "02:09", vira_a_noite: true, completo: true, trabalhado_min: 969, extra_min: 459, intervalo_min: 120, almoco_batido: true, base_min: 510, alertas: [{ codigo: "interjornada", detalhe: "9h57 entre as jornadas (mínimo 11h00)." }] }], sem_ponto: [{ data: "2026-12-20", motivo: "folga" }] },
+    { nome: "BIA SOUZA", funcao: "MOTORISTA", dias: [], sem_ponto: [] }
   ]
 };
 const ENV = { GERENCIADOR_URL: "https://gerenciador.example.com/", GERENCIADOR_TOKEN: "segredo-123" };
@@ -95,13 +95,36 @@ test("falha não fica guardada por muito tempo: depois de 1 minuto tenta de novo
 });
 
 test("por pessoa: só passa adiante o que a tela usa, e descarta o que veio torto", () => {
-  const extra = { ...PESSOAS, pessoas: [{ ...PESSOAS.pessoas[0], chapa: "12345", dias: [{ ...PESSOAS.pessoas[0].dias[0], alertas: ["x"] }, { data: "ontem" }, null] }, { nome: 5 }, null] };
+  const extra = { ...PESSOAS, pessoas: [{ ...PESSOAS.pessoas[0], chapa: "12345", dias: [{ ...PESSOAS.pessoas[0].dias[0], motivo: "x" }, { data: "ontem" }, null] }, { nome: 5 }, null] };
   expect(parsePessoas(extra)).toEqual({ ...PESSOAS, pessoas: [PESSOAS.pessoas[0]] });
   expect(parsePessoas({ pessoas: "x" })).toBeNull();
   expect(parsePessoas(null)).toBeNull();
 });
 
 test("por pessoa: Gerenciador antigo, sem o intervalo nem o almoço batido, continua servindo", () => {
-  const { intervalo_min: _, almoco_batido: __, base_min: ___, ...antigo } = PESSOAS.pessoas[0].dias[0];
-  expect(parsePessoas({ ...PESSOAS, pessoas: [{ ...PESSOAS.pessoas[0], dias: [antigo] }] })?.pessoas[0].dias[0]).toMatchObject({ intervalo_min: null, almoco_batido: null, base_min: null });
+  const { intervalo_min: _, almoco_batido: __, base_min: ___, alertas: ____, ...antigo } = PESSOAS.pessoas[0].dias[0];
+  expect(parsePessoas({ ...PESSOAS, pessoas: [{ ...PESSOAS.pessoas[0], dias: [antigo] }] })?.pessoas[0].dias[0]).toMatchObject({ intervalo_min: null, almoco_batido: null, base_min: null, alertas: [] });
+  expect(parsePessoas({ pessoas: [{ nome: "ANA", dias: [] }] })?.pessoas[0].sem_ponto).toEqual([]);
+});
+
+const ESCALA: EquipeDias = {
+  ponto_ate: "2026-12-27",
+  pessoas: [{
+    nome: "ANA SILVA", funcao: "ELETRICISTA",
+    dias: [
+      { data: "2026-12-28", situacao: "trabalha", entrada: "07:00", saida: "17:30", avisos: [{ tipo: "entrada", motivo: "Art. 66: a jornada terminou às 21:16; são 11h de descanso até a próxima.", a_partir: "08:16" }] },
+      { data: "2026-12-29", situacao: "folga", entrada: null, saida: null, avisos: [] }
+    ]
+  }]
+};
+
+test("equipe dos próximos dias: rota própria, e só o que a tela conhece passa adiante", async () => {
+  resetPontoCache();
+  const urls: string[] = [];
+  const fetcher = (async (url: string) => (urls.push(url), resposta(ESCALA))) as unknown as typeof fetch;
+  expect(await fetchEquipeDias("X", "2026-12-28", "2026-12-29", { env: ENV, fetch: fetcher })).toEqual({ ok: true, ponto: ESCALA });
+  expect(urls[0]).toBe("https://gerenciador.example.com/api/integracao/equipe-dias?prefixo=X&de=2026-12-28&ate=2026-12-29");
+  const torto = { ...ESCALA, pessoas: [{ ...ESCALA.pessoas[0], chapa: "1", dias: [{ data: "2026-12-28", situacao: "FER", entrada: "7h", saida: null, avisos: [{ tipo: "outro", motivo: "x" }, null] }, { data: "x" }] }, null] };
+  expect(parseEquipeDias(torto)?.pessoas).toEqual([{ nome: "ANA SILVA", funcao: "ELETRICISTA", dias: [{ data: "2026-12-28", situacao: null, entrada: null, saida: null, avisos: [] }] }]);
+  expect(parseEquipeDias({ pessoas: "x" })).toBeNull();
 });
