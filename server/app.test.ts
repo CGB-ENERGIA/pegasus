@@ -1,6 +1,7 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { apiPathname, handle } from "./app";
 import { createSessionToken } from "./auth";
+import { store } from "./storage";
 
 const req = (url: string, headers: Record<string, string> = {}) => new Request(url, { headers });
 
@@ -134,9 +135,27 @@ test("tablet: a origem do aplicativo vale na consulta prévia e nos erros", asyn
 
 test("tablet: com tudo certo responde a programação da equipe", async () => {
   await comAmbiente({ ...BASE, SGPO_URL: "https://sgpo.teste", SGPO_TOKEN: "x" }, async () => {
-    const response = await handle(new Request(`${ROTA}?equipe=ZZ-NAO-EXISTE`, { headers: comChave() }));
-    expect(response?.status).toBe(200);
-    expect(await response!.json()).toMatchObject({ equipe: "ZZ-NAO-EXISTE", obras: [] });
+    const pedido = () => handle(new Request(`${ROTA}?equipe=MA-BCB-O001M`, { headers: comChave() }));
+    const dia = new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
+    const arquivos: Record<string, unknown> = {
+      "sgpo/meta.json": { lastSyncAt: null, lastError: null, updatedAt: Date.now() },
+      [`sgpo/${dia}.json`]: { items: [{ id: 7, data: dia, horario: "08:00", status: "PROGRAMADA", equipe: "MA-BCB-O001M", nota: "430135000", municipio: null, localizacao: null, pgs: [], reprogramadaParaId: null }] }
+    };
+    const leitura = spyOn(store, "getBytes").mockImplementation(async (key) =>
+      key in arquivos ? new TextEncoder().encode(JSON.stringify(arquivos[key])) : null
+    );
+    try {
+      const response = await pedido();
+      expect(response?.status).toBe(200);
+      expect(await response!.json()).toMatchObject({ dia, equipe: "MA-BCB-O001M", obras: [{ id: 7, ordem: 1, nota: "430135000" }] });
+
+      leitura.mockImplementation(async () => { throw new Error("detalhe interno"); });
+      const falha = await pedido();
+      expect(falha?.status).toBe(502);
+      expect(await falha!.text()).not.toContain("detalhe interno");
+    } finally {
+      leitura.mockRestore();
+    }
   });
 });
 

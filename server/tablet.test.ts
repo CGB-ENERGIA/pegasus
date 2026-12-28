@@ -110,3 +110,24 @@ test("avisa quando a última leitura do SGPO falhou ou está velha", async () =>
   await gravar([obra(1)], "2026-12-28", { lastError: "caiu" });
   expect((await pedir()).desatualizado).toBe(true);
 });
+
+test("folga não ocupa número: a única obra do dia é a 1", async () => {
+  await gravar([obra(1, { nota: "FOLGA (DSR)", horario: "07:00" }), obra(2, { horario: "08:00" })]);
+  expect((await pedir()).obras.map((o) => [o.id, o.ordem])).toEqual([[1, null], [2, 1]]);
+});
+
+test("falha ao ler o armazenamento é erro, nunca 'sem obras'", async () => {
+  await gravar([obra(1)]);
+  for (const ruim of ["sgpo/2026-12-28.json", "sgpo/meta.json"]) {
+    const quebrado: Store = { ...store, getBytes: async (key) => { if (key === ruim) throw new Error("503"); return store.getBytes(key); } };
+    await expect(programacaoDaEquipe("MA-BCB-O001M", { store: quebrado, now: AGORA })).rejects.toThrow();
+    const cortado: Store = { ...store, getBytes: async (key) => (key === ruim ? new TextEncoder().encode('{"items":[') : store.getBytes(key)) };
+    await expect(programacaoDaEquipe("MA-BCB-O001M", { store: cortado, now: AGORA })).rejects.toThrow();
+  }
+});
+
+test("sem nenhuma leitura do SGPO é erro; dia sem arquivo, com leitura feita, é dia sem obra", async () => {
+  await expect(pedir()).rejects.toThrow();
+  await store.putBytes("sgpo/meta.json", bytes({ lastSyncAt: null, lastError: null, updatedAt: AGORA }));
+  expect(await pedir()).toMatchObject({ obras: [], desatualizado: false });
+});

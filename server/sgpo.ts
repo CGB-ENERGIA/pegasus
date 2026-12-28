@@ -252,10 +252,15 @@ const REPAIR_DAYS = 20;
 const BRT_OFFSET_MS = 3 * 60 * 60_000;
 const DAY_MS = 86_400_000;
 
+/** Lê e deixa o erro passar: `null` só quando o arquivo não existe. */
+async function readJsonStrict<T>(store: Store, key: string): Promise<T | null> {
+  const bytes = await store.getBytes(key);
+  return bytes ? (JSON.parse(new TextDecoder().decode(bytes)) as T) : null;
+}
+
 async function readJson<T>(store: Store, key: string): Promise<T | null> {
   try {
-    const bytes = await store.getBytes(key);
-    return bytes ? (JSON.parse(new TextDecoder().decode(bytes)) as T) : null;
+    return await readJsonStrict<T>(store, key);
   } catch {
     return null;
   }
@@ -291,9 +296,11 @@ export function upsertProgramacoes(existing: SgpoProgramacao[], incoming: SgpoPr
   return [...byId.values()].sort((a, b) => a.id - b.id);
 }
 
-export async function readDayPlan(day: string, deps: { store?: Store } = {}) {
+/** Com `strict`, falha de leitura vira erro em vez de dia vazio (para quem não pode confundir os dois). */
+export async function readDayPlan(day: string, deps: { store?: Store; strict?: boolean } = {}) {
   const store = deps.store ?? defaultStore;
-  const [file, meta] = await Promise.all([readJson<DayFile>(store, dayKey(day)), readJson<SgpoMeta>(store, META_KEY)]);
+  const read = deps.strict ? readJsonStrict : readJson;
+  const [file, meta] = await Promise.all([read<DayFile>(store, dayKey(day)), read<SgpoMeta>(store, META_KEY)]);
   return {
     items: file?.items ?? [],
     meta: meta ?? { lastSyncAt: null, lastError: null, updatedAt: null }

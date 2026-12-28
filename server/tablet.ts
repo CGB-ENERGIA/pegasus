@@ -13,8 +13,8 @@ import type { Store } from "./storage";
 
 export interface ObraTablet {
   id: number;
-  /** Posição na ordem do dia, a partir de 1. */
-  ordem: number;
+  /** Posição entre as obras do dia, a partir de 1; nula na folga, que não é obra. */
+  ordem: number | null;
   horario: string | null;
   situacao: string;
   municipio: string | null;
@@ -51,11 +51,10 @@ function lugarDe(work: PlannedWork): ObraTablet["lugar"] {
   return pg ? { latitude: pg.latitude, longitude: pg.longitude, origem: "pg" } : null;
 }
 
-function toObra(work: PlannedWork): ObraTablet {
+function toObra(work: PlannedWork): Omit<ObraTablet, "ordem"> {
   const folga = isDayOff(work.note) ? work.note!.trim() : null;
   return {
     id: work.id,
-    ordem: work.order,
     horario: work.time,
     situacao: work.status,
     municipio: work.city,
@@ -70,10 +69,17 @@ function toObra(work: PlannedWork): ObraTablet {
 export async function programacaoDaEquipe(equipe: string, deps: { store?: Store; now?: number } = {}): Promise<ProgramacaoTablet> {
   const now = deps.now ?? Date.now();
   const dia = new Date(now - 3 * 3600_000).toISOString().slice(0, 10);
-  const [{ items, meta }, isSuspect] = await Promise.all([readDayPlan(dia, deps), loadSuspectChecker(dia, deps)]);
+  const [{ items, meta }, isSuspect] = await Promise.all([
+    readDayPlan(dia, { store: deps.store, strict: true }),
+    loadSuspectChecker(dia, { store: deps.store })
+  ]);
+  // Lista vazia só quando o SGPO foi lido e não tem obra: a equipe não pode ler uma falha como "sem obras".
+  if (!meta.updatedAt) throw new Error("O SGPO ainda não foi lido.");
   const key = normalizeKey(equipe);
   // O mesmo prefixo pode vir escrito de mais de uma forma: tudo vira uma equipe só, numa ordem só.
   const daEquipe = items.filter((item) => normalizeKey(item.equipe) === key).map((item) => ({ ...item, equipe }));
   const plan = buildDayPlan(dia, daEquipe, [], meta, now, isSuspect);
-  return { dia, equipe, atualizadoEm: plan.updatedAt, desatualizado: plan.stale, obras: (plan.teams[0]?.works ?? []).map(toObra) };
+  let ordem = 0;
+  const obras = (plan.teams[0]?.works ?? []).map(toObra).map((obra) => ({ ...obra, ordem: obra.folga ? null : (ordem += 1) }));
+  return { dia, equipe, atualizadoEm: plan.updatedAt, desatualizado: plan.stale, obras };
 }
