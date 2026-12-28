@@ -41,7 +41,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.map-context button {
+.map-context [role="menuitem"] {
   display: grid;
   grid-template-columns: 20px 1fr;
   gap: 12px;
@@ -53,23 +53,24 @@
   font-size: 13px;
   font-weight: 600;
   text-align: left;
+  text-decoration: none;
   background: transparent;
   border: 0;
   border-radius: 8px;
   cursor: pointer;
 }
 
-.map-context button svg {
+.map-context [role="menuitem"] svg {
   color: var(--accent-text);
 }
 
-.map-context button span {
+.map-context [role="menuitem"] span {
   display: grid;
   gap: 1px;
 }
 
-.map-context button:hover,
-.map-context button:focus-visible {
+.map-context [role="menuitem"]:hover,
+.map-context [role="menuitem"]:focus-visible {
   background: var(--selected-bg);
 }
 
