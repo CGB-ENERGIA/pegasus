@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Box, MapPin } from "lucide-react";
+import { Box, MapPin, PersonStanding } from "lucide-react";
+import { streetViewUrl } from "../map/preview/nearby";
 import "./map-context-menu.css";
 
 export interface MapSpot {
@@ -36,7 +37,7 @@ export function MapContextMenu({ spot, onMark, onPreview, onClose }: Props) {
     const fits = (start: number, size: number, room: number) =>
       Math.max(MARGIN, start + size + MARGIN > room ? Math.min(start - size, room - size - MARGIN) : start);
     setPlace({ left: fits(spot.x, menu.offsetWidth, area.clientWidth), top: fits(spot.y, menu.offsetHeight, area.clientHeight) });
-    menu.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true });
+    menu.querySelector<HTMLElement>("[role=menuitem]")?.focus({ preventScroll: true });
   }, [spot]);
 
   useEffect(() => {
@@ -66,9 +67,9 @@ export function MapContextMenu({ spot, onMark, onPreview, onClose }: Props) {
         }
         if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
         event.preventDefault();
-        const items = [...event.currentTarget.querySelectorAll("button")];
+        const items = [...event.currentTarget.querySelectorAll<HTMLElement>("[role=menuitem]")];
         const step = event.key === "ArrowDown" ? 1 : -1;
-        items[(items.indexOf(document.activeElement as HTMLButtonElement) + step + items.length) % items.length].focus();
+        items[(items.indexOf(document.activeElement as HTMLElement) + step + items.length) % items.length].focus();
       }}
     >
       <header>
@@ -82,6 +83,13 @@ export function MapContextMenu({ spot, onMark, onPreview, onClose }: Props) {
           <small>{spot.vehicleId ? "Vista 3D acompanhando o veículo" : "Vista 3D deste lugar"}</small>
         </span>
       </button>
+      <a role="menuitem" href={streetViewUrl(spot.latitude, spot.longitude)} target="_blank" rel="noopener noreferrer" onClick={onClose}>
+        <PersonStanding size={18} aria-hidden="true" />
+        <span>
+          Ver na rua
+          <small>Google Street View, se houver foto</small>
+        </span>
+      </a>
       <button type="button" role="menuitem" onClick={() => onMark(spot)}>
         <MapPin size={18} aria-hidden="true" />
         <span>
