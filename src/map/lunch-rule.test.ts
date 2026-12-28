@@ -10,7 +10,7 @@ const day = (span: number, lunch: number, more: Partial<PessoaDia> = {}): Pessoa
   const worked = span - lunch;
   return {
     data: "2026-12-18", entrada: "07:00", saida: "19:00", vira_a_noite: false, completo: true, trabalhado_min: worked,
-    extra_min: worked - 510 > 10 ? worked - 510 : 0, intervalo_min: lunch, almoco_batido: true, base_min: 510, ...more
+    extra_min: worked - 510 > 10 ? worked - 510 : 0, intervalo_min: lunch, almoco_batido: true, base_min: 510, alertas: [], ...more
   };
 };
 

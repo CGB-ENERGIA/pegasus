@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { PessoasResultado, PontoResultado } from "../../server/gerenciador";
+import type { EquipeDiasResultado, PessoasResultado, PontoResultado } from "../../server/gerenciador";
 import type { SiResultado } from "../map/si-rule";
 
 const FAILED = { ok: false, motivo: "indisponivel" } as const;
@@ -17,7 +17,10 @@ export const useSiEquipe = (prefix: string, from: string | undefined, to: string
   return { si, loading };
 };
 
-function useGerenciador<T extends PontoResultado | PessoasResultado | SiResultado>(route: "ponto-equipe" | "ponto-pessoas" | "si-equipe", prefix: string, from: string | undefined, to: string | undefined) {
+/** Quem da equipe trabalha em cada dia; sem prefixo de equipe, não busca. */
+export const useEquipeDias = (prefix: string, from: string, to: string) => useGerenciador<EquipeDiasResultado>("equipe-dias", prefix, from, to).ponto;
+
+function useGerenciador<T extends PontoResultado | PessoasResultado | EquipeDiasResultado | SiResultado>(route: "ponto-equipe" | "ponto-pessoas" | "equipe-dias" | "si-equipe", prefix: string, from: string | undefined, to: string | undefined) {
   const key = prefix && from && to ? `${route}?prefixo=${encodeURIComponent(prefix)}&de=${from}&ate=${to}` : null;
   const [loaded, setLoaded] = useState<{ key: string; result: T } | null>(null);
   useEffect(() => {

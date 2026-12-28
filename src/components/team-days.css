@@ -1,0 +1,103 @@
+.team-days {
+  margin-top: 10px;
+  padding: 10px 12px;
+  background: rgb(var(--asphalt-950-rgb) / 0.45);
+  border: 1px solid var(--asphalt-700);
+  border-radius: 6px;
+}
+
+.team-days table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.team-days th,
+.team-days td {
+  padding: 6px 0 6px 10px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.team-days th:first-child {
+  padding-left: 0;
+  font-weight: 600;
+}
+
+.team-days td {
+  width: 27%;
+  color: var(--chalk-muted);
+}
+
+.team-days thead th {
+  padding-top: 0;
+  font-weight: 600;
+}
+
+.team-days tbody tr {
+  border-top: 1px solid var(--asphalt-700);
+}
+
+.team-days small {
+  display: block;
+  margin-top: 1px;
+  color: var(--chalk-muted);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.team-days td.is-working {
+  color: var(--chalk);
+  font-weight: 600;
+}
+
+.team-days em {
+  display: block;
+  margin-top: 1px;
+  color: color-mix(in srgb, #d99a00 62%, var(--chalk));
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 600;
+}
+
+.team-days p {
+  margin: 8px 0 0;
+  color: var(--chalk-muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+/* No resumo do cartão: alguém da equipe ainda está no descanso obrigatório. */
+.team-notice {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  width: 100%;
+  min-height: 36px;
+  margin-top: 8px;
+  padding: 6px 10px;
+  color: var(--chalk);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  background: color-mix(in srgb, #d99a00 14%, transparent);
+  border: 1px solid color-mix(in srgb, #d99a00 45%, transparent);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.team-notice:hover {
+  background: color-mix(in srgb, #d99a00 22%, transparent);
+}
+
+.team-notice:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.team-notice svg {
+  flex: none;
+  color: color-mix(in srgb, #d99a00 62%, var(--chalk));
+}

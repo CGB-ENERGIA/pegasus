@@ -765,6 +765,11 @@
   font-style: normal;
 }
 
+.people-overtime td.is-missed span {
+  color: var(--danger-text);
+  font-weight: 600;
+}
+
 .people-overtime td em.is-alert,
 .people-overtime thead small.is-alert {
   color: color-mix(in srgb, #d99a00 62%, var(--chalk));
