@@ -63,6 +63,10 @@ Detalhes, medições e decisões em [TRACKCEO-API.md](TRACKCEO-API.md).
   endpoints de configuração. Não publique o servidor na internet sem uma camada de acesso (login do
   próprio sistema, VPN ou proteção na frente).
 
+- **Tablet das equipes:** `GET /api/tablet/programacao?equipe=PREFIXO` devolve só as obras de hoje de uma
+  equipe e usa a chave `TABLET_TOKEN` (cabeçalho `Authorization: Bearer`), que não abre mais nada. A chave
+  vai dentro do aplicativo CGB Operação: trocá-la exige instalar uma versão nova nos tablets.
+
 ## Publicação no Vercel
 
 O Pegasus roda inteiro no Vercel: interface estática, **uma função** (`api/server.ts`, runtime Bun)

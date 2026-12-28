@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { apiPathname, handle } from "./app";
+import { createSessionToken } from "./auth";
 
 const req = (url: string, headers: Record<string, string> = {}) => new Request(url, { headers });
 
@@ -55,4 +56,92 @@ test("ponto da equipe: sem o Gerenciador configurado responde 'não configurado'
     if (antes.url !== undefined) process.env.GERENCIADOR_URL = antes.url;
     if (antes.token !== undefined) process.env.GERENCIADOR_TOKEN = antes.token;
   }
+});
+
+// --- Programação para o tablet -----------------------------------------------------------------
+
+const CHAVE = "t".repeat(32);
+const ROTA = "http://x/api/tablet/programacao";
+const comChave = (chave = CHAVE, extra: Record<string, string> = {}) => ({ authorization: `Bearer ${chave}`, ...extra });
+
+/** Roda com essas variáveis de ambiente e devolve as de antes no fim (undefined = sem a variável). */
+async function comAmbiente(valores: Record<string, string | undefined>, corpo: () => Promise<void>) {
+  const definir = (nome: string, valor: string | undefined) => {
+    if (valor === undefined) delete process.env[nome];
+    else process.env[nome] = valor;
+  };
+  const antes = Object.keys(valores).map((nome) => [nome, process.env[nome]] as const);
+  for (const [nome, valor] of Object.entries(valores)) definir(nome, valor);
+  try {
+    await corpo();
+  } finally {
+    for (const [nome, valor] of antes) definir(nome, valor);
+  }
+}
+const BASE = { TABLET_TOKEN: CHAVE, TABLET_ORIGIN: undefined, SGPO_URL: undefined, SGPO_TOKEN: undefined };
+const situacao = async (url: string, headers: Record<string, string> = {}, method = "GET") =>
+  (await handle(new Request(url, { headers, method })))?.status;
+
+test("tablet: sem chave de verdade no servidor, ninguém entra", async () => {
+  await comAmbiente({ ...BASE, TABLET_TOKEN: undefined }, async () => {
+    expect(await situacao(`${ROTA}?equipe=MA-BCB-O001M`, comChave(""))).toBe(503);
+  });
+  await comAmbiente({ ...BASE, TABLET_TOKEN: "curta" }, async () => {
+    expect(await situacao(`${ROTA}?equipe=MA-BCB-O001M`, comChave("curta"))).toBe(503);
+  });
+});
+
+test("tablet: chave errada, ausente ou só o cookie do painel é 401", async () => {
+  await comAmbiente({ ...BASE, APP_PASSWORD: "painel-de-teste" }, async () => {
+    const cookie = `pegasus_session=${await createSessionToken()}`;
+    expect(await situacao("http://x/api/sgpo/status", { cookie })).toBe(200);
+    expect(await situacao(`${ROTA}?equipe=MA-BCB-O001M`, comChave("x", { "x-forwarded-for": "10.0.0.1" }))).toBe(401);
+    expect(await situacao(`${ROTA}?equipe=MA-BCB-O001M`, { "x-forwarded-for": "10.0.0.1" })).toBe(401);
+    expect(await situacao(`${ROTA}?equipe=MA-BCB-O001M`, { cookie, "x-forwarded-for": "10.0.0.1" })).toBe(401);
+  });
+});
+
+test("tablet: muitas chaves erradas bloqueiam só quem erra", async () => {
+  await comAmbiente(BASE, async () => {
+    const origem = { "x-forwarded-for": "10.0.0.2" };
+    for (let i = 0; i < 8; i += 1) expect(await situacao(ROTA, comChave("x", origem))).toBe(401);
+    expect(await situacao(ROTA, comChave("x", origem))).toBe(429);
+    expect(await situacao(ROTA, comChave(CHAVE, origem))).toBe(400);
+  });
+});
+
+test("tablet: confere método, equipe e se o SGPO está ligado", async () => {
+  await comAmbiente(BASE, async () => {
+    expect(await situacao(`${ROTA}?equipe=MA-BCB-O001M`, comChave(), "POST")).toBe(405);
+    expect(await situacao(`${ROTA}?equipe=`, comChave())).toBe(400);
+    expect(await situacao(`${ROTA}?equipe=---`, comChave())).toBe(400);
+    expect(await situacao(`${ROTA}?equipe=${"A".repeat(41)}`, comChave())).toBe(400);
+    expect(await situacao(`${ROTA}?equipe=MA-BCB-O001M`, comChave())).toBe(503);
+  });
+});
+
+test("tablet: a origem do aplicativo vale na consulta prévia e nos erros", async () => {
+  await comAmbiente(BASE, async () => {
+    const previa = await handle(new Request(ROTA, { method: "OPTIONS" }));
+    expect(previa?.status).toBe(204);
+    expect(previa?.headers.get("access-control-allow-headers")).toBe("Authorization");
+    expect(previa?.headers.get("access-control-allow-origin")).toBe("https://operacao.cgbengenharia.app");
+    const erro = await handle(new Request(ROTA, { headers: { "x-forwarded-for": "10.0.0.3" } }));
+    expect(erro?.status).toBe(401);
+    expect(erro?.headers.get("access-control-allow-origin")).toBe("https://operacao.cgbengenharia.app");
+  });
+});
+
+test("tablet: com tudo certo responde a programação da equipe", async () => {
+  await comAmbiente({ ...BASE, SGPO_URL: "https://sgpo.teste", SGPO_TOKEN: "x" }, async () => {
+    const response = await handle(new Request(`${ROTA}?equipe=ZZ-NAO-EXISTE`, { headers: comChave() }));
+    expect(response?.status).toBe(200);
+    expect(await response!.json()).toMatchObject({ equipe: "ZZ-NAO-EXISTE", obras: [] });
+  });
+});
+
+test("tablet: a chave dele não abre o painel", async () => {
+  await comAmbiente({ ...BASE, APP_PASSWORD: "painel-de-teste" }, async () => {
+    expect(await situacao("http://x/api/dashboard", comChave())).toBe(401);
+  });
 });

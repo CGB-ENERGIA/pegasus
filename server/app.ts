@@ -32,6 +32,8 @@ import { buildDayPlan, isSgpoConfigured, loadSuspectChecker, readDayPlan, syncSg
 import { getRouteAvailableDays, getRoutePlayback, getVehicleDayTrace, loadFullRoutes, loadRouteDashboard } from "./route-report";
 import { planDeviation } from "../src/map/plan-deviation";
 import { onVercel, store } from "./storage";
+import { programacaoDaEquipe, tabletKeyConfigured, tabletKeyMatches } from "./tablet";
+import { normalizeKey } from "./keys";
 import { buildTeamsStatus, importTeams, loadTeams, withTeams } from "./teams";
 import { parseGeofence } from "./geofence";
 import { fetchGeofenceRecords, isApiOwner } from "./trackceo";
@@ -234,6 +236,38 @@ async function handleFuelUpload(request: Request, url: URL) {
 }
 
 /**
+ * Programação de hoje de uma equipe para o tablet dela. Chave própria: não usa nem abre a sessão do painel.
+ * A origem autorizada é a do aplicativo, e vai também nos erros, para o tablet conseguir ler a resposta.
+ */
+async function handleTablet(request: Request, url: URL): Promise<Response> {
+  const cors = {
+    "Access-Control-Allow-Origin": process.env.TABLET_ORIGIN || "https://operacao.cgbengenharia.app",
+    "Access-Control-Allow-Headers": "Authorization",
+    "Access-Control-Allow-Methods": "GET, OPTIONS"
+  };
+  const reply = (data: unknown, status = 200) => json(data, status, cors);
+
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: { ...headers, ...cors } });
+  if (request.method !== "GET") return reply({ error: "Método não permitido." }, 405);
+  if (!tabletKeyConfigured()) return reply({ error: "Acesso do tablet não configurado." }, 503);
+  if (!tabletKeyMatches(request)) {
+    // Os tablets podem sair pela mesma rede: o limite barra quem erra a chave, nunca quem acerta.
+    const client = `tablet:${clientOf(request)}`;
+    if (!loginAllowed(client)) return reply({ error: "Muitas tentativas. Aguarde um minuto." }, 429);
+    recordLoginFailure(client);
+    return reply({ error: "Não autorizado." }, 401);
+  }
+  const equipe = (url.searchParams.get("equipe") ?? "").trim();
+  if (!normalizeKey(equipe) || equipe.length > 40) return reply({ error: "Informe a equipe." }, 400);
+  if (!isSgpoConfigured()) return reply({ error: "Programação não configurada." }, 503);
+  try {
+    return reply(await programacaoDaEquipe(equipe));
+  } catch {
+    return reply({ error: "Não foi possível ler a programação." }, 502);
+  }
+}
+
+/**
  * Atende as rotas `/api/*`. Devolve `null` para qualquer outro caminho (o servidor local serve a
  * interface por conta própria; no Vercel só `/api/*` chega aqui).
  */
@@ -241,6 +275,8 @@ export async function handle(request: Request): Promise<Response | null> {
   const url = new URL(request.url);
   const pathname = apiPathname(request);
   if (!pathname.startsWith("/api/")) return null;
+
+  if (pathname === "/api/tablet/programacao") return handleTablet(request, url);
 
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
 
