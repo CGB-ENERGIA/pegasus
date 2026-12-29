@@ -51,6 +51,7 @@ import { checklistSource } from "./checklists";
 import { repetitionRanking, vehicleSleeps } from "./repetition";
 import { alertsWithPlan } from "./stop-alerts";
 import { careSource } from "./fleet-care";
+import { documentFile, documentSource } from "./fleet-documents";
 import { attachWorkshop, dropWorkshopAlerts, workshopSource } from "./workshop";
 import { applyOverrides, buildRows, loadOverrides, saveManyChanges, withOverrides, type Changes } from "./team-overrides";
 import { getReconciledMileage } from "./mileage";
@@ -368,6 +369,21 @@ export async function handle(request: Request): Promise<Response | null> {
     if (!isPlate(plate)) return json({ error: "Informe a placa." }, 400);
     const source = await careSource.of(plate);
     return json({ care: source && careOf(source, new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10)) });
+  }
+
+  // Arquivos dos documentos de um carro: a lista (sem o endereço de origem) e cada arquivo, para ver ou baixar.
+  if (pathname === "/api/frota-documentos" && request.method === "GET") {
+    const plate = url.searchParams.get("placa") ?? "";
+    if (!isPlate(plate)) return json({ error: "Informe a placa." }, 400);
+    const found = await documentSource.of(plate);
+    if (!found) return json({ documents: null });
+    const documents = found.map(({ type, title, due, created, file }) => ({ type, title, due, created, file }));
+    return json({ documents: careOf({ documents, preventive: null, schedule: null, km: null }, new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10)).documents });
+  }
+  if (pathname === "/api/frota-documentos/arquivo" && request.method === "GET") {
+    const plate = url.searchParams.get("placa") ?? "";
+    if (!isPlate(plate)) return json({ error: "Informe a placa." }, 400);
+    return documentFile(documentSource, plate, url.searchParams.get("id") ?? "", url.searchParams.get("baixar") === "1");
   }
 
   // Checklists dos últimos dias, de cada carro que rodou: quem está sem hoje e quem mais repete.
