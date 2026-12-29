@@ -3,6 +3,8 @@ import { ChevronLeft, ChevronRight, MapPin, Route, Search } from "lucide-react";
 import { downloadCsv, formatCurrency, formatDayLabel, formatDurationMinutes, formatEventTime, formatNumber } from "../../format";
 import { ANALYSIS_VIEWS, eventFields, isIdle, matchesRow, shownGroups, timeShares, viewOf, type AnalysisView, type AnalysisViewId } from "../../map/analysis-views";
 import { plateKey } from "../../map/checklist";
+import { historyDuration } from "../../map/day-history";
+import { firstServiceBases } from "../../map/first-service";
 import type { StopInsightRow, StopInsights } from "../../map/insights";
 import { baseLabel, groupOf } from "../../map/team-scope";
 import type { Vehicle } from "../../types";
@@ -187,6 +189,7 @@ function Ranking({ active, insights, vehicles, onMap, onTrace }: Props & { activ
     const team = vehicleOf(row)?.team;
     return [team?.supervisor, team?.base ? `base ${baseLabel(team.base)}` : ""].filter(Boolean).join(" · ") || "Sem equipe no cadastro";
   };
+  const bases = active.id === "primeiroServico" ? firstServiceBases(all, (row) => vehicleOf(row)?.team?.base ?? "") : [];
   const valueOf = (row: StopInsightRow) => row.metricLabel || formatDurationMinutes(row.totalMinutes);
   const open = openId ? all.find((row) => row.vehicleId === openId) : undefined;
 
@@ -254,6 +257,19 @@ function Ranking({ active, insights, vehicles, onMap, onTrace }: Props & { activ
         </label>
         <button type="button" className="compact-button" disabled={!rows.length} onClick={exportRanking}>Exportar CSV</button>
       </header>
+      {bases.length > 1 ? (
+        <dl className="analysis__numbers analysis__bases" aria-label="Tempo típico por base">
+          {bases.map(({ base, minutes, beyond, days }) => (
+            <div key={base} title={plural(days, "saída", "saídas")}>
+              <dt>{baseLabel(base)}</dt>
+              <dd>
+                {historyDuration(minutes)}
+                <small>{beyond >= 1 ? `${historyDuration(beyond)} além da estrada` : "só o tempo de estrada"}</small>
+              </dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
       {rows.length ? (
         <ol className="analysis__rows">
           {rows.map(({ row, rank }) => (
@@ -265,7 +281,7 @@ function Ranking({ active, insights, vehicles, onMap, onTrace }: Props & { activ
                   <small>{nameOf(row) === row.plate ? "" : `${row.plate} · `}{detailOf(row)}{row.liters && active.id === "postos" ? ` · ${formatNumber(row.liters, 1)} L` : ""}</small>
                 </span>
                 {total > 0 ? <span className="analysis__share" title={`${((row.totalMinutes / total) * 100).toFixed(1).replace(".", ",")}% do total`}><i style={{ width: `${(row.totalMinutes / widest) * 100}%` }} /></span> : <span />}
-                <span className="analysis__value"><strong>{valueOf(row)}</strong><small>{active.id === "deslocamento" ? plural(row.events.length || row.stopCount, "dia", "dias") : plural(row.events.length || row.stopCount, "registro", "registros")}</small></span>
+                <span className="analysis__value"><strong>{valueOf(row)}</strong><small>{active.id === "deslocamento" || active.id === "primeiroServico" ? plural(row.events.length || row.stopCount, "dia", "dias") : plural(row.events.length || row.stopCount, "registro", "registros")}</small></span>
                 <ChevronRight size={16} aria-hidden="true" />
               </button>
             </li>

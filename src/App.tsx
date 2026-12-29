@@ -46,6 +46,7 @@ import {
 import { buildFuelAudit } from "./map/fuel-audit";
 import { SEEN_KEY, attentionCount, buildInbox, fieldOnly, readSeen, readWholeFleet, writeWholeFleet, type SeenAlert } from "./map/alert-inbox";
 import type { AnalysisViewId } from "./map/analysis-views";
+import { firstServiceEvent, firstServiceRows, type FirstServiceEvent } from "./map/first-service";
 import { eventFromStop, mergeOutsideField, stayMinutes, totalsByPlate, type AnalyticsEventRow, type RangeAnalyticsPayload, type StopInsightRow, type StopInsights } from "./map/insights";
 import { formatDayLabel, formatDurationMinutes, formatMonthLabel, formatNumber } from "./format";
 import type { AnalysisScope } from "./components/alerts/AlertsPage";
@@ -135,7 +136,7 @@ import { PAGES, readViewState, writeViewState } from "./map/view-state";
 import { isAllStatusSelected, type StatusId } from "./map/status-filter";
 import { distanceToRouteMeters } from "./map/plan-deviation";
 import { filterMotos } from "./map/vehicle-type";
-import { isTat } from "./map/team-groups";
+import { groupIdOf, isFieldVehicle, isTat } from "./map/team-groups";
 import { filterOptionalGroups } from "./map/team-groups";
 import { StatusFilterMenu } from "./components/StatusFilterMenu";
 import { AuthContext } from "./auth/AuthGate";
@@ -1438,10 +1439,14 @@ export default function App() {
         events: [...(row.events ?? [])].sort((a, b) => b.arrivedAt - a.arrivedAt)
       }));
 
+    // Escritório, frota, reserva e carro sem equipe não saem para serviço; o levantador trabalha em paradas curtas.
+    const office = new Set(data.vehicles.filter((vehicle) => !vehicle.team || !isFieldVehicle(vehicle) || groupIdOf(vehicle) === "LEVANTADOR").map((vehicle) => normalizePlate(vehicle.plate)));
+
     if (analysisScope !== "day") {
       if (rangeAnalytics) {
         return {
           deslocamento: withEvents(rangeAnalytics.deslocamento ?? []),
+          primeiroServico: (rangeAnalytics.primeiroServico ?? []).filter((row) => !office.has(normalizePlate(row.plate))),
           postos: withEvents(rangeAnalytics.postos),
           hoteis: withEvents(rangeAnalytics.hoteis),
           paradas: withEvents(rangeAnalytics.paradas),
@@ -1475,6 +1480,7 @@ export default function App() {
 
       return {
         deslocamento: [] as StopInsightRow[],
+        primeiroServico: [] as StopInsightRow[],
         postos: [] as StopInsightRow[],
         hoteis: [] as StopInsightRow[],
         paradas: [] as StopInsightRow[],
@@ -1534,6 +1540,7 @@ export default function App() {
     let fieldMinutes = 0;
     let distanceKm = 0;
     const perVehicle = totalsByPlate();
+    const firstService: Array<{ vehicle: Vehicle; events: FirstServiceEvent[] }> = [];
 
     for (const vehicle of data.vehicles) {
       const baseStops = vehicle.stops ?? [];
@@ -1542,12 +1549,16 @@ export default function App() {
       const withFuel = annotateStopsWithFuel(withCard, fuelStations);
       const withPlaces = annotateStopsWithHotels(withFuel, hotels);
       // Pernoite e o que vem antes da saída não entram nas horas do dia; tempo na base não é campo.
-      const workStops = annotateStopsWithWorkshop(markWorkday(annotateStopsWithBases(withPlaces, vehicle.team?.base), {
+      const marked = markWorkday(annotateStopsWithBases(withPlaces, vehicle.team?.base), {
         day: dayKey || planDayKey,
         now: Date.now(),
         moved: vehicleMoved(vehicle),
         route: vehicle.route
-      }).stops, vehicle.workshop, Date.now()).filter((stop) => !stop.workshop && !stop.rest && !stop.meal && !stop.support && !stop.baseName);
+      });
+      const dayStops = annotateStopsWithWorkshop(marked.stops, vehicle.workshop, Date.now());
+      const workStops = dayStops.filter((stop) => !stop.workshop && !stop.rest && !stop.meal && !stop.support && !stop.baseName);
+      const firstEvent = office.has(normalizePlate(vehicle.plate)) ? null : firstServiceEvent(dayKey, marked.workday, dayStops, vehicle.silences);
+      if (firstEvent) firstService.push({ vehicle, events: [firstEvent] });
 
       const fuelStops = workStops.filter((stop) => stop.isFuelStop && stop.durationMinutes > 0);
       const hotelStops = workStops.filter((stop) => stop.isHotelStop && stop.durationMinutes > 0);
@@ -1688,6 +1699,7 @@ export default function App() {
 
     return {
       deslocamento: withEvents([...movingRows.values()].sort(byTotal)),
+      primeiroServico: firstServiceRows(firstService, 1),
       postos: withEvents([...fuelRows.values()].sort(byTotal)),
       hoteis: withEvents(hotelRows.sort(byTotal)),
       paradas: withEvents(fieldRows.sort(byTotal)),

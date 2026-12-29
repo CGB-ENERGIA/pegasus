@@ -1,5 +1,8 @@
 import { formatDurationMinutes, formatEventTime, formatNumber } from "../format";
+import { historyDuration } from "./day-history";
+import { typicalFirstService } from "./first-service";
 import type { AnalyticsEventRow, StopInsightRow, StopInsights } from "./insights";
+import { durationText } from "./trip-time";
 
 /** As análises da página Análises: o nome, em que grupo ficam, como são feitas e o que mostram. */
 export type AnalysisGroup = "tempo" | "combustivel";
@@ -39,6 +42,11 @@ export const ANALYSIS_VIEWS = [
     id: "paradas", label: "Atividade em campo", group: "tempo", needsStops: true,
     how: "Paradas da jornada fora de posto, hotel e base, sem o almoço.", empty: "Nenhuma atividade em campo neste recorte",
     headline: ({ totals }) => formatDurationMinutes(totals.fieldMinutes), rows: (i) => i.paradas, total: ({ totals }) => totals.fieldMinutes
+  },
+  {
+    id: "primeiroServico", label: "Até o primeiro serviço", group: "tempo", needsStops: true,
+    how: "Da saída da manhã até a primeira parada de serviço de 15 min ou mais. No topo, quem mais passa do tempo de estrada.", empty: "Nenhuma saída com serviço neste recorte",
+    headline: ({ primeiroServico }) => { const minutes = typicalFirstService(primeiroServico); return minutes === null ? "—" : historyDuration(minutes); }, rows: (i) => i.primeiroServico
   },
   {
     id: "menosProdutivas", label: "Menos produtivas", group: "tempo", needsStops: true,
@@ -122,6 +130,7 @@ const liters = (value: number | undefined) => (value && value > 0 ? `${value.toL
 /** O que cada evento tem para mostrar, em pares de rótulo e valor. */
 export function eventFields(event: AnalyticsEventRow): Array<[label: string, value: string]> {
   if (event.kind === "shift") return [["Saída", formatEventTime(event.arrivedAt)], ["Chegada", formatEventTime(event.departedAt)]];
+  if (event.kind === "first") return [["Saiu", formatEventTime(event.arrivedAt)], ["Começou", formatEventTime(event.departedAt)], ["Levou", historyDuration(event.durationMinutes)], ["Estrada", `cerca de ${durationText(event.roadMinutes ?? 0)}`]];
   if (event.kind === "refill") return [["Cartão", formatEventTime(event.arrivedAt)], ["Litros", liters(event.liters)]];
   if (event.kind === "odometer") return [["Cartão", formatEventTime(event.arrivedAt)], ["Hodômetro", event.placeName.split("hodômetro ").at(-1) || event.placeName]];
   if (event.kind === "moving-day") return event.durationMinutes > 0 ? [["Tempo", formatDurationMinutes(event.durationMinutes)]] : [["Litros", liters(event.liters)]];

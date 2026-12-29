@@ -1067,6 +1067,18 @@ span.team-filter__expand {
   border-block: 1px solid var(--asphalt-700);
 }
 
+.analysis__bases {
+  margin-bottom: 14px;
+}
+
+.analysis__bases small {
+  display: block;
+  font-weight: 450;
+  color: var(--chalk-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
 .analysis__aside {
   margin: 8px 0 0;
   color: var(--chalk-muted);

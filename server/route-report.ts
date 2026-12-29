@@ -11,6 +11,7 @@ import { historyStopAlerts } from "./stop-alerts";
 import { lastKnownBefore, markMorningArrival } from "./morning-arrival";
 import { loadHistoryReport } from "./history";
 import { segmentKm } from "./segment-km";
+import { silentSpans } from "../src/map/silence";
 import { chooseKm } from "../src/map/travel";
 import { ensureMileageDays, makeMileageLookup, plateKey } from "./trackceo";
 
@@ -447,7 +448,9 @@ export function routeReportToDashboard(
     const builtStops = buildStops(daySegments, day, 40);
     // Onde o carro estava na noite anterior decide se a parada da manhã é descanso ou trabalho.
     const stops = day ? markMorningArrival(builtStops, day, lastKnownBefore(item.segments, day)) : builtStops;
-    const lunch = day ? lunchTrips(buildRoute(daySegments, day, true), day) : [];
+    const fullRoute = day ? buildRoute(daySegments, day, true) : [];
+    const lunch = day ? lunchTrips(fullRoute, day) : [];
+    const silences = silentSpans(fullRoute, stops);
 
     vehicles.push({
       id: item.id,
@@ -466,6 +469,7 @@ export function routeReportToDashboard(
       distanceTodayKm: Number(distanceTodayKm.toFixed(1)),
       route: buildRoute(daySegments, day, false),
       stops,
+      ...(silences.length ? { silences } : {}),
       repeatedSegments: countRepeatedSegments(daySegments),
       ...(lunch.length ? { lunch: { km: lunchKm(lunch), trips: compactLunchTrips(lunch) } } : {})
     });

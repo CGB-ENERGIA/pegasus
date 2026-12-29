@@ -42,7 +42,7 @@ test("marcar todas as bases de um grupo vira o grupo; desmarcar uma mantém as o
 const row = (plate: string, totalMinutes: number, stopCount = 1): StopInsightRow => ({ vehicleId: plate, plate, name: plate, placeName: "", durationMinutes: 0, totalMinutes, stopCount, timestamp: 0, events: [] });
 const totals = (plate: string, n: number): VehicleTotals => ({ plate, movingMinutes: 100 * n, fuelMinutes: 10 * n, hotelMinutes: 0, fieldMinutes: 50 * n, distanceKm: 80 * n, cardKm: 60 * n, liters: 10 * n, spend: 60 * n, refills: n });
 const insights = {
-  deslocamento: [row("GER1A11", 100), row("GER2B22", 200)], postos: [row("GER1A11", 10), row("GER2B22", 20)], hoteis: [], paradas: [], menosProdutivas: [row("GER1A11", 50), row("GER2B22", 100)], foraDoCampo: [],
+  deslocamento: [row("GER1A11", 100), row("GER2B22", 200)], primeiroServico: [], postos: [row("GER1A11", 10), row("GER2B22", 20)], hoteis: [], paradas: [], menosProdutivas: [row("GER1A11", 50), row("GER2B22", 100)], foraDoCampo: [],
   audit: { semParada: [row("GER1A11", 0, 3), row("GER2B22", 0, 2)], postoSemCartao: [row("GER2B22", 5, 4)], consumo: [], hodometro: [], jornada: [], unmatchedCount: 5, stationOnlyCount: 4, fleetKmPerLiter: 6, gpsUntil: 0 },
   perVehicle: [totals("GER1A11", 1), totals("GER2B22", 2)],
   totals: { movingMinutes: 300, fuelMinutes: 30, hotelMinutes: 0, fieldMinutes: 150, totalMinutes: 480, distanceKm: 240, cardKm: 180, liters: 30, spend: 180, refillCount: 3, fuelTeams: 2, hotelTeams: 0 },

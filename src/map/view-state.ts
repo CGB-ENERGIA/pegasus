@@ -17,7 +17,7 @@ export interface SavedCompare {
 export const PAGES = ["operacao", "controle", "analises", "alertas", "programado", "checklists"] as const;
 export const ALERTS_VIEWS = ["todos", "repeticao"] as const;
 export const ANALYSIS_CHOICES = [
-  "resumo", "deslocamento", "postos", "hoteis", "paradas", "semParada", "postoSemCartao",
+  "resumo", "deslocamento", "primeiroServico", "postos", "hoteis", "paradas", "semParada", "postoSemCartao",
   "consumo", "hodometro", "jornada", "menosProdutivas", "foraDoCampo"
 ] as const;
 export const ANALYSIS_SCOPES = ["day", "range", "month"] as const;
