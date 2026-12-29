@@ -14,6 +14,7 @@ import {
 } from "../map/checklist-page";
 import { BASE_LABELS } from "../map/team-groups";
 import { DayChecklistButton } from "./Checklist";
+import { DayCell, shortDay, weekDay } from "./DayCell";
 import { GateLoader } from "./GateLoader";
 import { Segmented } from "./controls";
 import "./plan-visits.css";
@@ -23,8 +24,6 @@ type Loaded = ChecklistPeriod & { configured: boolean };
 
 const REFRESH_MS = 2 * 60_000;
 const count = (value: number, one: string, many: string) => `${value.toLocaleString("pt-BR")} ${value === 1 ? one : many}`;
-const shortDay = (day: string) => `${day.slice(8, 10)}/${day.slice(5, 7)}`;
-const weekDay = (day: string) => new Date(`${day}T12:00:00-03:00`).toLocaleDateString("pt-BR", { weekday: "short", timeZone: "America/Fortaleza" }).replace(".", "");
 const km = (value: number) => `${value.toLocaleString("pt-BR", { maximumFractionDigits: value < 10 ? 1 : 0 })} km`;
 const label = (state: string) => CHECKLIST_STATES.find((item) => item.id === state)!.label;
 
@@ -227,6 +226,7 @@ export function ChecklistsPage({ onTrace }: Props) {
                   <thead>
                     <tr>
                       <th scope="col">Equipe</th>
+                      <th scope="col">Dia</th>
                       <th scope="col">Situação</th>
                       <th scope="col">Rodou</th>
                       <th scope="col">No período</th>
@@ -243,6 +243,7 @@ export function ChecklistsPage({ onTrace }: Props) {
                       return (
                         <tr key={row.plate}>
                           <Who row={row} />
+                          <DayCell day={day} />
                           <td className="visits__result">
                             <span className={`visits__mark is-${each}`}><i aria-hidden="true" />{label(each)}</span>
                             {each === "missing" ? null : <small>{text}</small>}
