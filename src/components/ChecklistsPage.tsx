@@ -12,8 +12,10 @@ import {
   readChecklistChoices,
   type ChecklistChoices
 } from "../map/checklist-page";
+import { listRepairs, type ChecklistRepairs } from "../map/checklist-repairs";
 import { BASE_LABELS } from "../map/team-groups";
 import { DayChecklistButton } from "./Checklist";
+import { ChecklistRepairsLine } from "./ChecklistRepairs";
 import { DayCell, shortDay, weekDay } from "./DayCell";
 import { GateLoader } from "./GateLoader";
 import { Segmented } from "./controls";
@@ -63,6 +65,7 @@ export function ChecklistsPage({ onTrace }: Props) {
   const { period, state, base, wholeFleet } = choices;
   const [term, setTerm] = useState("");
   const [load, setLoad] = useState<Loaded | "error" | null>(null);
+  const [workshop, setWorkshop] = useState<(ChecklistRepairs & { days: number }) | null>(null);
 
   const choose = (change: Partial<ChecklistChoices>) => {
     const next = { ...choices, ...change };
@@ -88,10 +91,21 @@ export function ChecklistsPage({ onTrace }: Props) {
         .catch(() => {
           if (!cancelled && !silent) setLoad("error");
         });
+    // A linha da oficina chega à parte: sem ela, a página segue igual.
+    const readWorkshop = () =>
+      fetch(`/api/checklists/oficina?days=${period}`)
+        .then(async (response) => (response.ok ? ((await response.json()) as ChecklistRepairs) : null))
+        .then((payload) => {
+          if (!cancelled && payload) setWorkshop({ ...payload, days: period });
+        })
+        .catch(() => undefined);
     setLoad((current) => (current === "error" ? null : current));
     void read(false);
+    void readWorkshop();
     const timer = window.setInterval(() => {
-      if (document.visibilityState === "visible") void read(true);
+      if (document.visibilityState !== "visible") return;
+      void read(true);
+      void readWorkshop();
     }, REFRESH_MS);
     return () => {
       cancelled = true;
@@ -114,6 +128,7 @@ export function ChecklistsPage({ onTrace }: Props) {
   const strip = useMemo(() => days.map((each) => ({ day: each, counts: countStates(scoped, each) })), [days, scoped]);
   const counts = useMemo(() => countStates(scoped, day), [scoped, day]);
   const shown = useMemo(() => listChecklistRows(scoped, { day, state, base: null, wholeFleet: true, term: "" }), [scoped, day, state]);
+  const repairs = useMemo(() => (workshop?.days === period ? listRepairs(workshop.repairs, { base, wholeFleet, term }) : []), [workshop, period, base, wholeFleet, term]);
   const bases = useMemo(() => Object.keys(BASE_LABELS).filter((code) => rows.some((row) => row.base === code)), [rows]);
   const missed = counts.missing + counts.denied;
   const ran = Object.values(counts).reduce((sum, value) => sum + value, 0);
@@ -183,6 +198,7 @@ export function ChecklistsPage({ onTrace }: Props) {
               {loaded.unknown.length ? ` ${loaded.unknown.length === 1 ? "Ficou" : "Ficaram"} de fora, por não ter placa válida no rastreador: ${loaded.unknown.join(", ")}.` : null}
               {loaded.failed.length ? <b> O sistema de checklist não respondeu por {loaded.failed.map(shortDay).join(", ")}: {loaded.failed.length === 1 ? "esse dia ficou" : "esses dias ficaram"} de fora.</b> : null}
             </p>
+            <ChecklistRepairsLine repairs={repairs} days={period} failed={workshop?.failed ?? 0} />
           </div>
 
           <div className="visits__results" role="group" aria-label="Filtrar por situação">

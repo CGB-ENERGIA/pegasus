@@ -1,3 +1,4 @@
+import { writtenProblem } from "../src/map/checklist-repairs";
 import { plateKey, type ChecklistDay, type ChecklistDetail, type ChecklistMark } from "../src/map/checklist";
 
 /**
@@ -38,11 +39,11 @@ export function summarizeChecklistDay(payload: unknown): Record<string, Checklis
     const at = Date.parse(text(row.created_at)) || 0;
     const previous = plates[plate];
     const done = previous && previous.status !== "justified" ? previous : null;
+    const nc = number(row.nc_count);
     if (done && done.at > at) {
-      plates[plate] = { ...done, firstAt: Math.min(done.firstAt, at), count: done.count + 1 };
+      plates[plate] = { ...done, firstAt: Math.min(done.firstAt, at), count: done.count + 1, earlier: [...(done.earlier ?? []), { id: text(row.id), at, nc }] };
       continue;
     }
-    const nc = number(row.nc_count);
     const blocking = number(row.nc_imperativos);
     plates[plate] = {
       status: blocking > 0 ? "blocking" : nc > 0 ? "nc" : "ok",
@@ -52,7 +53,8 @@ export function summarizeChecklistDay(payload: unknown): Record<string, Checklis
       operator: text(row.nome_operador),
       nc,
       blocking,
-      count: (done?.count ?? 0) + 1
+      count: (done?.count ?? 0) + 1,
+      ...(done && { earlier: [...(done.earlier ?? []), { id: done.id, at: done.at, nc: done.nc }] })
     };
   }
 
@@ -77,6 +79,8 @@ export function createChecklistSource(
   now: () => number = Date.now
 ) {
   const days = new Map<string, { at: number; value: ChecklistDay }>();
+  /** Checklist enviado não muda: o texto dele é lido uma vez só. */
+  const problems = new Map<string, string | null>();
 
   async function call(fn: string, args: Record<string, string>): Promise<unknown> {
     const { url, key, token } = settings();
@@ -96,6 +100,11 @@ export function createChecklistSource(
     return response.json();
   }
 
+  async function detail(id: string): Promise<ChecklistDetail | null> {
+    const row = record(await call("pegasus_checklist_detalhe", { p_id: id }));
+    return row && row.id ? (row as unknown as ChecklistDetail) : null;
+  }
+
   return {
     configured() {
       const { url, key, token } = settings();
@@ -111,9 +120,16 @@ export function createChecklistSource(
       days.set(day, { at: now(), value });
       return value;
     },
-    async detail(id: string): Promise<ChecklistDetail | null> {
-      const row = record(await call("pegasus_checklist_detalhe", { p_id: id }));
-      return row && row.id ? (row as unknown as ChecklistDetail) : null;
+    detail,
+    /** O defeito que o motorista escreveu no checklist, mesmo com tudo marcado conforme. */
+    async problem(id: string): Promise<string | null> {
+      const known = problems.get(id);
+      if (known !== undefined) return known;
+      const found = await detail(id);
+      const value = writtenProblem(found?.problemas, found?.descricao_problema);
+      if (problems.size > 2_000) problems.clear();
+      problems.set(id, value);
+      return value;
     }
   };
 }
