@@ -75,6 +75,9 @@ import { chooseKm } from "./map/travel";
 import { signalAge } from "./map/signal-age";
 import { currentPoint, playbackPoints, resumeFrom } from "./map/playback-points";
 import { PlaybackPoints, ScrubMarks } from "./components/PlaybackPoints";
+import { ReplayBar } from "./components/ReplayBar";
+import { useReplay } from "./components/useReplay";
+import { replayMarks, replayMoment, replayProgress } from "./map/day-replay";
 import { VehicleInsights } from "./components/VehicleInsights";
 import { DayHistory } from "./components/DayHistory";
 import { IDLE_TRACE, loadTrace, traceNotice, type DayTrace, type TraceState } from "./map/trace-load";
@@ -117,6 +120,7 @@ import { CareNotices } from "./components/VehicleCare";
 import { PlanVisits } from "./components/PlanVisits";
 import { RepetitionRanking } from "./components/RepetitionRanking";
 import {
+  COMPARE_COLORS,
   CompareModal,
   ComparePanel,
   compareLayers,
@@ -218,6 +222,7 @@ function relativeTime(timestamp: number) {
 
 const NO_BASES: typeof BASES = [];
 const NO_STOPS: StopPoint[] = [];
+const NO_ROUTE: Coordinate[] = [];
 const NO_TEAMS: DayPlan["teams"] = [];
 const NO_VEHICLES: Vehicle[] = [];
 
@@ -494,15 +499,27 @@ export default function App() {
   };
   // Sair de um ponto da comparação volta a enquadrar os dias.
   const [compareFit, setCompareFit] = useState(0);
+  // Um dia da comparação em reprodução: só ele fica no mapa, e o carro refaz o percurso.
+  const [replayDay, setReplayDay] = useState<string | null>(null);
+  const replayTrace = useMemo(() => compareData.traces.find((trace) => trace.day === replayDay) ?? null, [compareData.traces, replayDay]);
+  const replayBarMarks = useMemo(() => (replayTrace ? replayMarks(replayTrace) : []), [replayTrace]);
+  const replayHolds = useMemo(() => replayBarMarks.map((mark) => mark.at), [replayBarMarks]);
+  const replay = useReplay(replayTrace?.route ?? NO_ROUTE, replayHolds);
+  const replayNow = useMemo(() => (replayTrace ? replayMoment(replayTrace, replay.progress) : null), [replay.progress, replayTrace]);
+  const endReplay = () => {
+    replay.pause();
+    setReplayDay(null);
+  };
   const compareMap = useMemo(
     () =>
       compare
         ? {
-            key: `${compare.plate}|${compare.days.join(",")}|${compareData.loading ? "load" : "ok"}|${compareFit}`,
-            days: compareLayers(compare.days, compareData.traces, compareData.days, compareHidden.hidden)
+            key: `${compare.plate}|${compare.days.join(",")}|${compareData.loading ? "load" : "ok"}|${compareFit}|${replayDay ?? ""}`,
+            days: compareLayers(compare.days, compareData.traces, compareData.days, replayDay ? new Set(compare.days.filter((day) => day !== replayDay)) : compareHidden.hidden),
+            replay: replayDay !== null
           }
         : null,
-    [compare, compareData.days, compareData.loading, compareData.traces, compareFit, compareHidden.hidden]
+    [compare, compareData.days, compareData.loading, compareData.traces, compareFit, compareHidden.hidden, replayDay]
   );
   useEffect(() => {
     let cancelled = false;
@@ -1958,8 +1975,21 @@ export default function App() {
   useEffect(() => {
     setFocusWorkId(null);
     setFocusPoint(null);
+    setReplayDay(null);
   }, [compare, selectedId]);
-  const showMoment = (point: MomentPoint | null) => {
+  const startReplay = (day: string) => {
+    if (day === replayDay) return replay.toggle();
+    setFocusPoint(null);
+    setReplayDay(day);
+    replay.start();
+  };
+  const showMoment = (point: MomentPoint | null, day?: string) => {
+    if (point && replayTrace && day === replayDay) {
+      replay.pause();
+      replay.seek(replayProgress(replayTrace.route, point));
+      return;
+    }
+    endReplay();
     setFocusPoint(point && { latitude: point.latitude, longitude: point.longitude, label: point.label, at: point.at, time: point.time, key: Date.now() });
     if (!point) setCompareFit((count) => count + 1);
   };
@@ -2491,6 +2521,22 @@ export default function App() {
                 </button>
               </div>
             ) : null}
+            {compare && replayDay && replayTrace ? (
+              <ReplayBar
+                label={formatDayLabel(replayDay)}
+                color={COMPARE_COLORS[[...compare.days].sort().indexOf(replayDay) % COMPARE_COLORS.length]}
+                moment={replayNow}
+                marks={replayBarMarks}
+                progress={replay.progress}
+                playing={replay.playing}
+                onToggle={replay.toggle}
+                onSeek={(at) => {
+                  replay.pause();
+                  replay.seek(at);
+                }}
+                onClose={endReplay}
+              />
+            ) : null}
             {compare ? (
               <ComparePanel
                 selection={compare}
@@ -2499,9 +2545,15 @@ export default function App() {
                 pairs={compareData.pairs}
                 missing={compareData.missing}
                 hidden={compareHidden.hidden}
-                onToggleDay={compareHidden.toggle}
-                shownAt={focusPoint?.at ?? null}
+                onToggleDay={(day) => {
+                  endReplay();
+                  compareHidden.toggle(day);
+                }}
+                shownAt={replayDay ? replayNow?.stopAt ?? null : focusPoint?.at ?? null}
                 onShow={showMoment}
+                replayDay={replayDay}
+                replaying={replay.playing}
+                onReplay={startReplay}
                 onClose={() => {
                   setCompare(null);
                   compareHidden.reset();
@@ -2518,13 +2570,13 @@ export default function App() {
                   vehicles={compare ? NO_VEHICLES : mappedVehicles}
                   selectedId={compare ? null : selectedId}
                   onSelect={selectVehicle}
-                  playbackRoute={playbackRoute}
+                  playbackRoute={replayTrace?.route ?? playbackRoute}
                   playbackStops={shownStops}
                   briefStops={showShortStops && !compare ? briefStops : NO_STOPS}
-                  playbackProgress={playbackProgress}
-                  playbackProgressRef={playbackProgressRef}
-                  playing={playing}
-                  replaying={replaying}
+                  playbackProgress={replayTrace ? replay.progress : playbackProgress}
+                  playbackProgressRef={replayTrace ? replay.progressRef : playbackProgressRef}
+                  playing={replayTrace ? replay.playing : playing}
+                  replaying={replayTrace !== null || replaying}
                   basemap={basemap}
                   theme={theme}
                   fuelStations={showFuelStations ? fuelStations : []}
@@ -2532,7 +2584,7 @@ export default function App() {
                   bases={showBases || compare ? BASES : NO_BASES}
                   plan={showPlan && !compare ? planTeams : NO_TEAMS}
                   compare={compareMap}
-                  onCompareStop={(stopDay, at) => showMoment(compareData.days.find((item) => item.day === stopDay)?.stops.find((stop) => stop.at === at) ?? null)}
+                  onCompareStop={(stopDay, at) => showMoment(compareData.days.find((item) => item.day === stopDay)?.stops.find((stop) => stop.at === at) ?? null, stopDay)}
                   onPickStop={pickMapStop}
                   highlightIds={highlightIds}
                   lunchTrips={lunchLayerTrips}

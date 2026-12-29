@@ -1,0 +1,136 @@
+.replay-bar {
+  position: absolute;
+  z-index: 6;
+  bottom: 20px;
+  left: calc(50% - 196px);
+  display: flex;
+  width: min(620px, calc(100% - 424px));
+  align-items: center;
+  gap: 12px;
+  padding: 8px 8px 6px 10px;
+  color: var(--chalk);
+  background: var(--asphalt-850);
+  border: 1px solid var(--asphalt-700);
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgb(var(--shadow-rgb) / calc(0.35 * var(--shadow-k)));
+  transform: translateX(-50%);
+}
+
+.replay-bar__main {
+  min-width: 0;
+  flex: 1;
+}
+
+.replay-bar p {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  align-items: baseline;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.replay-bar strong {
+  display: inline-flex;
+  flex: none;
+  gap: 7px;
+  align-items: baseline;
+  font-weight: 650;
+}
+
+.replay-bar strong i {
+  width: 9px;
+  height: 9px;
+  background: var(--day-color);
+  border-radius: 50%;
+}
+
+.replay-bar time {
+  flex: none;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Quebra em vez de cortar: o fim da frase é o horário da saída. */
+.replay-bar p span { color: var(--chalk-muted); }
+
+.replay-bar button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  padding: 0;
+  cursor: pointer;
+}
+
+.replay-bar__play {
+  width: 40px;
+  height: 40px;
+  color: #fff;
+  background: var(--accent);
+  border: 0;
+  border-radius: var(--control-radius);
+}
+
+.replay-bar__play:hover { filter: brightness(1.12); }
+
+.replay-bar__close {
+  width: 34px;
+  height: 34px;
+  color: var(--chalk-muted);
+  background: transparent;
+  border: 0;
+  border-radius: var(--control-radius);
+}
+
+.replay-bar__close:hover {
+  color: var(--chalk);
+  background: rgb(var(--ink-rgb) / 0.08);
+}
+
+/* Ao lado de cada dia, do tamanho do botão do checklist. */
+.day-replay {
+  position: relative;
+  display: inline-grid;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  place-items: center;
+  align-self: center;
+  padding: 0;
+  color: var(--chalk);
+  background: transparent;
+  border: 1px solid var(--control-line);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.day-replay:hover {
+  background: var(--asphalt-800);
+  border-color: var(--border-hover);
+}
+
+.day-replay.is-on {
+  color: #fff;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+/* Alvo maior que o desenho, para o dedo. */
+.day-replay::after {
+  position: absolute;
+  inset: -7px -3px;
+  content: "";
+}
+
+@media (max-width: 760px) {
+  /* O painel ocupa a parte de baixo. */
+  .replay-bar {
+    top: 12px;
+    right: 8px;
+    bottom: auto;
+    left: 8px;
+    width: auto;
+    transform: none;
+  }
+}
