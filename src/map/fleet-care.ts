@@ -39,7 +39,7 @@ export interface VehicleCare {
     scheduledFor: string | null;
     base: string | null;
     reason: string | null;
-    /** O registro parece só para preencher a planilha: a conta de km dele não quer dizer nada. */
+    /** O registro parece só para preencher a planilha, ou tem km impossível: a conta dele não quer dizer nada. */
     placeholder: boolean;
   };
 }
@@ -64,6 +64,9 @@ const SOON_DAYS = 30;
 const NEAR_KM = 500;
 /** Os registros de carga inicial do CGB Frota trazem km 0, 111… e a próxima logo em seguida. */
 const PLACEHOLDER_KM = 1_000;
+/** Ninguém roda isto por dia, dia após dia, desde a última preventiva: um dos dois km foi digitado errado. */
+const MAX_KM_DAY = 600;
+const FEW_KM = 3_000;
 
 const daysUntil = (due: string, today: string) => Math.round((Date.parse(`${due}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 86_400_000);
 
@@ -97,6 +100,8 @@ export function careOf({ documents, preventive, schedule, km }: CareSource, toda
     return true;
   });
   const remaining = preventive && km ? preventive.next - km.value : null;
+  const ran = preventive && km?.day ? km.value - preventive.km : 0;
+  const impossible = ran > FEW_KM && ran / Math.max(1, daysUntil(km!.day!, preventive!.day)) > MAX_KM_DAY;
   const byKm: PreventiveState = !preventive ? "unknown" : remaining === null ? "noKm" : remaining < 0 ? "overdue" : remaining <= NEAR_KM ? "near" : "ok";
   return {
     documents: current
@@ -114,7 +119,7 @@ export function careOf({ documents, preventive, schedule, km }: CareSource, toda
       scheduledFor: schedule?.day ?? null,
       base: schedule?.base ?? null,
       reason: schedule?.reason ?? null,
-      placeholder: Boolean(preventive && preventive.next < PLACEHOLDER_KM)
+      placeholder: Boolean(preventive && preventive.next < PLACEHOLDER_KM) || impossible
     }
   };
 }
@@ -165,7 +170,7 @@ export function preventiveText({ preventive }: VehicleCare): { title: string; de
   const { state, remaining, next, current, currentDay, lastDay, scheduledFor, base, reason, placeholder } = preventive;
   const last = lastDay ? `última em ${shortDay(lastDay)}/${lastDay.slice(0, 4)}` : null;
   const now = current !== null ? `está com ${km(current)}${currentDay ? ` no checklist de ${shortDay(currentDay)}` : ""}` : null;
-  const plan = next !== null && !placeholder ? `próxima aos ${km(next)}` : placeholder ? "registro com km provisório no CGB Frota: conferir" : null;
+  const plan = next !== null && !placeholder ? `próxima aos ${km(next)}` : placeholder ? "km provisório ou digitado errado no CGB Frota: conferir" : null;
   const detail = [reason && sentence(reason), base && state === "scheduled" ? `base ${base}` : null, plan, now, last].filter(Boolean).join(" · ");
   const titles: Record<PreventiveState, string> = {
     scheduled: scheduledFor ? `Agendada para ${shortDay(scheduledFor)}` : "Agendada",

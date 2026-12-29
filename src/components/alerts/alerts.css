@@ -270,7 +270,7 @@ span.team-filter__expand {
 
 .alerts-kinds {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 8px;
 }
 
@@ -307,9 +307,9 @@ span.team-filter__expand {
   color: var(--bad);
 }
 
-.alerts-kinds :is(.is-speeding, .is-long) svg,
-.alerts-item:is(.is-speeding, .is-long) .alerts-item__open > svg,
-.alerts-detail__list :is(.is-speeding, .is-long) svg {
+.alerts-kinds :is(.is-speeding, .is-preventive, .is-long) svg,
+.alerts-item:is(.is-speeding, .is-preventive, .is-long) .alerts-item__open > svg,
+.alerts-detail__list :is(.is-speeding, .is-preventive, .is-long) svg {
   color: var(--care);
 }
 
@@ -1261,6 +1261,12 @@ span.team-filter__expand {
 }
 
 /* ---------- Telas estreitas ---------- */
+
+@container alerts (max-width: 860px) {
+  .alerts-kinds {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
 
 @container alerts (max-width: 959px) {
   .alerts-work {

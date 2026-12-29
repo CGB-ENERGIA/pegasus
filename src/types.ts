@@ -167,6 +167,8 @@ export interface OperationAlert {
   detail: string;
   occurredAt: number;
   action: string;
+  /** Só na preventiva vencida, em km: quanto passou, em quanto era e em quanto o carro está. */
+  preventive?: { over: number; next: number; current: number };
 }
 
 export interface DashboardData {

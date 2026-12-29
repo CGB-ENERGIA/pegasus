@@ -1,5 +1,7 @@
 import { plateKey } from "../src/map/checklist";
-import type { CareSource } from "../src/map/fleet-care";
+import { careOf, type CareSource } from "../src/map/fleet-care";
+import { activeOrder } from "../src/map/workshop";
+import type { DashboardData, OperationAlert } from "../src/types";
 import { createFleetReader, type FleetSettings, type Fetcher } from "./fleet-reader";
 
 /** Documentos e preventiva do CGB Frota, por uma função só de leitura (`pegasus_frota_situacao`). */
@@ -40,8 +42,42 @@ export function createCareSource(settings?: () => FleetSettings, fetcher?: Fetch
     async of(plate: string): Promise<CareSource | null> {
       const plates = await read();
       return plates && (plates.get(plateKey(plate)) ?? empty());
+    },
+    /** Todos os carros, sem segurar quem pede além do prazo: a leitura segue sozinha e serve à próxima vez. */
+    all(waitMs: number): Promise<Map<string, CareSource> | null> {
+      return Promise.race([read(), new Promise<null>((resolve) => setTimeout(() => resolve(null), waitMs))]);
     }
   };
+}
+
+/** Sem checklist há mais tempo que isto, o carro pode estar parado: não há pressa. */
+const RUNNING_DAYS = 7;
+const DAY_MS = 86_400_000;
+
+/** Preventiva vencida de quem continua rodando, sem agendamento e fora da oficina. Vale para agora, não para um dia do histórico. */
+export function withPreventiveAlerts(dashboard: DashboardData, care: ReadonlyMap<string, CareSource> | null, now = Date.now()): DashboardData {
+  if (!care) return dashboard;
+  const today = new Date(now - 3 * 3600_000).toISOString().slice(0, 10);
+  const since = new Date(now - 3 * 3600_000 - RUNNING_DAYS * DAY_MS).toISOString().slice(0, 10);
+  const alerts = dashboard.vehicles.flatMap((vehicle): OperationAlert[] => {
+    const source = care.get(plateKey(vehicle.plate));
+    if (!source || activeOrder(vehicle.workshop, now)) return [];
+    const { state, remaining, next, current, currentDay, lastDay, placeholder } = careOf(source, today).preventive;
+    if (state !== "overdue" || placeholder || !currentDay || currentDay < since) return [];
+    const over = -remaining!;
+    return [{
+      id: `preventive-${vehicle.id}-${next}`,
+      vehicleId: vehicle.id,
+      severity: "warning",
+      title: "Preventiva vencida",
+      detail: `Passou ${over.toLocaleString("pt-BR")} km`,
+      // A data da última preventiva não muda até fazerem outra: é o que mantém o "visto".
+      occurredAt: Date.parse(`${lastDay}T12:00:00-03:00`),
+      action: "Agendar",
+      preventive: { over, next: next!, current: current! }
+    }];
+  });
+  return alerts.length ? { ...dashboard, alerts: [...dashboard.alerts, ...alerts] } : dashboard;
 }
 
 export const careSource = createCareSource();

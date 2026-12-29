@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Check, Clock3, Gauge, MapPin, MapPinOff, RadioTower, Search, Undo2, X } from "lucide-react";
+import { Check, Clock3, Gauge, MapPin, MapPinOff, RadioTower, Search, Undo2, Wrench, X } from "lucide-react";
 import { downloadCsv, formatNumber } from "../../format";
 import {
   ATTENTION_KINDS,
@@ -15,12 +15,13 @@ import {
   type SeenAlert
 } from "../../map/alert-inbox";
 import { placeName } from "../../map/place-name";
+import { moment } from "../../map/repetition-page";
 import { baseLabel, groupOf } from "../../map/team-scope";
 import { Segmented } from "../controls";
 import { Orientation } from "./Orientation";
 
 const ICONS: Record<AlertKind, typeof Clock3> = {
-  outside: MapPinOff, lost: RadioTower, speeding: Gauge, long: Clock3, short: Clock3, mute: RadioTower, quiet: RadioTower
+  outside: MapPinOff, lost: RadioTower, speeding: Gauge, preventive: Wrench, long: Clock3, short: Clock3, mute: RadioTower, quiet: RadioTower
 };
 const CHOICES_KEY = "pegasus.alerts";
 interface Choices {
@@ -138,7 +139,7 @@ export function AlertsInbox({ inbox, leftOut, wholeFleet, onWholeFleet, scopeTex
               <Icon size={17} aria-hidden="true" />
               <strong>{formatNumber(count)}</strong>
               <span>{KIND_TEXT[id].title}</span>
-              <small>{id === "speeding" && live ? "Calculado quando o dia fecha" : KIND_TEXT[id].hint}</small>
+              <small>{id === "speeding" && live ? "Calculado quando o dia fecha" : id === "preventive" && !live ? "Só ao vivo: o km é o de agora" : KIND_TEXT[id].hint}</small>
             </button>
           );
         })}
@@ -196,7 +197,7 @@ export function AlertsInbox({ inbox, leftOut, wholeFleet, onWholeFleet, scopeTex
                         <small>{[team.vehicle.plate, team.vehicle.team?.supervisor].filter(Boolean).join(" · ")}</small>
                       </span>
                       <span className="alerts-item__where">
-                        <span>{team.main.kind === "speeding" ? "No percurso do dia" : (place ?? "Local sem cidade por perto")}</span>
+                        <span>{team.main.kind === "speeding" ? "No percurso do dia" : team.main.kind === "preventive" ? `Última em ${moment(team.main.startedAt).date}` : (place ?? "Local sem cidade por perto")}</span>
                         <small>{others ? `mais ${plural(others, "alerta", "alertas")}` : (team.vehicle.team?.base ? `base ${baseLabel(team.vehicle.team.base)}` : "sem equipe no cadastro")}</small>
                       </span>
                       <span className="alerts-item__what">
