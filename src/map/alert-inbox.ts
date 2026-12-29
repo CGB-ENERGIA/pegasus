@@ -8,7 +8,7 @@ import { hasLostSignal } from "./vehicle-alert";
  * A lista de trabalho da página de Alertas: junta os alertas por equipe e separa o que pede atenção do que é só
  * para acompanhar. Os tipos estão em ordem de importância, e é essa a ordem da tela.
  */
-export const ATTENTION_KINDS = ["outside", "lost", "speeding", "long"] as const;
+export const ATTENTION_KINDS = ["outside", "lost", "speeding", "preventive", "long"] as const;
 export const WATCH_KINDS = ["short", "mute", "quiet"] as const;
 export type AlertKind = (typeof ATTENTION_KINDS)[number] | (typeof WATCH_KINDS)[number];
 const ORDER: readonly AlertKind[] = [...ATTENTION_KINDS, ...WATCH_KINDS];
@@ -17,6 +17,7 @@ export const KIND_TEXT: Record<AlertKind, { title: string; hint: string }> = {
   outside: { title: "Fora da programação", hint: "Parou longe de onde a programação do dia mandava" },
   lost: { title: "Perdeu o sinal em serviço", hint: "Rodou hoje, sumiu há 2 h ou mais e não está na base" },
   speeding: { title: "Excesso de velocidade", hint: "Trechos acima de 80 km/h" },
+  preventive: { title: "Preventiva vencida", hint: "Continua rodando, sem agendamento no CGB Frota" },
   long: { title: "Parada de 3 h ou mais", hint: "Sem programação para dizer se era o lugar certo" },
   short: { title: "Parada de 30 min a 3 h", hint: "Normal em serviço de campo" },
   mute: { title: "Sem sinal há mais de 1 dia", hint: "Vale conferir o rastreador" },
@@ -33,6 +34,10 @@ export interface InboxAlert {
   /** Velocidade: pico e número de trechos. */
   peakKmh?: number;
   count?: number;
+  /** Preventiva, em km: quanto passou, em quanto era e em quanto o carro está. */
+  overKm?: number;
+  nextKm?: number;
+  currentKm?: number;
   place: { latitude: number; longitude: number } | null;
 }
 
@@ -47,8 +52,8 @@ const MIN = 60_000;
 const DAY_MIN = 24 * 60;
 const LONG_MIN = 180;
 
-/** O que pesa dentro do mesmo tipo: na velocidade, o pico; no resto, o tempo. */
-const weight = (alert: InboxAlert) => alert.peakKmh ?? alert.minutes;
+/** O que pesa dentro do mesmo tipo: na velocidade, o pico; na preventiva, o km que passou; no resto, o tempo. */
+const weight = (alert: InboxAlert) => alert.peakKmh ?? alert.overKm ?? alert.minutes;
 const byImportance = (a: InboxAlert, b: InboxAlert) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || weight(b) - weight(a);
 export const needsAttention = (alert: InboxAlert) => (ATTENTION_KINDS as readonly AlertKind[]).includes(alert.kind);
 
@@ -56,6 +61,10 @@ function read(alert: OperationAlert, vehicle: Vehicle, now: number): InboxAlert 
   const here = { latitude: vehicle.latitude, longitude: vehicle.longitude };
   const base = { id: alert.id, startedAt: alert.occurredAt, endedAt: alert.occurredAt as number | null, minutes: 0, place: here as InboxAlert["place"] };
 
+  if (alert.preventive) {
+    const { over, next, current } = alert.preventive;
+    return { ...base, kind: "preventive", endedAt: null, overKm: over, nextKm: next, currentKm: current, place: null };
+  }
   if (alert.title === "Excesso de velocidade") {
     const [count, peakKmh, minutes] = (alert.detail.match(/\d+/g) ?? []).map(Number);
     return { ...base, kind: "speeding", minutes: minutes ?? 0, peakKmh: peakKmh ?? 0, count: count ?? 1, place: null };
@@ -97,8 +106,8 @@ export function buildInbox(data: Pick<DashboardData, "source" | "alerts" | "vehi
 
 const sorted = (teams: InboxTeam[]) => teams.sort((a, b) => byImportance(a.main, b.main) || a.vehicle.plate.localeCompare(b.vehicle.plate));
 
-/** Valem para qualquer carro: velocidade é segurança, e quem tem programação no dia está em serviço. */
-const FOR_ALL: ReadonlySet<AlertKind> = new Set<AlertKind>(["speeding", "outside"]);
+/** Valem para qualquer carro: velocidade e manutenção são segurança, e quem tem programação no dia está em serviço. */
+const FOR_ALL: ReadonlySet<AlertKind> = new Set<AlertKind>(["speeding", "preventive", "outside"]);
 
 /** Só as equipes operacionais; dos outros carros, parados no escritório ou no pátio por natureza, apenas o que vale para todos. */
 export function fieldOnly(inbox: readonly InboxTeam[]): InboxTeam[] {
@@ -125,6 +134,7 @@ export function writeWholeFleet(storage: Pick<Storage, "setItem"> | undefined, w
   }
 }
 
+const km = (value = 0) => `${value.toLocaleString("pt-BR")} km`;
 const span = (minutes: number) => (minutes >= 2 * DAY_MIN ? `${Math.floor(minutes / DAY_MIN)} dias` : hours(minutes));
 
 /** O alerta em duas linhas: o que aconteceu e quando. `now` diz se o dia precisa aparecer. */
@@ -132,6 +142,7 @@ export function alertText(alert: InboxAlert, now: number): { what: string; when:
   const [start, end, today] = [moment(alert.startedAt), alert.endedAt === null ? null : moment(alert.endedAt), moment(now)];
   const at = start.date === today.date ? start.time : `${start.date} às ${start.time}`;
   if (alert.kind === "speeding") return { what: `Pico de ${alert.peakKmh} km/h`, when: `${alert.count} ${alert.count === 1 ? "trecho" : "trechos"}, ${hours(alert.minutes)} no total` };
+  if (alert.kind === "preventive") return { what: `Passou ${km(alert.overKm)}`, when: `era aos ${km(alert.nextKm)}, está com ${km(alert.currentKm)}` };
   if (alert.kind === "lost" || alert.kind === "mute" || alert.kind === "quiet") return { what: `Sem sinal há ${span(alert.minutes)}`, when: `último às ${at}`.replace(/às (\d\d\/)/, "em $1") };
   return end ? { what: `Parou ${hours(alert.minutes)}`, when: `das ${start.time} às ${end.time}` } : { what: `Parado há ${hours(alert.minutes)}`, when: `desde ${at}` };
 }

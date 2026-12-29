@@ -81,3 +81,15 @@ test("registro provisório (km 0 ou 111) não vira 'passou 27 mil km'", () => {
   expect(care.preventive.placeholder).toBe(true);
   expect(careNotices(care, TODAY)).toEqual([]);
 });
+
+test("km impossível desde a última preventiva é erro de registro, e não atraso", () => {
+  const care = (done: number, day: string, value: number) => careOf({ ...none, preventive: { day, km: done, next: done + 7_000 }, km: { value, day: "2026-12-29" } }, TODAY);
+  // 28.625 km em 36 dias seriam 795 km por dia.
+  const wrong = care(10_000, "2026-11-23", 38_625);
+  expect(wrong.preventive.placeholder).toBe(true);
+  expect(careNotices(wrong, TODAY)).toEqual([]);
+  expect(preventiveText(wrong).title).toBe("Sem km confiável");
+  expect(care(123_161, "2026-12-01", 130_876).preventive.placeholder).toBe(false);
+  // Um dia de viagem longa logo depois da preventiva é possível.
+  expect(care(50_000, "2026-12-28", 50_900).preventive.placeholder).toBe(false);
+});

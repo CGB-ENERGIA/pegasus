@@ -50,7 +50,7 @@ import { lastKnownBefore, markMorningArrival } from "./morning-arrival";
 import { checklistSource } from "./checklists";
 import { repetitionRanking, vehicleSleeps } from "./repetition";
 import { alertsWithPlan } from "./stop-alerts";
-import { careSource } from "./fleet-care";
+import { careSource, withPreventiveAlerts } from "./fleet-care";
 import { documentFile, documentSource } from "./fleet-documents";
 import { attachWorkshop, dropWorkshopAlerts, workshopSource } from "./workshop";
 import { applyOverrides, buildRows, loadOverrides, saveManyChanges, withOverrides, type Changes } from "./team-overrides";
@@ -91,10 +91,15 @@ async function withSpeedingAlerts(route: DashboardData | null): Promise<Dashboar
 
 const planVehicle = (vehicle: Vehicle) => ({ id: vehicle.id, name: vehicle.name, prefix: vehicle.team?.prefix ?? null });
 
+/** Quanto o painel espera pela preventiva do CGB Frota: ela não pode segurar o mapa. */
+const CARE_WAIT_MS = 3_000;
+
 /** Painel com a equipe (gerência, supervisor, processo) anexada a cada veículo. */
 async function getPreferredDashboard(selectedDay: string | null = null): Promise<DashboardData> {
-  const [dashboard, orders] = await Promise.all([getSheetDashboard(selectedDay).then(withOverrides), workshopSource.orders()]);
-  return dropWorkshopAlerts(await withPlanAlerts(attachWorkshop(dashboard, orders)));
+  // A preventiva é de agora: num dia do histórico, o km de hoje acusaria quem ainda estava em dia.
+  const [dashboard, orders, care] = await Promise.all([getSheetDashboard(selectedDay).then(withOverrides), workshopSource.orders(), selectedDay ? null : careSource.all(CARE_WAIT_MS)]);
+  const checked = dropWorkshopAlerts(await withPlanAlerts(attachWorkshop(dashboard, orders)));
+  return checked.source === "trackceo" ? withPreventiveAlerts(checked, care) : checked;
 }
 
 /** Com a programação do SGPO, parada na obra deixa de alertar. Se o SGPO falhar, os alertas ficam como estão. */

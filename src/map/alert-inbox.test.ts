@@ -137,3 +137,15 @@ test("a escolha entre operacionais e toda a frota fica lembrada, e o padrão é 
   writeWholeFleet(storage, true);
   expect(readWholeFleet(storage)).toBe(true);
 });
+
+test("preventiva vencida: pede atenção em qualquer carro, da que mais passou à que menos passou", () => {
+  const due = Date.parse("2026-10-14T12:00:00-03:00");
+  const late = (id: string, over: number) => alert(id, "Preventiva vencida", { id: `preventive-${id}-200781`, occurredAt: due, preventive: { over, next: 200_781, current: 200_781 + over } });
+  const inbox = buildInbox(live([vehicle("POUCO"), vehicle("MUITO", { sector: "ADM" })], [late("POUCO", 48), late("MUITO", 2_665)]));
+  expect(fieldOnly(inbox).map((team) => [team.vehicle.id, team.main.kind, team.main.overKm])).toEqual([["MUITO", "preventive", 2_665], ["POUCO", "preventive", 48]]);
+  expect(attentionCount(inbox)).toBe(2);
+  expect(alertText(inbox[0].main, now)).toEqual({ what: "Passou 2.665 km", when: "era aos 200.781 km, está com 203.446 km" });
+  // Visto continua visto enquanto não houver outra preventiva, mesmo com o km subindo.
+  const seen = toggleSeen([], inbox[1], now);
+  expect(isSeen(buildInbox(live([vehicle("POUCO")], [late("POUCO", 300)]))[0], seen)).toBe(true);
+});
