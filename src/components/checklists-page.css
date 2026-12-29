@@ -1,0 +1,121 @@
+/* A página usa a estrutura de plan-visits.css; aqui fica só o que é dos checklists. */
+.checklists .visits__mark.is-done i {
+  background: var(--field-green);
+  border-color: var(--field-green);
+}
+
+.checklists .visits__mark.is-missing i,
+.checklists .visits__mark.is-denied i {
+  border-color: var(--works-red);
+}
+
+.checklists .visits__mark.is-blocking i {
+  background: var(--works-red);
+  border-color: var(--works-red);
+}
+
+.checklists .visits__mark.is-late i {
+  border-color: color-mix(in srgb, #d99a00 62%, var(--chalk));
+}
+
+.checklists__grid th:not(:first-child),
+.checklists__grid td {
+  font-variant-numeric: tabular-nums;
+}
+
+.checklists__grid thead th:nth-child(n + 3),
+.checklists__grid .checklists__cell {
+  width: 1%;
+  padding-inline: 6px;
+  text-align: center;
+}
+
+.checklists__grid thead th {
+  line-height: 1.3;
+  vertical-align: bottom;
+}
+
+.checklists__score {
+  white-space: nowrap;
+}
+
+.checklists__score strong {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.visits .checklists__score small {
+  max-width: 190px;
+  white-space: normal;
+}
+
+.checklists__cell {
+  position: relative;
+}
+
+/* A explicação abre por cima, sem empurrar a grade. */
+.checklists__cell .day-checklist__note {
+  position: absolute;
+  top: calc(100% - 4px);
+  right: 0;
+  z-index: 3;
+  width: max-content;
+  max-width: 220px;
+  padding: 6px 10px;
+  color: var(--chalk);
+  text-align: left;
+  background: rgb(var(--asphalt-900-rgb));
+  border: 1px solid var(--asphalt-700);
+  border-radius: var(--control-radius);
+}
+
+@container visits (max-width: 819px) {
+  /* A explicação usa a largura da linha: presa ao botão, ela sairia da tela. */
+  .checklists .checklists__cell {
+    position: static;
+  }
+
+  .checklists__cell .day-checklist__note {
+    top: 52px;
+  }
+
+  .checklists .checklists__grid tbody tr {
+    grid-template-columns: repeat(auto-fill, minmax(40px, 1fr));
+  }
+
+  .checklists__score {
+    grid-column: 1 / -1;
+  }
+
+  .checklists .checklists__grid .checklists__cell {
+    display: grid;
+    gap: 4px;
+    justify-items: center;
+    width: auto;
+  }
+
+  .checklists__grid .checklists__cell::before,
+  .checklists__day .checklists__cell::before {
+    color: var(--chalk-muted);
+    font-size: 11px;
+    content: attr(data-label);
+  }
+
+  .checklists .checklists__day tbody tr {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .checklists__day .checklists__cell {
+    display: grid;
+    gap: 2px;
+    justify-items: start;
+  }
+
+  .checklists__day .checklists__cell::before {
+    font-size: 12px;
+  }
+
+  .checklists__grid .visits__team {
+    padding-right: 0 !important;
+  }
+}

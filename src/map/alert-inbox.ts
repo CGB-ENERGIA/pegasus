@@ -1,7 +1,7 @@
 import type { DashboardData, OperationAlert, Vehicle } from "../types";
 import { plateKey } from "./checklist";
 import { hours, moment } from "./repetition-page";
-import { groupIdOf, type GroupId } from "./team-groups";
+import { isFieldVehicle } from "./team-groups";
 import { hasLostSignal } from "./vehicle-alert";
 
 /**
@@ -97,15 +97,13 @@ export function buildInbox(data: Pick<DashboardData, "source" | "alerts" | "vehi
 
 const sorted = (teams: InboxTeam[]) => teams.sort((a, b) => byImportance(a.main, b.main) || a.vehicle.plate.localeCompare(b.vehicle.plate));
 
-/** Carros que não saem para serviço de campo: parado no escritório ou no pátio é o normal deles. */
-const NOT_FIELD: ReadonlySet<GroupId> = new Set<GroupId>(["ADM", "FROTA", "TRANSPORTE", "RESERVA"]);
 /** Valem para qualquer carro: velocidade é segurança, e quem tem programação no dia está em serviço. */
 const FOR_ALL: ReadonlySet<AlertKind> = new Set<AlertKind>(["speeding", "outside"]);
 
-/** Só as equipes operacionais; dos outros carros, apenas o que vale para todos. Sem cadastro, o carro fica. */
+/** Só as equipes operacionais; dos outros carros, parados no escritório ou no pátio por natureza, apenas o que vale para todos. */
 export function fieldOnly(inbox: readonly InboxTeam[]): InboxTeam[] {
   return sorted(inbox.flatMap((team) => {
-    if (!NOT_FIELD.has(groupIdOf(team.vehicle))) return [team];
+    if (isFieldVehicle(team.vehicle)) return [team];
     const alerts = team.alerts.filter((alert) => FOR_ALL.has(alert.kind));
     return alerts.length ? [{ ...team, alerts, main: alerts[0] }] : [];
   }));

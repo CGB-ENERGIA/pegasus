@@ -7,6 +7,7 @@ import {
   BusFront,
   ChevronDown,
   ClipboardCheck,
+  ClipboardX,
   ChevronRight,
   ChevronLeft,
   ChevronUp,
@@ -109,6 +110,7 @@ import { TeamsUpload } from "./components/TeamsUpload";
 import { FleetUpload } from "./components/FleetUpload";
 import { TeamTree } from "./components/TeamTree";
 import { ChecklistButton, ChecklistDot, useChecklistDay } from "./components/Checklist";
+import { ChecklistsPage } from "./components/ChecklistsPage";
 import { PlanVisits } from "./components/PlanVisits";
 import { RepetitionRanking } from "./components/RepetitionRanking";
 import {
@@ -307,7 +309,7 @@ export default function App() {
   const [analyticsOpen, setAnalyticsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [activeSection, setActiveSection] = useState<
-    "operacao" | "equipes" | "controle" | "historico" | "analises" | "alertas" | "programado" | "configuracoes"
+    "operacao" | "equipes" | "controle" | "historico" | "analises" | "alertas" | "programado" | "checklists" | "configuracoes"
   >(initialView.page);
 
   const [alertsView, setAlertsView] = useState<AlertsInsightView>(initialView.alertsView);
@@ -406,7 +408,7 @@ export default function App() {
       compare,
       // Em tela estreita o menu fecha sozinho a cada navegação: isso não é escolha, então não sobrescreve a do usuário.
       sidebarOpen: isCompact ? initialView.sidebarOpen : sidebarOpen,
-      page: activeSection === "controle" || activeSection === "alertas" || activeSection === "programado" ? activeSection : "operacao",
+      page: activeSection === "controle" || activeSection === "alertas" || activeSection === "programado" || activeSection === "checklists" ? activeSection : "operacao",
       alertsView,
       analysisScope,
       analysisFrom,
@@ -1327,11 +1329,11 @@ export default function App() {
   };
 
   const goToSection = (
-    section: "operacao" | "equipes" | "controle" | "historico" | "analises" | "alertas" | "programado" | "configuracoes"
+    section: "operacao" | "equipes" | "controle" | "historico" | "analises" | "alertas" | "programado" | "checklists" | "configuracoes"
   ) => {
     setActiveSection(section);
     closeSecondaryPanels();
-    if (section === "operacao" || section === "alertas" || section === "controle" || section === "programado") {
+    if (section === "operacao" || section === "alertas" || section === "controle" || section === "programado" || section === "checklists") {
       setMapMaximized(false);
     } else if (section === "equipes") {
       setTeamPanelOpen(true);
@@ -2095,6 +2097,14 @@ export default function App() {
             <ClipboardCheck size={19} />
             <span>Programado x Realizado</span>
           </button>
+          <button
+            type="button"
+            className={`nav-item ${activeSection === "checklists" ? "active" : ""}`}
+            onClick={() => goToSection("checklists")}
+          >
+            <ClipboardX size={19} />
+            <span>Checklists</span>
+          </button>
         </nav>
         <div className="sidebar-bottom">
           <button
@@ -2236,6 +2246,14 @@ export default function App() {
               <p>Cada obra do SGPO e o que o percurso do carro mostra: se a equipe foi, a que horas chegou e quanto tempo ficou.</p>
             </div>
             <PlanVisits onTrace={openVisitOnMap} />
+          </section>
+        ) : activeSection === "checklists" ? (
+          <section className="alerts-page is-visits" aria-label="Checklists">
+            <div className="alerts-page-header">
+              <h2>Checklists</h2>
+              <p>Quem rodou sem checklist no dia e quem mais repete, com o CGB Frota e o GPS lado a lado.</p>
+            </div>
+            <ChecklistsPage onTrace={openVisitOnMap} />
           </section>
         ) : activeSection === "alertas" ? (
           alertsView === "repeticao" ? (

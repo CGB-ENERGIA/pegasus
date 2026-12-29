@@ -149,7 +149,7 @@ test("estado salvo por uma versão antiga (sem os campos novos) ganha os padrõe
 });
 
 test("só as páginas voltam (gavetas como histórico e configurações não), e valor desconhecido vira o padrão", () => {
-  for (const ok of ["operacao", "controle", "alertas", "programado"] as const) expect(parseViewState(JSON.stringify({ page: ok })).page).toBe(ok);
+  for (const ok of ["operacao", "controle", "alertas", "programado", "checklists"] as const) expect(parseViewState(JSON.stringify({ page: ok })).page).toBe(ok);
   for (const ruim of ["historico", "equipes", "analises", "configuracoes", "marte", 3, null]) {
     expect(parseViewState(JSON.stringify({ page: ruim })).page).toBe("operacao");
   }

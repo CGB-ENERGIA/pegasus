@@ -28,6 +28,9 @@ export interface ChecklistDetail {
 
 export const plateKey = (plate: string | null | undefined) => (plate ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 
+/** Placa de verdade, antiga ou Mercosul. No rastreador, o campo da placa às vezes traz o modelo do carro. */
+export const isPlate = (plate: string | null | undefined) => /^[A-Z]{3}\d[A-Z0-9]\d{2}$/.test(plateKey(plate));
+
 export interface ChecklistBadge {
   tone: "ok" | "nc" | "blocking" | "justified" | "missing" | "idle";
   emoji: string;
@@ -36,9 +39,15 @@ export interface ChecklistBadge {
 
 const clock = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Fortaleza" });
 
+const DENIED_TEXT = "Justificou “não rodou”, mas rodou";
+/** A justificativa diz que o carro não rodou, e o GPS mostra que rodou. */
+export const deniesRunning = (mark: ChecklistMark | null | undefined) =>
+  mark?.status === "justified" && /^N[ÃA]O\s+RODOU/i.test(mark.reason.trim());
+
 /** O selo mostrado para um veículo. Sem marca: cobra de quem rodou, só informa de quem não rodou. */
 export function checklistBadge(mark: ChecklistMark | undefined, moved: boolean): ChecklistBadge {
   if (!mark) return moved ? { tone: "missing", emoji: "❌", text: "Rodou sem checklist" } : { tone: "idle", emoji: "➖", text: "Sem checklist" };
+  if (moved && deniesRunning(mark)) return { tone: "missing", emoji: "❌", text: DENIED_TEXT };
   if (mark.status === "justified") {
     const reason = mark.reason.charAt(0).toUpperCase() + mark.reason.slice(1).toLocaleLowerCase("pt-BR");
     return { tone: "justified", emoji: "🔵", text: `Sem checklist · ${reason}` };
@@ -63,6 +72,7 @@ const sentence = (value: string) => value.charAt(0).toUpperCase() + value.slice(
 /** O checklist de um dia que já passou: se foi feito, se foi no próprio dia, e o que abrir. */
 export function checklistOfDay(day: string, mark: ChecklistMark | undefined, moved: boolean): DayChecklist {
   if (!mark) return moved ? { look: "missing", text: "Rodou sem checklist", id: null } : { look: "none", text: "Sem checklist neste dia", id: null };
+  if (moved && deniesRunning(mark)) return { look: "missing", text: DENIED_TEXT, id: null };
   if (mark.status === "justified") return { look: "justified", text: `Sem checklist. Justificativa: ${sentence(mark.reason)}`, id: null };
   const sentOn = localDay.format(mark.firstAt);
   const late = sentOn > day;
