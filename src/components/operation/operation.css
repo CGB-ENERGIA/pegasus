@@ -497,7 +497,7 @@
   overscroll-behavior: contain;
 }
 .map-panel .op-stage > .vehicle-summary.is-minimized {
-  width: min(320px, calc(100% - 20px));
+  width: min(360px, calc(100% - 20px));
 }
 .op-stage > .vehicle-summary .summary-heading {
   position: sticky;

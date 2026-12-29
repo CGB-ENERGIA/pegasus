@@ -709,17 +709,61 @@ input[type="range"]:disabled {
 
 /* ---------- Cartão do veículo ---------- */
 
+/* Só a linha do nome divide espaço com os botões; equipe e jornada usam a largura toda. */
 .summary-heading {
+  gap: 0 10px;
   align-items: start;
 }
 
+.summary-heading > div:not(.summary-heading-actions) {
+  display: contents;
+}
+
+.summary-heading .summary-title {
+  grid-row: 1;
+  grid-column: 2;
+  align-self: center;
+}
+
+.summary-heading .summary-heading-actions {
+  grid-row: 1;
+  grid-column: 3;
+}
+
+.summary-heading small {
+  grid-column: 2 / -1;
+}
+
 .summary-heading .status-mark {
+  grid-row: 1 / span 6;
   align-self: stretch;
   height: auto;
 }
 
 .summary-heading strong {
   font-size: 15px;
+}
+
+/* No celular os botões crescem para o dedo: o nome cede no tamanho para caber numa linha. */
+@container vehicle-summary (max-width: 339px) {
+  .summary-heading strong {
+    font-size: 13px;
+  }
+
+  .summary-title {
+    gap: 5px;
+  }
+
+  /* Mais estreitos, com a mesma altura de toque. */
+  .summary-heading .summary-heading-actions {
+    gap: 0;
+    margin: 0 -8px 0 -6px;
+  }
+
+  .summary-heading .summary-heading-actions button {
+    width: 36px;
+    min-width: 36px;
+  }
 }
 
 .summary-heading small {
