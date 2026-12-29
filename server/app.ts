@@ -26,6 +26,7 @@ import { pendingHistoryDays, speedingAlertsForDay, SPEED_LIMIT_KMH } from "./his
 import { fetchEquipeDias, fetchPontoPessoas } from "./gerenciador";
 import { pontoDaEquipe } from "./ponto-equipe";
 import { checklistPeriod } from "./checklist-period";
+import { loadPlannedWithoutVehicle } from "./plan-pending";
 import { planVisits } from "./plan-visits";
 import { fetchSiEquipe } from "./sgpo-si";
 import { fetchHotels } from "./hotels";
@@ -39,13 +40,13 @@ import { normalizeKey } from "./keys";
 import { buildTeamsStatus, importTeams, loadTeams, withTeams } from "./teams";
 import { parseGeofence } from "./geofence";
 import { fetchGeofenceRecords, isApiOwner } from "./trackceo";
-import { fleetStatus, importFleet, withFleet } from "./fleet";
+import { fillGerencia, fleetStatus, importFleet, withFleet } from "./fleet";
 import { withAliases } from "./name-aliases";
 import { lastKnownBefore, markMorningArrival } from "./morning-arrival";
 import { checklistSource } from "./checklists";
 import { repetitionRanking, vehicleSleeps } from "./repetition";
 import { alertsWithPlan } from "./stop-alerts";
-import { buildRows, loadOverrides, saveChanges, withOverrides, type Changes } from "./team-overrides";
+import { applyOverrides, buildRows, loadOverrides, saveManyChanges, withOverrides, type Changes } from "./team-overrides";
 import { getReconciledMileage } from "./mileage";
 import { storedTodayTrace, storedTodayTraces } from "./today-movement";
 import { describeDay, getLiveVehicleDay, getPlayback, isTrackceoConfigured } from "./trackceo";
@@ -108,7 +109,7 @@ async function withPlanAlerts(dashboard: DashboardData): Promise<DashboardData> 
 async function getSheetDashboard(selectedDay: string | null = null): Promise<DashboardData> {
   const withEquipes = await withTeams(await getRawDashboard(selectedDay));
   const { teams } = await loadTeams();
-  return withAliases(await withFleet(withEquipes, teams));
+  return fillGerencia(await withAliases(await withFleet(withEquipes, teams)));
 }
 
 async function getRawDashboard(selectedDay: string | null = null): Promise<DashboardData> {
@@ -385,24 +386,30 @@ export async function handle(request: Request): Promise<Response | null> {
 
   if (pathname === "/api/equipes/controle") {
     if (request.method === "POST") {
-      let body: { plate?: unknown; changes?: unknown };
+      let body: { plate?: unknown; plates?: unknown; changes?: unknown };
       try {
-        body = (await request.json()) as { plate?: unknown; changes?: unknown };
+        body = (await request.json()) as { plate?: unknown; plates?: unknown; changes?: unknown };
       } catch {
         return json({ error: "Envie a placa e os campos alterados." }, 400);
       }
-      if (typeof body.plate !== "string" || !body.changes || typeof body.changes !== "object" || Array.isArray(body.changes)) {
+      // `plates`: a mesma mudança em vários carros (a gerência de um coordenador).
+      const plates = Array.isArray(body.plates) ? body.plates : [body.plate];
+      if (!plates.every((plate): plate is string => typeof plate === "string") || plates.length > 500 || !body.changes || typeof body.changes !== "object" || Array.isArray(body.changes)) {
         return json({ error: "Envie a placa e os campos alterados." }, 400);
       }
       try {
-        await saveChanges(body.plate, body.changes as Changes);
+        await saveManyChanges(plates, body.changes as Changes);
       } catch (error) {
         return json({ error: error instanceof Error ? error.message : "Não foi possível salvar." }, 400);
       }
     }
     try {
       const [dashboard, overrides] = await Promise.all([getSheetDashboard(null), loadOverrides({ fresh: true })]);
-      return json({ rows: buildRows(dashboard, overrides) });
+      const rows = buildRows(dashboard, overrides);
+      // Sem o SGPO, a página continua servindo para editar o cadastro.
+      const vehicles = applyOverrides(dashboard, overrides).vehicles.map((vehicle) => ({ ...planVehicle(vehicle), plate: vehicle.plate }));
+      const planned = isSgpoConfigured() ? await loadPlannedWithoutVehicle(vehicles).catch(() => []) : [];
+      return json({ rows, planned });
     } catch (error) {
       return failure(error, "Não foi possível ler o cadastro das equipes.");
     }

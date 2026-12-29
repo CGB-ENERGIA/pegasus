@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import * as XLSX from "xlsx";
-import { attachFleet, parseFleetWorkbook, type FleetRecord } from "./fleet";
+import { attachFleet, fillGerencia, parseFleetWorkbook, type FleetRecord } from "./fleet";
 import type { DashboardData, Vehicle, VehicleTeam } from "../src/types";
 
 const HEADER = ["PLACA", "ANO", "MODELO", "TIPO", "PROPRIETÁRIO", "PREFIXO", "RESPONSÁVEL", "SUPERVISOR", "GERÊNCIA", "BASE", "SETOR", "PROCESSO", "STATUS"];
@@ -160,4 +160,13 @@ test("equipe do cadastro sem placa e sem prefixo na frota mantém o processo do 
   const cadastro: VehicleTeam = { prefix: "MA-X-Z999M", name: "X", responsavel: "", supervisor: "S", coordenador: "C", gerencia: "G", base: "BDC", processo: "GOMAN" };
   const out = attachFleet(dash([vehicle("1", "PDY2H93", cadastro)]), fleet, new Map()).vehicles[0];
   expect(out.team?.processo).toBe("GOMAN");
+});
+
+test("gerência que falta vem dos outros carros do mesmo coordenador, só quando é uma só", () => {
+  const car = (id: string, coordenador: string, gerencia: string) => ({ id, plate: id, name: id, team: { prefix: "", name: "", responsavel: "", supervisor: "", coordenador, gerencia, base: "", processo: "" } }) as unknown as Vehicle;
+  const out = fillGerencia({
+    vehicles: [car("1", "THIAGO", "CESAR"), car("2", "THIAGO", ""), car("3", "AFONSO", "CESAR"), car("4", "AFONSO", "JAMERSON"), car("5", "AFONSO", ""), car("6", "CESAR", ""), car("7", "DANIEL", ""), car("8", "", "")]
+  } as unknown as DashboardData).vehicles.map((vehicle) => vehicle.team?.gerencia);
+  // 5: dois gerentes, não adivinha. 6: o coordenador é ele mesmo um gerente.
+  expect(out).toEqual(["CESAR", "CESAR", "CESAR", "JAMERSON", "", "CESAR", "", ""]);
 });

@@ -226,6 +226,28 @@ export async function withFleet(dashboard: DashboardData, teams: TeamRecord[], d
   return attachFleet(dashboard, fleetCache.fleet, gerenciasByCoordenador(teams));
 }
 
+/**
+ * Gerência que ficou vazia, pelos outros carros do mesmo coordenador. Rode depois de unificar os nomes: a frota não
+ * traz gerência, e o coordenador escrito de outro jeito no cadastro de equipes não era reconhecido.
+ */
+export function fillGerencia(dashboard: DashboardData): DashboardData {
+  const known = new Map<string, Set<string>>();
+  for (const { team } of dashboard.vehicles) {
+    if (team?.coordenador && team.gerencia) known.set(team.coordenador, (known.get(team.coordenador) ?? new Set<string>()).add(team.gerencia));
+  }
+  const managers = new Set([...known.values()].flatMap((names) => [...names]));
+  return {
+    ...dashboard,
+    vehicles: dashboard.vehicles.map((vehicle) => {
+      const team = vehicle.team;
+      if (!team?.coordenador || team.gerencia) return vehicle;
+      const names = known.get(team.coordenador);
+      const gerencia = managers.has(team.coordenador) ? team.coordenador : names?.size === 1 ? [...names][0] : "";
+      return gerencia ? { ...vehicle, team: { ...team, gerencia } } : vehicle;
+    })
+  };
+}
+
 export async function fleetStatus(dashboard: DashboardData, deps: { store?: Store } = {}): Promise<FleetStatus> {
   const { fleet, updatedAt } = await loadFleet(deps);
   return buildFleetStatus(dashboard, fleet, updatedAt);
