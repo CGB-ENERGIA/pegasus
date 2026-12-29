@@ -54,3 +54,14 @@ test("sem percurso não há pontos; o ponto atual é o último já alcançado", 
   expect(currentPoint(points, 0.7)).toBe(1);
   expect(currentPoint(points, 1)).toBe(2);
 });
+
+test("quem não saiu da última parada continua nela: o tempo vai até o último sinal, como no histórico", () => {
+  const signal = (minute: number, longitude: number, speed = 0) => ({ kind: "signal", signal: { timestamp: T + minute * min, latitude: -4, longitude, speed, silent: true } as never }) as TimelineEntry;
+  const stopped = event("stop", point("stop", 10, { durationMinutes: 21, longitude: -44.02 }), 1);
+  const leg: TimelineEntry = { kind: "leg", from: T + 31 * min, to: T + 80 * min, km: 3, onlyLeg: false };
+  const minutes = (entries: TimelineEntry[]) => playbackPoints(entries, route)[0].minutes;
+  expect(minutes([stopped, signal(91, -44.02)])).toBe(81);
+  expect(minutes([stopped, leg, signal(91, -44.02)])).toBe(21);
+  expect(minutes([stopped, signal(91, -44.2)])).toBe(21);
+  expect(minutes([stopped, signal(91, -44.02, 40)])).toBe(21);
+});

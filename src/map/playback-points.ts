@@ -1,5 +1,6 @@
 import type { Coordinate, StopPoint } from "../types";
-import type { TimelineEntry } from "./last-signal";
+import { distanceMeters } from "./fuel";
+import { SAME_STOP_M, STOPPED_KMH, type TimelineEntry } from "./last-signal";
 import { progressAtStop, progressAtTimestamp, readableRoute } from "./playback";
 
 /** Os momentos do dia para pular durante a reprodução. */
@@ -36,7 +37,12 @@ export function playbackPoints(entries: readonly TimelineEntry[], route: readonl
     // O mesmo lugar da barra para onde leva o clique no mapa.
     at: stop ? progressAtStop(shown, stop) : progressAtTimestamp(shown, timestamp)
   });
-  return entries.flatMap((entry) => {
+  /** O percurso guardado termina antes do último sinal: se o carro não saiu do lugar, a parada vai até ele. */
+  const minutesOf = (point: StopPoint, next: TimelineEntry | undefined) =>
+    next?.kind === "signal" && next.signal.speed < STOPPED_KMH && distanceMeters(point.latitude, point.longitude, next.signal.latitude, next.signal.longitude) <= SAME_STOP_M
+      ? Math.max(point.durationMinutes, Math.round((next.signal.timestamp - point.timestamp) / 60_000))
+      : point.durationMinutes;
+  return entries.flatMap((entry, index) => {
     if (entry.kind === "signal") return [spot("signal", "Última posição", entry.signal.timestamp)];
     if (entry.kind !== "event") return [];
     const { point, role, number } = entry.item;
@@ -44,7 +50,7 @@ export function playbackPoints(entries: readonly TimelineEntry[], route: readonl
     if (role === "start") return [spot(key, "Início", point.timestamp)];
     if (role === "end") return [spot(key, "Fim", point.timestamp)];
     const parked = role === "stop" || (role === "other" && !point.anchor && point.durationMinutes > 0);
-    return parked ? [spot(key, placeOf(point, number), point.timestamp, point.durationMinutes, point)] : [];
+    return parked ? [spot(key, placeOf(point, number), point.timestamp, minutesOf(point, entries[index + 1]), point)] : [];
   });
 }
 
