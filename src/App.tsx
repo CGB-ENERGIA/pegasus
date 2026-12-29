@@ -8,6 +8,7 @@ import {
   ChevronDown,
   ClipboardCheck,
   ClipboardX,
+  Wrench,
   ChevronRight,
   ChevronLeft,
   ChevronUp,
@@ -59,6 +60,7 @@ import { ThemeToggle } from "./components/ThemeToggle";
 import { LayerToggle, Segmented, Switch } from "./components/controls";
 import { useTheme } from "./theme/useTheme";
 import { annotateStopsWithPlan } from "./map/plan-stops";
+import { activeOrder, annotateStopsWithWorkshop, workshopMinutes, workshopNotice } from "./map/workshop";
 import { syncErrorDetail } from "./map/sync-detail";
 import { summaryPages } from "./map/summary-pages";
 import { historyTimeline, numberStops, type TimelineItem } from "./map/history-timeline";
@@ -111,6 +113,7 @@ import { FleetUpload } from "./components/FleetUpload";
 import { TeamTree } from "./components/TeamTree";
 import { ChecklistButton, ChecklistDot, useChecklistDay } from "./components/Checklist";
 import { ChecklistsPage } from "./components/ChecklistsPage";
+import { CareNotices } from "./components/VehicleCare";
 import { PlanVisits } from "./components/PlanVisits";
 import { RepetitionRanking } from "./components/RepetitionRanking";
 import {
@@ -882,7 +885,7 @@ export default function App() {
 
   const { workday, stops: journeyPoints } = useMemo(() => {
     const works = planDay?.day === planDayKey ? (planDay.teams.find((team) => team.vehicleId !== null && team.vehicleId === selectedId)?.works ?? null) : null;
-    const numbered = (result: ReturnType<typeof markWorkday>) => ({ ...result, stops: markLastSignal(numberStops(annotateStopsWithPlan(result.stops, works)), result.workday) });
+    const numbered = (result: ReturnType<typeof markWorkday>) => ({ ...result, stops: markLastSignal(numberStops(annotateStopsWithWorkshop(annotateStopsWithPlan(result.stops, works), selectedVehicle?.workshop, Date.now())), result.workday) });
     const base = playbackStops.length ? playbackStops : selectedVehicle?.stops ?? [];
     const withCard = annotateStopsWithRefills(base, selectedPlateRefills);
     const withPlaces = annotateStopsWithBases(
@@ -909,7 +912,7 @@ export default function App() {
       const trace = vehicle.stops?.length ? { route: vehicle.route, stops: vehicle.stops } : todayStops.get(vehicle.id);
       if (!trace || !vehicleMoved(vehicle)) return NO_STOPS;
       const places = annotateStopsWithBases(annotateStopsWithHotels(annotateStopsWithFuel(trace.stops, fuelStations), hotels), vehicle.team?.base);
-      return markWorkday(places, { day: planDayKey, now: Date.now(), moved: true, route: trace.route }).stops;
+      return annotateStopsWithWorkshop(markWorkday(places, { day: planDayKey, now: Date.now(), moved: true, route: trace.route }).stops, vehicle.workshop, Date.now());
     },
     [fuelStations, hotels, planDayKey, todayStops]
   );
@@ -946,6 +949,9 @@ export default function App() {
     () => journeyPoints.filter((point) => point.baseName && !point.rest && !point.meal).reduce((sum, stop) => sum + stop.durationMinutes, 0),
     [journeyPoints]
   );
+
+  /** A ida à oficina no dia mostrado: explica por que o carro ficou parado. */
+  const selectedWorkshop = selectedVehicle ? workshopNotice(selectedVehicle.workshop, planDayKey, Date.now()) : null;
 
   const historyItems = useMemo<TimelineItem[]>(() => {
     if (!selectedIdle) return historyTimeline(journeyPoints, playbackRoute, workday);
@@ -1006,10 +1012,15 @@ export default function App() {
     const supportMinutes = journeyPoints
       .filter((point) => point.kind === "stop" && point.support && !point.rest)
       .reduce((sum, point) => sum + Math.max(0, point.durationMinutes), 0);
+    const workshopStops = journeyPoints
+      .filter((point) => point.workshop && !point.rest && !point.meal)
+      .reduce((sum, point) => sum + Math.max(0, point.durationMinutes), 0);
+    // Na oficina o rastreador cala: o tempo com a OS aberta e o carro parado não é deslocamento.
+    const atWorkshop = workshopMinutes(selectedVehicle.workshop, workday, journeyPoints, playbackRoute, Date.now());
     // "Campo" fica só com o que não deu para comparar com a programação.
-    const fieldMinutes = Math.max(0, parked - totalFuelMinutes - totalHotelMinutes - totalBaseMinutes - supportMinutes - onPlanMinutes - offPlanMinutes);
+    const fieldMinutes = Math.max(0, parked - totalFuelMinutes - totalHotelMinutes - totalBaseMinutes - supportMinutes - onPlanMinutes - offPlanMinutes - workshopStops);
     // Com a jornada conhecida, deslocamento é o que sobra dela: a rosca fecha com as horas trabalhadas.
-    const { moving, silent } = splitSilence(workday ? Math.max(0, workday.minutes - parked) : movingMinutes, selectedSignal, Date.now());
+    const { moving, silent } = splitSilence(workday ? Math.max(0, workday.minutes - parked - (atWorkshop - workshopStops)) : movingMinutes, activeOrder(selectedVehicle.workshop, Date.now()) ? null : selectedSignal, Date.now());
     return [
       {
         id: "moving",
@@ -1048,6 +1059,12 @@ export default function App() {
         color: "#8aa4b8"
       },
       {
+        id: "workshop",
+        label: "Oficina",
+        minutes: atWorkshop,
+        color: "#5f8fe8"
+      },
+      {
         id: "onPlan",
         label: "Na programação",
         minutes: onPlanMinutes,
@@ -1071,6 +1088,7 @@ export default function App() {
     hotelStops,
     journeyPoints,
     movingMinutes,
+    playbackRoute,
     selectedSignal,
     selectedVehicle,
     selectedIdle,
@@ -1517,12 +1535,12 @@ export default function App() {
       const withFuel = annotateStopsWithFuel(withCard, fuelStations);
       const withPlaces = annotateStopsWithHotels(withFuel, hotels);
       // Pernoite e o que vem antes da saída não entram nas horas do dia; tempo na base não é campo.
-      const workStops = markWorkday(annotateStopsWithBases(withPlaces, vehicle.team?.base), {
+      const workStops = annotateStopsWithWorkshop(markWorkday(annotateStopsWithBases(withPlaces, vehicle.team?.base), {
         day: dayKey || planDayKey,
         now: Date.now(),
         moved: vehicleMoved(vehicle),
         route: vehicle.route
-      }).stops.filter((stop) => !stop.rest && !stop.meal && !stop.support && !stop.baseName);
+      }).stops, vehicle.workshop, Date.now()).filter((stop) => !stop.workshop && !stop.rest && !stop.meal && !stop.support && !stop.baseName);
 
       const fuelStops = workStops.filter((stop) => stop.isFuelStop && stop.durationMinutes > 0);
       const hotelStops = workStops.filter((stop) => stop.isHotelStop && stop.durationMinutes > 0);
@@ -1751,12 +1769,12 @@ export default function App() {
         ),
         hotels
       );
-      const workStops = markWorkday(annotateStopsWithBases(withPlaces, vehicle.team?.base), {
+      const workStops = annotateStopsWithWorkshop(markWorkday(annotateStopsWithBases(withPlaces, vehicle.team?.base), {
         day: planDayKey,
         now: Date.now(),
         moved: vehicleMoved(vehicle),
         route: vehicle.route
-      }).stops.filter((stop) => !stop.rest && !stop.meal && !stop.support);
+      }).stops, vehicle.workshop, Date.now()).filter((stop) => !stop.workshop && !stop.rest && !stop.meal && !stop.support);
       const baseStops = workStops.filter((stop) => stop.baseName);
       const baseMinutes = baseStops.reduce((sum, stop) => sum + stop.durationMinutes, 0);
       const longestBase = [...baseStops].sort((a, b) => b.durationMinutes - a.durationMinutes)[0];
@@ -2622,6 +2640,8 @@ export default function App() {
                         day={planDayKey}
                         km={selectedVehicle.distanceTodayKm}
                         stops={journeyPoints}
+                        route={playbackRoute}
+                        workshop={selectedVehicle.workshop}
                         workday={workday}
                         loading={traceState.phase === "loading"}
                       />
@@ -2647,7 +2667,17 @@ export default function App() {
                     {selectedSignal?.silent ? (
                       <small className="summary-silent">Sem sinal desde {formatClock(selectedSignal.timestamp)}</small>
                     ) : null}
+                    {selectedWorkshop ? (
+                      <span className="workshop-notice" role="note">
+                        <Wrench size={14} aria-hidden="true" />
+                        <span>
+                          <strong>{selectedWorkshop.title}</strong>
+                          <small>{selectedWorkshop.detail}</small>
+                        </span>
+                      </span>
+                    ) : null}
                     <ChecklistButton key={`${selectedVehicle.id}-${planDayKey}`} checklists={checklists} plate={selectedVehicle.plate} moved={!selectedIdle} />
+                    <CareNotices plate={selectedVehicle.plate} />
                   </div>
                   <div className="summary-heading-actions">
                     <button

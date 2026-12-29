@@ -18,6 +18,7 @@ export interface PlaybackPoint {
 export const resumeFrom = (replaying: boolean, progress: number) => (replaying && progress > 0 && progress < 1 ? progress : 0);
 
 function placeOf(point: StopPoint, number: number | null) {
+  if (point.workshop) return point.workshop.base ? `Oficina · ${point.workshop.base}` : "Oficina";
   if (point.baseName) return point.baseName;
   if (point.isFuelStop) return `Posto${point.fuelStationName ? ` · ${point.fuelStationName}` : ""}`;
   if (point.isHotelStop) return `Hotel${point.hotelName ? ` · ${point.hotelName}` : ""}`;

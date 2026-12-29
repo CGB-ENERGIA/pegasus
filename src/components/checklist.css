@@ -345,3 +345,36 @@ button.checklist-badge:focus-visible {
   font-size: 12px;
   line-height: 1.4;
 }
+
+/* Aviso de oficina no cartão do veículo: a razão da parada, antes de tudo. */
+.workshop-notice {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin-top: 7px;
+  padding: 7px 10px;
+  color: var(--chalk);
+  background: color-mix(in srgb, #5f8fe8 14%, transparent);
+  border: 1px solid color-mix(in srgb, #5f8fe8 45%, transparent);
+  border-radius: var(--control-radius);
+}
+
+.workshop-notice svg {
+  flex: none;
+  margin-top: 2px;
+  color: color-mix(in srgb, #5f8fe8 70%, var(--chalk));
+}
+
+.workshop-notice strong {
+  display: block;
+  font-size: 12px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.summary-heading .workshop-notice small {
+  display: block;
+  color: var(--chalk-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}

@@ -1,4 +1,4 @@
-import type { Coordinate, StopPoint } from "../types";
+import type { Coordinate, StopPoint, WorkshopOrder } from "../types";
 import { distanceMeters } from "./fuel";
 import type { Workday } from "./workday";
 
@@ -10,6 +10,8 @@ export interface DayTrace {
   stops: StopPoint[];
   workday: Workday | null;
   distanceKm: number;
+  /** As OS da oficina que tocam o dia. */
+  workshop?: WorkshopOrder[];
 }
 
 export interface Place {
@@ -27,6 +29,7 @@ export const isWork = (stop: StopPoint) =>
   !stop.meal &&
   !stop.support &&
   !stop.baseName &&
+  !stop.workshop &&
   !stop.isFuelStop &&
   !stop.isHotelStop &&
   stop.durationMinutes >= WORK_MIN;

@@ -5,7 +5,7 @@ import { daySummaries, detailOf, dayToSave, listRows, readVisitChoices, resultOf
 const at = (clock: string) => Date.parse(`2026-12-22T${clock}:00-03:00`);
 const row = (change: Partial<PlanVisitRow> = {}): PlanVisitRow => ({
   id: 1, day: "2026-12-22", prefix: "MA-BCB-O001M", vehicleId: "1", plate: "AAA1A11", base: "BCB", supervisor: "FULANO", category: "obra", time: null, status: "ANDAMENTO",
-  note: "440", pep: "MA-1", city: "BACABAL", state: "visited", arriveAt: at("08:10"), leaveAt: at("16:00"), minutes: 440, still: false, shared: false, nearestM: null, suspect: false, where: null, ...change
+  note: "440", pep: "MA-1", city: "BACABAL", state: "visited", arriveAt: at("08:10"), leaveAt: at("16:00"), minutes: 440, still: false, shared: false, nearestM: null, suspect: false, where: null, workshop: null, ...change
 });
 const all: VisitFilters = { day: "all", result: null, base: null, onlyWorks: true, term: "" };
 
@@ -33,7 +33,7 @@ test("o resumo só conta como conferida a obra que o GPS consegue responder", ()
     row(), row({ state: "away", status: "CONCLUIDA" }), row({ state: "passed" }), row({ state: "idle" }), row({ state: "noTrace" }), row({ state: "unplaced" }), row({ state: "noVehicle" })
   ]);
   expect(summary).toMatchObject({ total: 7, checked: 3, visited: 1, doneWithoutVisit: 1 });
-  expect(summary.results).toEqual({ away: 1, passed: 1, parked: 2, pending: 0, visited: 1, unknown: 2 });
+  expect(summary.results).toEqual({ away: 1, passed: 1, workshop: 0, parked: 2, pending: 0, visited: 1, unknown: 2 });
 });
 
 test("um resumo por dia, inclusive o dia sem obra", () => {
@@ -54,6 +54,12 @@ describe("texto do resultado", () => {
     expect(detailOf(row({ state: "pending", nearestM: 12_000 }))).toBe("O mais perto até agora: 12 km.");
     expect(detailOf(row())).toBe("");
     expect(detailOf(row({ shared: true }))).toContain("outra obra");
+  });
+  test("na oficina: o motivo, desde quando e a previsão", () => {
+    const order = { os: "26120183", kind: "corretiva" as const, reason: "Revisão", from: at("09:04"), to: null, forecast: at("11:05"), place: null, status: null };
+    expect(detailOf(row({ state: "workshop", workshop: order }))).toBe("Corretiva · Revisão. Entrou às 09:04, previsão 11:05.");
+    expect(detailOf(row({ state: "workshop", workshop: { ...order, from: at("09:04") - 86_400_000, to: at("15:00") } }))).toBe("Corretiva · Revisão. Entrou em 21/12 às 09:04, saiu às 15:00.");
+    expect(resultOf("workshop")).toBe("workshop");
   });
   test("situação do SGPO legível", () => {
     expect(statusText("CONCLUIDA")).toBe("Concluída");

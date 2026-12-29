@@ -13,7 +13,7 @@ const plan: DayPlan = {
     { prefix: "MA-STI-O013M", vehicleId: null, vehicleName: null, works: [work(3, -4)] }
   ]
 };
-const vehicles = new Map([["11111", { plate: "AAA1A11", base: "PDS", supervisor: "FULANO" }]]);
+const vehicles = new Map([["11111", { plate: "AAA1A11", base: "PDS", supervisor: "FULANO", workshop: [] }]]);
 const raw = {
   route: [{ latitude: -4.3, longitude: -45, timestamp: at("06:30"), speed: 40 }, { latitude: -4, longitude: -45, timestamp: at("08:00"), speed: 40 }, { latitude: -4.4, longitude: -45, timestamp: at("12:00"), speed: 40 }],
   stops: [
@@ -53,4 +53,10 @@ test("base pelo prefixo quando a equipe está sem veículo", () => {
 test("equipe cujo carro não tem percurso no dia fica com o carro dos outros dias", () => {
   const fleet = { ...plan, teams: plan.teams.map((team) => ({ ...team, vehicleId: `frota-${team.prefix}` })) };
   expect(fillTeams(plan, fleet).teams.map((team) => team.vehicleId)).toEqual(["11111", "frota-MA-STI-O013M"]);
+});
+
+test("a OS do dia explica a obra em que o carro não foi", () => {
+  const order = { os: "1", kind: "corretiva" as const, reason: "Motor", from: at("09:40"), to: null, forecast: null, place: null, status: null };
+  const rows = visitRows(plan, new Map([["11111", { plate: "AAA1A11", base: "PDS", supervisor: "FULANO", workshop: [order] }]]), (id) => (id === "11111" ? raw : null), { open: false, now: at("23:59") });
+  expect(rows.map((row) => [row.state, row.workshop?.reason ?? null])).toEqual([["visited", null], ["workshop", "Motor"], ["noVehicle", null]]);
 });

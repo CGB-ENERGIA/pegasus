@@ -1,0 +1,144 @@
+/**
+ * Documentos e preventiva de um carro, com as mesmas regras do CGB Frota (documentTypes.ts e preventiva/calculo.ts):
+ * se a regra mudar lá, muda aqui, senão os dois sistemas dizem coisas diferentes do mesmo carro.
+ */
+export interface CareSource {
+  documents: Array<{ type: string; title: string; due: string | null; created: string }>;
+  /** Última preventiva registrada. */
+  preventive: { day: string; km: number; next: number } | null;
+  schedule: { type: string; day: string | null; base: string; reason: string | null } | null;
+  /** Km do último checklist. */
+  km: { value: number; day: string | null } | null;
+}
+
+export type DocumentState = "expired" | "soon" | "valid" | "noDue";
+export type PreventiveState = "scheduled" | "alert" | "overdue" | "near" | "ok" | "noKm" | "unknown";
+
+export interface VehicleCare {
+  /** Só os que valem hoje, do que vence primeiro ao que não vence. */
+  documents: Array<{ label: string; title: string; due: string | null; state: DocumentState }>;
+  /** Essenciais (CRLV, seguro e IPVA) sem documento enviado. */
+  missing: string[];
+  preventive: {
+    state: PreventiveState;
+    lastDay: string | null;
+    lastKm: number | null;
+    next: number | null;
+    current: number | null;
+    currentDay: string | null;
+    /** Negativo = passou do ponto. */
+    remaining: number | null;
+    scheduledFor: string | null;
+    base: string | null;
+    reason: string | null;
+    /** O registro parece só para preencher a planilha: a conta de km dele não quer dizer nada. */
+    placeholder: boolean;
+  };
+}
+
+const TYPES: Record<string, { label: string; renews: boolean }> = {
+  CRLV: { label: "CRLV", renews: true },
+  SEGURO: { label: "Seguro", renews: true },
+  IPVA: { label: "IPVA", renews: true },
+  CONTRATO: { label: "Contrato", renews: false },
+  NOTA_FISCAL: { label: "Nota fiscal", renews: false },
+  LAUDO: { label: "Laudo", renews: true },
+  CERTIFICADO: { label: "Certificado", renews: true },
+  MANUTENCAO: { label: "Manutenção", renews: false },
+  OUTROS: { label: "Outros", renews: false }
+};
+const typeOf = (id: string) => TYPES[id] ?? TYPES.OUTROS;
+const ESSENTIAL = ["CRLV", "SEGURO", "IPVA"];
+const SOON_DAYS = 30;
+const NEAR_KM = 500;
+/** Os registros de carga inicial do CGB Frota trazem km 0, 111… e a próxima logo em seguida. */
+const PLACEHOLDER_KM = 1_000;
+
+const daysUntil = (due: string, today: string) => Math.round((Date.parse(`${due}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 86_400_000);
+
+function stateOf(due: string | null, today: string): DocumentState {
+  if (!due) return "noDue";
+  const days = daysUntil(due, today);
+  return days < 0 ? "expired" : days <= SOON_DAYS ? "soon" : "valid";
+}
+
+export function dueText(due: string, today: string): string {
+  const days = daysUntil(due, today);
+  if (days === 0) return "vence hoje";
+  if (days === 1) return "vence amanhã";
+  if (days > 1) return `vence em ${days} dias`;
+  return days === -1 ? "venceu ontem" : `vencido há ${-days} dias`;
+}
+
+export function careOf({ documents, preventive, schedule, km }: CareSource, today: string): VehicleCare {
+  const newest = new Map<string, CareSource["documents"][number]>();
+  for (const item of documents) {
+    if (!item.due || !typeOf(item.type).renews) continue;
+    const other = newest.get(item.type);
+    if (!other || item.due > other.due! || (item.due === other.due && item.created > other.created)) newest.set(item.type, item);
+  }
+  const current = documents.filter((item) => !item.due || !typeOf(item.type).renews || newest.get(item.type) === item);
+  const remaining = preventive && km ? preventive.next - km.value : null;
+  const byKm: PreventiveState = !preventive ? "unknown" : remaining === null ? "noKm" : remaining < 0 ? "overdue" : remaining <= NEAR_KM ? "near" : "ok";
+  return {
+    documents: current
+      .map((item) => ({ label: typeOf(item.type).label, title: item.title.trim(), due: item.due, state: stateOf(item.due, today) }))
+      .sort((a, b) => (a.due ?? "9999").localeCompare(b.due ?? "9999") || a.label.localeCompare(b.label)),
+    missing: ESSENTIAL.filter((type) => !documents.some((item) => item.type === type)).map((type) => typeOf(type).label),
+    preventive: {
+      state: schedule ? (schedule.type === "AGENDADO" ? "scheduled" : "alert") : byKm,
+      lastDay: preventive?.day ?? null,
+      lastKm: preventive?.km ?? null,
+      next: preventive?.next ?? null,
+      current: km?.value ?? null,
+      currentDay: km?.day ?? null,
+      remaining,
+      scheduledFor: schedule?.day ?? null,
+      base: schedule?.base ?? null,
+      reason: schedule?.reason ?? null,
+      placeholder: Boolean(preventive && preventive.next < PLACEHOLDER_KM)
+    }
+  };
+}
+
+const km = (value: number) => `${Math.abs(value).toLocaleString("pt-BR")} km`;
+const shortDay = (day: string) => `${day.slice(8, 10)}/${day.slice(5, 7)}`;
+
+export interface CareNotice {
+  tone: "bad" | "warn" | "info";
+  text: string;
+}
+/** No cartão, só o que vence nesta semana; o resto fica na janela do resumo. */
+const CARD_DAYS = 7;
+
+/** O que o cartão do carro avisa. Nada a fazer, nada na tela. */
+export function careNotices(care: VehicleCare, today: string): CareNotice[] {
+  const notices: CareNotice[] = care.documents
+    .filter((item) => item.due !== null && daysUntil(item.due, today) <= CARD_DAYS)
+    .map((item) => ({ tone: item.state === "expired" ? "bad" : "warn", text: `${item.title && item.label === "Outros" ? item.title : item.label} ${dueText(item.due!, today)}` }));
+  const { state, remaining, scheduledFor, reason, placeholder } = care.preventive;
+  if (state === "scheduled" && scheduledFor) notices.push({ tone: scheduledFor < today ? "warn" : "info", text: `Preventiva agendada para ${shortDay(scheduledFor)}` });
+  if (state === "alert") notices.push({ tone: "warn", text: `Alerta na preventiva${reason ? `: ${reason}` : ""}` });
+  if (state === "overdue" && !placeholder) notices.push({ tone: "bad", text: `Preventiva passou ${km(remaining!)}` });
+  if (state === "near" && !placeholder) notices.push({ tone: "warn", text: `Preventiva em ${km(remaining!)}` });
+  return notices;
+}
+
+/** A preventiva em uma linha, para a janela do resumo. */
+export function preventiveText({ preventive }: VehicleCare): { title: string; detail: string } {
+  const { state, remaining, next, current, currentDay, lastDay, scheduledFor, base, reason, placeholder } = preventive;
+  const last = lastDay ? `última em ${shortDay(lastDay)}/${lastDay.slice(0, 4)}` : null;
+  const now = current !== null ? `está com ${km(current)}${currentDay ? ` no checklist de ${shortDay(currentDay)}` : ""}` : null;
+  const plan = next !== null && !placeholder ? `próxima aos ${km(next)}` : placeholder ? "registro com km provisório no CGB Frota: conferir" : null;
+  const detail = [reason, base && state === "scheduled" ? `base ${base}` : null, plan, now, last].filter(Boolean).join(" · ");
+  const titles: Record<PreventiveState, string> = {
+    scheduled: scheduledFor ? `Agendada para ${shortDay(scheduledFor)}` : "Agendada",
+    alert: "Em alerta",
+    overdue: placeholder ? "Sem km confiável" : `Vencida, passou ${km(remaining ?? 0)}`,
+    near: placeholder ? "Sem km confiável" : `Faltam ${km(remaining ?? 0)}`,
+    ok: `Em dia, faltam ${km(remaining ?? 0)}`,
+    noKm: "Sem km de checklist",
+    unknown: "Sem preventiva registrada"
+  };
+  return { title: titles[state], detail };
+}

@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Info } from "lucide-react";
-import type { StopPoint } from "../types";
+import type { Coordinate, StopPoint, WorkshopOrder } from "../types";
 import { insightOfDay } from "../map/day-insights";
 import type { Workday } from "../map/workday";
 import { DayInsightsModal } from "./DayInsightsModal";
@@ -14,6 +14,8 @@ interface Props {
   day: string;
   km: number;
   stops: StopPoint[];
+  route: Coordinate[];
+  workshop?: WorkshopOrder[];
   workday: Workday | null;
   loading: boolean;
 }
@@ -48,12 +50,12 @@ export function VehicleInsights(props: Props) {
 }
 
 /** À parte, para o ponto só ser buscado com a janela aberta. */
-function VehicleDay({ plate, prefix, name, day, km, stops, workday, loading, onClose }: Props & { onClose: () => void }) {
+function VehicleDay({ plate, prefix, name, day, km, stops, route, workshop, workday, loading, onClose }: Props & { onClose: () => void }) {
   const { ponto, loading: pontoLoading } = usePonto(prefix, day, day);
   const sortedDays = useMemo(() => [day], [day]);
   const days = useMemo(() => {
     const worked = realWorkday(workday);
-    return [{ day, workday: worked, insight: insightOfDay({ day, stops, workday: worked, distanceKm: km }) }];
-  }, [day, km, stops, workday]);
+    return [{ day, workday: worked, insight: insightOfDay({ day, stops, workday: worked, distanceKm: km, route, workshop }) }];
+  }, [day, km, route, stops, workday, workshop]);
   return <DayInsightsModal plate={plate} prefix={prefix} ponto={ponto} pontoLoading={pontoLoading} label={prefix || name} sortedDays={sortedDays} days={days} loading={loading} onClose={onClose} />;
 }

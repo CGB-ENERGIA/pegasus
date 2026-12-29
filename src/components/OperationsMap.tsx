@@ -153,6 +153,9 @@ function jumpTraceFeatures(points: TracePoint[]): LineFeature[] {
 }
 
 function stopDurationLabel(stop: StopPoint) {
+  if (stop.workshop && !stop.meal) {
+    return `Oficina · ${stop.durationMinutes >= 60 ? `${(stop.durationMinutes / 60).toFixed(1)} h` : `${stop.durationMinutes} min`}`;
+  }
   if (stop.rest) return "Descanso";
   if (stop.meal) {
     return `Almoço · ${

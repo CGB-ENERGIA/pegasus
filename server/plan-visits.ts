@@ -1,8 +1,9 @@
-import type { Coordinate, DashboardData, DayPlan, StopPoint, Vehicle } from "../src/types";
+import type { Coordinate, DashboardData, DayPlan, StopPoint, Vehicle, WorkshopOrder } from "../src/types";
 import { BASES, annotateStopsWithBases } from "../src/map/bases";
 import { vehicleMoved } from "../src/map/movement";
 import { visitsOf, type VisitState, type VisitTrace } from "../src/map/plan-visit";
 import { markWorkday } from "../src/map/workday";
+import { orderKeepingFromWork } from "../src/map/workshop";
 import { placeName } from "./places";
 import { getRouteAvailableDays, loadVehicleDays } from "./route-report";
 import { buildDayPlan, loadSuspectChecker, readDayPlan } from "./sgpo";
@@ -35,6 +36,8 @@ export interface PlanVisitRow {
   suspect: boolean;
   /** Onde a equipe mais ficou no dia em que não foi à obra. */
   where: { label: string | null; minutes: number } | null;
+  /** A OS que explica o carro não ter ido, só quando o resultado é "na oficina". */
+  workshop: WorkshopOrder | null;
 }
 
 export interface PlanVisits {
@@ -56,6 +59,8 @@ interface VehicleInfo {
   plate: string;
   base: string;
   supervisor: string | null;
+  /** As OS do carro que tocam o período; cada dia escolhe a sua. */
+  workshop: WorkshopOrder[];
 }
 
 export const baseOfPrefix = (prefix: string) => {
@@ -78,7 +83,8 @@ export function visitRows(
   return plan.teams.flatMap((team) => {
     const vehicle = team.vehicleId ? vehicles.get(team.vehicleId) : undefined;
     const raw = team.vehicleId ? traceOf(team.vehicleId) : null;
-    const visits = visitsOf(team.works, { vehicle: team.vehicleId !== null, trace: raw && raw.route.length ? marked(raw, plan.day, now) : null, open });
+    const workshop = orderKeepingFromWork(vehicle?.workshop, plan.day, now);
+    const visits = visitsOf(team.works, { vehicle: team.vehicleId !== null, trace: raw && raw.route.length ? marked(raw, plan.day, now) : null, open, workshop });
     return visits.map(({ work, longest, ...visit }): PlanVisitRow => ({
       id: work.id,
       day: plan.day,
@@ -95,13 +101,14 @@ export function visitRows(
       city: work.city,
       ...visit,
       suspect: work.suspect === true,
-      where: longest && { label: placeName(longest), minutes: longest.minutes }
+      where: longest && { label: placeName(longest), minutes: longest.minutes },
+      workshop: visit.state === "workshop" ? workshop : null
     }));
   });
 }
 
 const infoOf = (vehicles: Vehicle[]) =>
-  new Map(vehicles.map((vehicle): [string, VehicleInfo] => [vehicle.id, { plate: vehicle.plate, base: (vehicle.team?.base ?? "").trim().toUpperCase(), supervisor: vehicle.team?.supervisor || null }]));
+  new Map(vehicles.map((vehicle): [string, VehicleInfo] => [vehicle.id, { plate: vehicle.plate, base: (vehicle.team?.base ?? "").trim().toUpperCase(), supervisor: vehicle.team?.supervisor || null, workshop: vehicle.workshop ?? [] }]));
 const planVehicles = (vehicles: Vehicle[]) => vehicles.map((vehicle) => ({ id: vehicle.id, name: vehicle.name, prefix: vehicle.team?.prefix ?? null }));
 
 export interface PlanVisitSources {
@@ -146,6 +153,8 @@ async function compute(closed: string[], today: string, sources: PlanVisitSource
     const loaded = await loadVehicleDays((Date.parse(last) - Date.parse(closed[0])) / DAY_MS + 1, wanted);
     const traces = new Map((loaded?.vehicles ?? []).flatMap((vehicle) => vehicle.days.map((day) => [`${vehicle.id}|${day.day}`, day] as const)));
     const info = infoOf(fleet);
+    // O painel de cada dia traz só as OS dele: junta as de todos.
+    for (const [id, own] of info) own.workshop = [...new Map(byDay.flatMap(({ vehicles }) => (vehicles.find((vehicle) => vehicle.id === id)?.workshop ?? []).map((order) => [order.from, order] as const))).values()];
     return plans.flatMap((plan) => visitRows(plan, info, (id) => traces.get(`${id}|${plan.day}`) ?? null, { open: false, now }));
   };
 

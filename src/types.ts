@@ -53,6 +53,24 @@ export interface StopPoint {
   brief?: boolean;
   /** Parada de trabalho comparada com a programação do SGPO; ausente quando não dá para afirmar. */
   plan?: { inside: boolean; distanceM: number };
+  /** Parada com OS aberta na oficina; `base` guarda a base em que o carro estava, se era uma. */
+  workshop?: WorkshopOrder & { base: string | null };
+}
+
+/** Uma ida do carro à oficina, do mapa de oficina do CGB Frota. */
+export interface WorkshopOrder {
+  /** Número da OS. */
+  os: string | null;
+  kind: "preventiva" | "corretiva" | null;
+  reason: string | null;
+  from: number;
+  /** null = ainda na oficina. */
+  to: number | null;
+  /** Previsão de liberação. */
+  forecast: number | null;
+  place: string | null;
+  /** "Em Execução", "Aguar. Peças", "Em Serv. Externo"… */
+  status: string | null;
 }
 
 export interface FuelRefill {
@@ -122,6 +140,8 @@ export interface Vehicle {
   vehicleType?: string;
   /** Setor na planilha de frota (ADM, OPERACIONAL, FROTA, RESERVA…). ADM vai para o grupo ADM. */
   sector?: string;
+  /** As OS da oficina que tocam o dia do painel, da mais nova à mais antiga. */
+  workshop?: WorkshopOrder[];
 }
 
 export interface VehicleTeam {

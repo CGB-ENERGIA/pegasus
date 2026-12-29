@@ -33,7 +33,10 @@ import { fetchHotels } from "./hotels";
 import { getLiveDashboard } from "./live";
 import { buildDayPlan, isSgpoConfigured, loadSuspectChecker, readDayPlan, syncSgpo } from "./sgpo";
 import { getRouteAvailableDays, getRoutePlayback, getVehicleDayTrace, loadFullRoutes, loadRouteDashboard } from "./route-report";
+import { isPlate, plateKey } from "../src/map/checklist";
+import { careOf } from "../src/map/fleet-care";
 import { planDeviation } from "../src/map/plan-deviation";
+import { ordersOfDay } from "../src/map/workshop";
 import { onVercel, store } from "./storage";
 import { programacaoDaEquipe, tabletKeyConfigured, tabletKeyMatches } from "./tablet";
 import { normalizeKey } from "./keys";
@@ -46,6 +49,8 @@ import { lastKnownBefore, markMorningArrival } from "./morning-arrival";
 import { checklistSource } from "./checklists";
 import { repetitionRanking, vehicleSleeps } from "./repetition";
 import { alertsWithPlan } from "./stop-alerts";
+import { careSource } from "./fleet-care";
+import { attachWorkshop, dropWorkshopAlerts, workshopSource } from "./workshop";
 import { applyOverrides, buildRows, loadOverrides, saveManyChanges, withOverrides, type Changes } from "./team-overrides";
 import { getReconciledMileage } from "./mileage";
 import { storedTodayTrace, storedTodayTraces } from "./today-movement";
@@ -86,7 +91,8 @@ const planVehicle = (vehicle: Vehicle) => ({ id: vehicle.id, name: vehicle.name,
 
 /** Painel com a equipe (gerência, supervisor, processo) anexada a cada veículo. */
 async function getPreferredDashboard(selectedDay: string | null = null): Promise<DashboardData> {
-  return withPlanAlerts(await withOverrides(await getSheetDashboard(selectedDay)));
+  const [dashboard, orders] = await Promise.all([getSheetDashboard(selectedDay).then(withOverrides), workshopSource.orders()]);
+  return dropWorkshopAlerts(await withPlanAlerts(attachWorkshop(dashboard, orders)));
 }
 
 /** Com a programação do SGPO, parada na obra deixa de alertar. Se o SGPO falhar, os alertas ficam como estão. */
@@ -355,6 +361,14 @@ export async function handle(request: Request): Promise<Response | null> {
       return failure(error, "Não foi possível ler os checklists.");
     }
   }
+  // Documentos e preventiva de um carro, do CGB Frota.
+  if (pathname === "/api/frota-situacao" && request.method === "GET") {
+    const plate = url.searchParams.get("placa") ?? "";
+    if (!isPlate(plate)) return json({ error: "Informe a placa." }, 400);
+    const source = await careSource.of(plate);
+    return json({ care: source && careOf(source, new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10)) });
+  }
+
   // Checklists dos últimos dias, de cada carro que rodou: quem está sem hoje e quem mais repete.
   if (pathname === "/api/checklists/periodo" && request.method === "GET") {
     if (!checklistSource.configured()) return json({ configured: false, days: [], failed: [], rows: [] });
@@ -567,7 +581,9 @@ export async function handle(request: Request): Promise<Response | null> {
     const trace = await getVehicleDayTrace(imei, day);
     if (!trace) return json({ error: "Percurso não encontrado para o dia." }, 404);
     // "Comparar dias" também precisa saber onde a equipe costuma dormir, o que os dias escolhidos não dizem.
-    return json(url.searchParams.get("sleeps") ? { ...trace, sleeps: await vehicleSleeps(imei) } : trace);
+    if (!url.searchParams.get("sleeps")) return json(trace);
+    const [sleeps, orders] = await Promise.all([vehicleSleeps(imei), workshopSource.orders()]);
+    return json({ ...trace, sleeps, workshop: trace.day ? ordersOfDay(orders.get(plateKey(trace.plate)) ?? [], trace.day) : [] });
   }
 
   // Ponto real da equipe, do Gerenciador de Equipes, e a SI de cada dia, do SGPO. As chaves ficam no servidor.

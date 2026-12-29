@@ -310,6 +310,13 @@ Two jobs, two tabs (`src/components/alerts/`). **Alertas do dia** is a worklist;
 - **Team filter**: the groups of the "Equipes e veículos" panel (group, GOMAN process, base) plus the base select, in the page header, for both tabs. Lists, index numbers, totals and exports all follow it (`src/map/team-scope.ts`); totals are redone from `perVehicle`, never from the fleet sum. Motos sit in their own group, so GERE here counts the same vehicles as in the panel. The bell ignores the team filter.
 - **Loading, failed and empty are three different states.** Never show zeros while the day is still loading, nor live zeros for what only exists when the day closes.
 
+## Oficina, documentos e preventiva
+
+- **Source:** CGB Frota, by two read-only functions in its Supabase (`pegasus_oficina`, `pegasus_frota_situacao`; `server/fleet-reader.ts`). Without them, or with it down, nothing about the workshop shows and nothing breaks; documents say that the system did not answer, never that something is missing.
+- **Workshop** (`src/map/workshop.ts`): an order has no coordinates, so time joins the two: a stop spent mostly with the order open is a workshop stop, whatever place it is in, except at the planned work itself. Blue (`#5f8fe8`) everywhere: card, map label, ring, history, summary. With the order open, time without movement is workshop, not driving.
+- It explains instead of accusing: these stops raise no alert, a vehicle there does not blink for lost signal, and in Programado x Realizado the result is "Carro na oficina", out of the percentage.
+- **Documents and maintenance** (`src/map/fleet-care.ts`) follow the rules of CGB Frota; change both or none. The card only speaks of what needs action (expired, due within a week, overdue); the whole list is in "Resumo da operação". A maintenance record with placeholder km never becomes a number of km overdue.
+
 ## Controle de equipes
 
 - **Pendências** (`src/map/team-pending.ts`, `server/plan-pending.ts`) sit above the table as filters with counts: no management, planned without a car, one prefix on two cars, incomplete registration. Each one is fixed where it is shown; a pending item with zero leaves the row.

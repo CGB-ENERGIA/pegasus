@@ -3,10 +3,11 @@ import { distanceMeters } from "./fuel";
 import { stopPeriod, type TimelineItem } from "./history-timeline";
 import type { LastSignal, TimelineEntry } from "./last-signal";
 import { formatWorkdayDuration, type Workday } from "./workday";
+import { workshopReason } from "./workshop";
 
 /** O dia de um veículo como se lê: onde esteve, quanto ficou e quanto rodou entre um lugar e outro. */
 
-export type HistoryTone = "moving" | "onPlan" | "offPlan" | "field" | "base" | "fuel" | "hotel" | "support" | "meal" | "silent" | "rest" | "edge" | "brief";
+export type HistoryTone = "moving" | "onPlan" | "offPlan" | "workshop" | "field" | "base" | "fuel" | "hotel" | "support" | "meal" | "silent" | "rest" | "edge" | "brief";
 
 /** Parada curta dentro de um trecho. */
 export interface HistoryBrief {
@@ -104,6 +105,7 @@ function toneOf(stop: StopPoint, role: TimelineItem["role"]): HistoryTone {
   if (role === "start" || role === "end") return "edge";
   if (role === "rest" || stop.rest) return "rest";
   if (stop.meal) return "meal";
+  if (stop.workshop) return "workshop";
   if (stop.support) return "support";
   if (stop.plan) return stop.plan.inside ? "onPlan" : "offPlan";
   if (stop.baseName) return "base";
@@ -113,6 +115,7 @@ function toneOf(stop: StopPoint, role: TimelineItem["role"]): HistoryTone {
 }
 
 function whatOf(stop: StopPoint): string | null {
+  if (stop.workshop && !stop.meal) return `${stop.rest ? "Na oficina, fora da jornada" : "Na oficina"}: ${workshopReason(stop.workshop)}`;
   if (stop.rest) return "Descanso, fora da jornada";
   if (stop.meal) return "Almoço, fora da jornada";
   if (stop.support) return "Ponto de apoio";
@@ -143,7 +146,8 @@ export function dayHistory({ entries, workday, idle, now, names, route = [], bri
   };
   const titleOf = (stop: StopPoint, role: TimelineItem["role"]) => {
     if (role === "start" || role === "end") return names.base(stop) ?? names.hotel(stop) ?? whereOf(stop);
-    if (stop.baseName) return stop.baseName;
+    const base = stop.workshop?.base ?? stop.baseName;
+    if (base) return base;
     if (stop.isFuelStop && stop.fuelStationName) return /^posto\b/i.test(stop.fuelStationName) ? stop.fuelStationName : `Posto ${stop.fuelStationName}`;
     if (stop.isHotelStop && stop.hotelName) return stop.hotelName;
     return whereOf(stop);

@@ -1,5 +1,6 @@
-import type { StopPoint } from "../types";
+import type { Coordinate, StopPoint, WorkshopOrder } from "../types";
 import type { Workday } from "./workday";
+import { workshopMinutes } from "./workshop";
 
 /**
  * Resumo da operação de um dia da equipe: tempo andando, paradas por tipo e hora extra estimada.
@@ -66,6 +67,9 @@ export interface InsightInput {
   stops: StopPoint[];
   workday: Workday | null;
   distanceKm: number;
+  /** Com as OS e o percurso, o silêncio do rastreador na oficina deixa de contar como deslocamento. */
+  route?: Coordinate[];
+  workshop?: WorkshopOrder[];
 }
 
 export interface DayInsight {
@@ -80,6 +84,8 @@ export interface DayInsight {
   hotelMinutes: number;
   baseMinutes: number;
   supportMinutes: number;
+  /** Na oficina, com OS aberta. */
+  workshopMinutes: number;
   /** Parado em serviço: o que não é posto, hotel, base nem apoio. */
   fieldMinutes: number;
   lunchMinutes: number;
@@ -102,8 +108,10 @@ export function insightOfDay(trace: InsightInput): DayInsight {
   const base = rest2.filter((stop) => stop.baseName);
   const rest3 = rest2.filter((stop) => !base.includes(stop));
   const support = rest3.filter((stop) => stop.support);
-  const field = rest3.filter((stop) => !support.includes(stop));
-  const parkedMinutes = sum(parked);
+  const field = rest3.filter((stop) => !support.includes(stop) && !stop.workshop);
+  const workshop = workshopMinutes(trace.workshop, workday, trace.stops, trace.route ?? [], Date.now());
+  // O que foi oficina sem virar parada no GPS também não foi deslocamento.
+  const parkedMinutes = sum(parked.filter((stop) => !stop.workshop)) + workshop;
   const inProgress = Boolean(workday) && workday!.end === null;
 
   return {
@@ -116,6 +124,7 @@ export function insightOfDay(trace: InsightInput): DayInsight {
     hotelMinutes: sum(hotel),
     baseMinutes: sum(base),
     supportMinutes: sum(support),
+    workshopMinutes: workshop,
     fieldMinutes: sum(field),
     lunchMinutes: workday?.lunchMinutes ?? 0,
     scheduledMinutes: scheduledMinutes(trace.day),
@@ -142,6 +151,7 @@ export interface PeriodInsight {
   hotelMinutes: number;
   baseMinutes: number;
   supportMinutes: number;
+  workshopMinutes: number;
   fieldMinutes: number;
   lunchMinutes: number;
   /** Soma só dos dias fechados. */
@@ -152,7 +162,7 @@ export interface PeriodInsight {
 export function totalInsights(days: DayInsight[]): PeriodInsight {
   const total: PeriodInsight = {
     days: days.length, daysWithWorkday: 0, inProgressDays: 0, km: 0, workedMinutes: 0, movingMinutes: 0, movingShare: null,
-    fuelStops: 0, fuelMinutes: 0, hotelMinutes: 0, baseMinutes: 0, supportMinutes: 0, fieldMinutes: 0, lunchMinutes: 0,
+    fuelStops: 0, fuelMinutes: 0, hotelMinutes: 0, baseMinutes: 0, supportMinutes: 0, workshopMinutes: 0, fieldMinutes: 0, lunchMinutes: 0,
     overtimeMinutes: 0, overtimeDays: 0
   };
   for (const day of days) {
@@ -162,6 +172,7 @@ export function totalInsights(days: DayInsight[]): PeriodInsight {
     total.hotelMinutes += day.hotelMinutes;
     total.baseMinutes += day.baseMinutes;
     total.supportMinutes += day.supportMinutes;
+    total.workshopMinutes += day.workshopMinutes;
     total.fieldMinutes += day.fieldMinutes;
     total.lunchMinutes += day.lunchMinutes;
     if (day.workedMinutes !== null) {
