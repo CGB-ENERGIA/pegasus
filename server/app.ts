@@ -42,7 +42,7 @@ import { ordersForDay } from "../src/map/workshop";
 import { onVercel, store } from "./storage";
 import { programacaoDaEquipe, tabletKeyConfigured, tabletKeyMatches } from "./tablet";
 import { normalizeKey } from "./keys";
-import { buildTeamsStatus, importTeams, loadTeams, withTeams } from "./teams";
+import { attachTeams, buildTeamsStatus, currentTeams, importTeams, loadTeams } from "./teams";
 import { parseGeofence } from "./geofence";
 import { fetchGeofenceRecords, isApiOwner } from "./trackceo";
 import { fillGerencia, fleetStatus, importFleet, withFleet } from "./fleet";
@@ -55,6 +55,7 @@ import { careSource, withPreventiveAlerts } from "./fleet-care";
 import { documentFile, documentSource } from "./fleet-documents";
 import { attachWorkshop, dropWorkshopAlerts, workshopSource } from "./workshop";
 import { applyOverrides, buildRows, loadOverrides, saveManyChanges, withOverrides, type Changes } from "./team-overrides";
+import { packLarge } from "./packed";
 import { getReconciledMileage } from "./mileage";
 import { storedTodayTrace, storedTodayTraces } from "./today-movement";
 import { describeDay, getLiveVehicleDay, getPlayback, isTrackceoConfigured } from "./trackceo";
@@ -121,8 +122,8 @@ async function withPlanAlerts(dashboard: DashboardData): Promise<DashboardData> 
 
 /** Painel só com o que vem das planilhas (cadastro de equipes e frota), sem as edições manuais. */
 async function getSheetDashboard(selectedDay: string | null = null): Promise<DashboardData> {
-  const withEquipes = await withTeams(await getRawDashboard(selectedDay));
-  const { teams } = await loadTeams();
+  const [raw, teams] = await Promise.all([getRawDashboard(selectedDay), currentTeams()]);
+  const withEquipes = attachTeams(raw, teams);
   return fillGerencia(await withAliases(await withFleet(withEquipes, teams)));
 }
 
@@ -289,6 +290,11 @@ async function handleTablet(request: Request, url: URL): Promise<Response> {
  * interface por conta própria; no Vercel só `/api/*` chega aqui).
  */
 export async function handle(request: Request): Promise<Response | null> {
+  const response = await route(request);
+  return response && packLarge(request, response);
+}
+
+async function route(request: Request): Promise<Response | null> {
   const url = new URL(request.url);
   const pathname = apiPathname(request);
   if (!pathname.startsWith("/api/")) return null;

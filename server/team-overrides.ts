@@ -28,6 +28,7 @@ const CACHE_MS = 5_000;
 const MAX_LENGTH = 120;
 
 let cache: { overrides: Overrides; checkedAt: number } | null = null;
+let reading: Promise<Overrides> | null = null;
 
 async function read(store: Store): Promise<Overrides> {
   const bytes = await store.getBytes(KEY);
@@ -40,9 +41,15 @@ async function read(store: Store): Promise<Overrides> {
 export async function loadOverrides(deps: { store?: Store; fresh?: boolean } = {}): Promise<Overrides> {
   if (deps.store || deps.fresh) return read(deps.store ?? defaultStore);
   if (!cache || Date.now() - cache.checkedAt > CACHE_MS) {
-    cache = { overrides: await read(defaultStore), checkedAt: Date.now() };
+    const before = cache;
+    // Vários painéis pedidos juntos dividem a mesma leitura; uma edição gravada nesse meio tempo vale mais que ela.
+    reading ??= read(defaultStore).finally(() => {
+      reading = null;
+    });
+    const overrides = await reading;
+    if (cache === before) cache = { overrides, checkedAt: Date.now() };
   }
-  return cache.overrides;
+  return cache!.overrides;
 }
 
 function valuesOf(vehicle: Vehicle): FieldValues {

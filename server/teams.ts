@@ -1,3 +1,4 @@
+import { createSharedRead } from "./shared-read";
 import * as XLSX from "xlsx";
 import type { DashboardData, VehicleTeam } from "../src/types";
 import { nameParts, normalizeKey } from "./keys";
@@ -143,7 +144,7 @@ export async function saveTeams(teams: TeamRecord[], deps: { store?: Store } = {
     new TextEncoder().encode(JSON.stringify({ updatedAt, teams })),
     "application/json"
   );
-  cache = null;
+  shared.clear();
   return updatedAt;
 }
 
@@ -168,17 +169,12 @@ export function attachTeams(dashboard: DashboardData, teams: TeamRecord[]): Dash
   };
 }
 
-let cache: { teams: TeamRecord[]; checkedAt: number } | null = null;
 /** No Vercel cada leitura vai ao armazenamento: confere com menos frequência. */
 const CACHE_MS = onVercel ? 30_000 : 3_000;
+const shared = createSharedRead(async () => (await loadTeams()).teams, CACHE_MS);
 
-/** `attachTeams` com o cadastro lido (e guardado em memória por alguns segundos). */
-export async function withTeams(dashboard: DashboardData, deps: { store?: Store } = {}): Promise<DashboardData> {
-  if (!cache || Date.now() - cache.checkedAt > CACHE_MS) {
-    cache = { teams: (await loadTeams(deps)).teams, checkedAt: Date.now() };
-  }
-  return attachTeams(dashboard, cache.teams);
-}
+/** O cadastro de equipes, guardado em memória por alguns segundos. */
+export const currentTeams = () => shared.get("equipes");
 
 export interface TeamsStatus {
   configured: boolean;

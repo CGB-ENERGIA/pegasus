@@ -19,6 +19,9 @@ const settingsFromEnv = (): Settings => ({
 });
 
 const CACHE_MS = 60_000;
+/** Dia que passou há mais de dois dias quase não muda: checklist atrasado aparece em até 10 minutos. */
+const OLD_CACHE_MS = 10 * 60_000;
+const OLD_AFTER_MS = 3 * 86_400_000;
 const TIMEOUT_MS = 15_000;
 
 const record = (value: unknown): Record<string, unknown> | null =>
@@ -114,7 +117,8 @@ export function createChecklistSource(
       const { url, key, token } = settings();
       if (!url || !key || !token) return { configured: false, day, plates: {} };
       const cached = days.get(day);
-      if (cached && now() - cached.at < CACHE_MS) return cached.value;
+      const keep = now() - Date.parse(`${day}T00:00:00-03:00`) > OLD_AFTER_MS ? OLD_CACHE_MS : CACHE_MS;
+      if (cached && now() - cached.at < keep) return cached.value;
       const value = { configured: true, day, plates: summarizeChecklistDay(await call("pegasus_checklists_dia", { p_dia: day })) };
       if (days.size > 60) days.clear();
       days.set(day, { at: now(), value });

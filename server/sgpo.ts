@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import type { DayPlan, PlannedWork, TeamPlan } from "../src/types";
 import { distanceMeters } from "../src/map/fuel";
 import { nameParts, normalizeKey } from "./keys";
+import { createSharedRead } from "./shared-read";
 import { store as defaultStore, type Store } from "./storage";
 
 /**
@@ -297,11 +298,17 @@ export function upsertProgramacoes(existing: SgpoProgramacao[], incoming: SgpoPr
   return [...byId.values()].sort((a, b) => a.id - b.id);
 }
 
+/** Dias guardados relidos no máximo a cada 20 s, uma vez só para todos: a tarefa agendada grava de 2 em 2 minutos. */
+const recent = createSharedRead((key) => readJsonStrict<unknown>(defaultStore, key), 20_000);
+/** Só para a referência de localização, que já valia por 10 minutos. */
+const reference = createSharedRead((key) => readJsonStrict<unknown>(defaultStore, key), 10 * 60_000);
+const sharedJson = <T>(source: typeof recent, key: string) => source.get(key).catch(() => null) as Promise<T | null>;
+
 /** Com `strict`, falha de leitura vira erro em vez de dia vazio (para quem não pode confundir os dois). */
 export async function readDayPlan(day: string, deps: { store?: Store; strict?: boolean } = {}) {
   const store = deps.store ?? defaultStore;
-  const read = deps.strict ? readJsonStrict : readJson;
-  const [file, meta] = await Promise.all([read<DayFile>(store, dayKey(day)), read<SgpoMeta>(store, META_KEY)]);
+  const read = <T>(key: string) => (deps.strict ? readJsonStrict<T>(store, key) : deps.store ? readJson<T>(store, key) : sharedJson<T>(recent, key));
+  const [file, meta] = await Promise.all([read<DayFile>(dayKey(day)), read<SgpoMeta>(META_KEY)]);
   return {
     items: file?.items ?? [],
     meta: meta ?? { lastSyncAt: null, lastError: null, updatedAt: null }
@@ -355,7 +362,7 @@ const referenceCache = new Map<string, { at: number; items: Promise<SgpoPrograma
 
 /** Verificador montado com as obras guardadas em volta do dia pedido (relido a cada 10 min). */
 export async function loadSuspectChecker(day: string, deps: { store?: Store } = {}) {
-  const store = deps.store ?? defaultStore;
+  const { store } = deps;
   let cached = referenceCache.get(day);
   if (!cached || Date.now() - cached.at > REFERENCE_TTL_MS) {
     const origin = Date.parse(`${day}T12:00:00Z`);
@@ -364,7 +371,7 @@ export async function loadSuspectChecker(day: string, deps: { store?: Store } = 
     );
     cached = {
       at: Date.now(),
-      items: Promise.all(days.map((each) => readJson<DayFile>(store, dayKey(each)))).then((files) =>
+      items: Promise.all(days.map((each) => (store ? readJson<DayFile>(store, dayKey(each)) : sharedJson<DayFile>(reference, dayKey(each))))).then((files) =>
         files.flatMap((file) => file?.items ?? [])
       )
     };
