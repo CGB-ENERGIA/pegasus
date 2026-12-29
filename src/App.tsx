@@ -1236,7 +1236,9 @@ export default function App() {
     return () => controller.abort();
   }, [data.selectedDay, fuelSyncTick, selectedDay]);
 
-  const availableDays = data.availableDays?.length ? data.availableDays : EMPTY_DAYS;
+  // O painel relido traz a mesma lista em outro objeto: só uma lista diferente refaz o que depende dela.
+  const daysKey = data.availableDays?.join(",") ?? "";
+  const availableDays = useMemo(() => (daysKey ? daysKey.split(",") : EMPTY_DAYS), [daysKey]);
   const availableMonths = useMemo(() => {
     const months = new globalThis.Map<string, { id: string; from: string; to: string; dayCount: number }>();
     for (const day of availableDays) {
@@ -1290,13 +1292,14 @@ export default function App() {
       return (await response.json()) as RangeAnalyticsPayload;
     };
 
-    void (async () => {
+    const load = async () => {
       try {
         let payload = await loadAnalytics();
         if (controller.signal.aborted) return;
         setRangeAnalytics(payload);
 
-        for (let attempt = 0; attempt < 4 && payload.placesReady === false; attempt += 1) {
+        // Postos e hotéis vêm de um serviço lento: tenta por uns 3 minutos, cada vez mais espaçado.
+        for (let attempt = 0; attempt < 6 && payload.placesReady === false; attempt += 1) {
           await new Promise((resolve) => window.setTimeout(resolve, 3_000 * 2 ** attempt));
           if (controller.signal.aborted) return;
           payload = await loadAnalytics();
@@ -1309,15 +1312,22 @@ export default function App() {
           setRangeFailed(true);
         }
       }
-    })();
+    };
+    void load();
+    // O período é de dias fechados: muda com um dia ou abastecimento novo, e isto cobre o que outra pessoa enviou.
+    const stop = pollWhileVisible(() => void load(), 10 * 60_000);
 
-    return () => controller.abort();
+    return () => {
+      stop();
+      controller.abort();
+    };
   }, [
     analysisFrom,
     analysisMonth,
     analysisScope,
     analysisTo,
     availableMonths,
+    fuelSyncTick,
     rangeTry
   ]);
 
