@@ -70,7 +70,7 @@ import { TeamDays } from "./components/TeamDays";
 import { today as brToday, useEquipeDias } from "./components/usePonto";
 import { teamDays } from "./map/team-days";
 import { estimateLocations, isLostEme, needsEstimate } from "./map/plan-estimate";
-import { lastSignal, markLastSignal, splitSilence, timelineEntries } from "./map/last-signal";
+import { lastSignal, markLastSignal, splitSilence, timelineEntries, untilSignal } from "./map/last-signal";
 import { chooseKm } from "./map/travel";
 import { signalAge } from "./map/signal-age";
 import { currentPoint, playbackPoints, resumeFrom } from "./map/playback-points";
@@ -965,6 +965,8 @@ export default function App() {
     () => (selectedVehicle ? lastSignal({ vehicle: selectedVehicle, route: playbackRoute, workday }) : null),
     [playbackRoute, selectedVehicle, workday]
   );
+  /** As paradas como a tela mostra: a última vai até o último sinal, quando o carro não saiu do lugar. */
+  const shownStops = useMemo(() => untilSignal(journeyPoints, selectedSignal, playbackRoute), [journeyPoints, playbackRoute, selectedSignal]);
   const historyEntries = useMemo(
     () => timelineEntries(historyItems, playbackRoute, selectedSignal),
     [historyItems, playbackRoute, selectedSignal]
@@ -974,10 +976,10 @@ export default function App() {
   const dayPoints = useMemo(() => playbackPoints(historyEntries, playbackRoute), [historyEntries, playbackRoute]);
 
   const longestStop = useMemo(() => {
-    return [...journeyPoints]
+    return [...shownStops]
       .filter((stop) => stop.kind === "stop" && !stop.rest && !stop.meal && !stop.support && stop.durationMinutes > 0)
       .sort((a, b) => b.durationMinutes - a.durationMinutes)[0] ?? null;
-  }, [journeyPoints]);
+  }, [shownStops]);
 
   const totalFuelMinutes = useMemo(
     () => fuelStops.reduce((sum, stop) => sum + stop.durationMinutes, 0),
@@ -2517,7 +2519,7 @@ export default function App() {
                   selectedId={compare ? null : selectedId}
                   onSelect={selectVehicle}
                   playbackRoute={playbackRoute}
-                  playbackStops={journeyPoints}
+                  playbackStops={shownStops}
                   briefStops={showShortStops && !compare ? briefStops : NO_STOPS}
                   playbackProgress={playbackProgress}
                   playbackProgressRef={playbackProgressRef}
@@ -2665,19 +2667,8 @@ export default function App() {
                       </small>
                     ) : null}
                     {selectedSignal?.silent ? (
-                      <small className="summary-silent">Sem sinal desde {formatClock(selectedSignal.timestamp)}</small>
+                      <small className={`summary-silent${activeOrder(selectedVehicle.workshop, Date.now()) ? " is-expected" : ""}`}>Sem sinal desde {formatClock(selectedSignal.timestamp)}</small>
                     ) : null}
-                    {selectedWorkshop ? (
-                      <span className="workshop-notice" role="note">
-                        <Wrench size={14} aria-hidden="true" />
-                        <span>
-                          <strong>{selectedWorkshop.title}</strong>
-                          <small>{selectedWorkshop.detail}</small>
-                        </span>
-                      </span>
-                    ) : null}
-                    <ChecklistButton key={`${selectedVehicle.id}-${planDayKey}`} checklists={checklists} plate={selectedVehicle.plate} moved={!selectedIdle} />
-                    <CareNotices plate={selectedVehicle.plate} />
                   </div>
                   <div className="summary-heading-actions">
                     <button
@@ -2702,6 +2693,19 @@ export default function App() {
                       <X size={16} />
                     </button>
                   </div>
+                </div>
+                <div className="summary-notices">
+                  {selectedWorkshop ? (
+                    <div className="workshop-notice" role="note">
+                      <Wrench size={15} aria-hidden="true" />
+                      <p>
+                        <b>{selectedWorkshop.title}</b>
+                        {selectedWorkshop.detail}
+                      </p>
+                    </div>
+                  ) : null}
+                  <ChecklistButton key={`${selectedVehicle.id}-${planDayKey}`} checklists={checklists} plate={selectedVehicle.plate} moved={!selectedIdle} />
+                  <CareNotices plate={selectedVehicle.plate} />
                 </div>
                 {!summaryMinimized && page.kind === "resumo" && crewView?.notice ? (
                   <button type="button" className="team-notice" title="Ver a equipe de hoje e amanhã" onClick={() => setSummaryPage(pages.length - 1)}>

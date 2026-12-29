@@ -3133,6 +3133,12 @@ button {
   font-variant-numeric: tabular-nums;
 }
 
+/* Na oficina, ficar sem sinal é o esperado: informa, não alerta. */
+.summary-heading small.summary-silent.is-expected {
+  color: var(--chalk-muted);
+  font-weight: 500;
+}
+
 /* Detalhes de uma parada na base, fixados com clique. */
 .base-stop-popup .vehicle-hover-card {
   padding-right: 22px;

@@ -346,35 +346,53 @@ button.checklist-badge:focus-visible {
   line-height: 1.4;
 }
 
-/* Aviso de oficina no cartão do veículo: a razão da parada, antes de tudo. */
+/* Avisos do cartão do veículo: embaixo do cabeçalho, na largura toda, para não disputar espaço com os botões dele. */
+.summary-notices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px 14px;
+  align-items: center;
+  margin-top: 10px;
+}
+
+.summary-notices:empty {
+  display: none;
+}
+
+.summary-notices .checklist-badge {
+  margin-top: 0;
+}
+
+/* A razão da parada, antes de tudo. */
 .workshop-notice {
   display: flex;
-  gap: 8px;
+  flex: 1 1 100%;
+  gap: 9px;
   align-items: flex-start;
-  margin-top: 7px;
-  padding: 7px 10px;
-  color: var(--chalk);
-  background: color-mix(in srgb, #5f8fe8 14%, transparent);
-  border: 1px solid color-mix(in srgb, #5f8fe8 45%, transparent);
+  padding: 8px 11px;
+  background: color-mix(in srgb, #5f8fe8 13%, transparent);
+  border: 1px solid color-mix(in srgb, #5f8fe8 38%, transparent);
   border-radius: var(--control-radius);
 }
 
 .workshop-notice svg {
   flex: none;
-  margin-top: 2px;
+  margin-top: 1px;
   color: color-mix(in srgb, #5f8fe8 70%, var(--chalk));
 }
 
-.workshop-notice strong {
-  display: block;
+.workshop-notice p {
+  margin: 0;
+  color: var(--chalk-muted);
   font-size: 12px;
-  font-weight: 650;
+  line-height: 1.45;
   font-variant-numeric: tabular-nums;
 }
 
-.summary-heading .workshop-notice small {
+.workshop-notice b {
   display: block;
-  color: var(--chalk-muted);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
+  color: var(--chalk);
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.35;
 }

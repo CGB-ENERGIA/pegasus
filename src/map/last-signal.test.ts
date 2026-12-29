@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { Coordinate, StopPoint } from "../types";
 import type { TimelineItem } from "./history-timeline";
-import { lastSignal, markLastSignal, splitSilence, timelineEntries } from "./last-signal";
+import { lastSignal, markLastSignal, splitSilence, timelineEntries, untilSignal } from "./last-signal";
 
 const MIN = 60_000;
 const at = (minute: number, latitude: number, extra: Partial<Coordinate> = {}): Coordinate => ({
@@ -85,5 +85,23 @@ describe("linhas do histórico", () => {
     const signal = { latitude: -3, longitude: -46, timestamp: 71 * MIN, speed: 0, silent: false };
     expect(kinds(timelineEntries(items, [], signal))).toEqual(["event", "event"]);
     expect(kinds(timelineEntries(items, [], { ...signal, silent: true }))).toEqual(["event", "event", "signal"]);
+  });
+});
+
+describe("a última parada vai até o último sinal", () => {
+  const signal = { latitude: -3, longitude: -46, timestamp: 91 * MIN, speed: 0, silent: true };
+  const stops = [point("start", 0), point("stop", 10, 21), point("end", 31)];
+  const minutes = (given: StopPoint[], last: typeof signal | null, route: Coordinate[] = []) => untilSignal(given, last, route).find((stop) => stop.kind === "stop")!.durationMinutes;
+
+  test("o carro não saiu do lugar", () => {
+    expect(minutes(stops, signal)).toBe(81);
+    expect(minutes(stops, signal, [at(20, -3, { speed: 0 }), at(40, -3.001, { speed: 0 })])).toBe(81);
+  });
+  test("saiu, está longe, está andando, é descanso ou não há jornada aberta: fica como está", () => {
+    expect(minutes(stops, signal, [at(40, -3.2)])).toBe(21);
+    expect(minutes(stops, { ...signal, latitude: -3.1 })).toBe(21);
+    expect(minutes(stops, { ...signal, speed: 40 })).toBe(21);
+    expect(minutes([point("stop", 10, 21, { rest: true })], signal)).toBe(21);
+    expect(untilSignal(stops, null, [])).toBe(stops);
   });
 });

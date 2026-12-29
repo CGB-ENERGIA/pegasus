@@ -1,7 +1,7 @@
 import type { Coordinate, StopPoint } from "../types";
 import { distanceMeters } from "./fuel";
 import { stopPeriod, type TimelineItem } from "./history-timeline";
-import type { LastSignal, TimelineEntry } from "./last-signal";
+import { SAME_STOP_M, STOPPED_KMH, type LastSignal, type TimelineEntry } from "./last-signal";
 import { formatWorkdayDuration, type Workday } from "./workday";
 import { workshopReason } from "./workshop";
 
@@ -91,9 +91,6 @@ interface Input {
 const MIN = 60_000;
 /** Mais rápido que isto não é estrada: ou a posição ou o horário está errado. */
 const MAX_TRIP_KMH = 130;
-/** Até aqui, e sem velocidade, a última posição ainda é a da parada. */
-const SAME_STOP_M = 300;
-const STOPPED_KMH = 5;
 
 export const historyDuration = (minutes: number) => (minutes < 60 ? `${Math.round(minutes)} min` : formatWorkdayDuration(Math.round(minutes)));
 const distance = (meters: number) => (meters < 1000 ? `${Math.round(meters)} m` : `${(meters / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} km`);
