@@ -192,6 +192,11 @@
   border-color: var(--field-green);
 }
 
+/* Vazado: o losango cheio é só de quem foi à obra. */
+.visits__mark.is-city i {
+  border-color: var(--field-green);
+}
+
 .visits__mark.is-away i {
   border-color: var(--works-red);
 }

@@ -2,6 +2,7 @@ import type { Coordinate, PlannedWork, StopPoint, WorkshopOrder } from "../types
 import { distanceMeters } from "./fuel";
 import { workReachMeters } from "./plan-areas";
 import { distanceToRouteMeters } from "./plan-deviation";
+import { placeCenter } from "./place-name";
 import { isDayOff } from "./si-rule";
 
 /**
@@ -18,6 +19,8 @@ export type VisitState =
   | "idle"
   /** Não há percurso do carro no dia. */
   | "noTrace"
+  /** Sem local confiável no SGPO, mas o carro parou a serviço na cidade da obra. Não é o mesmo que ter ido à obra. */
+  | "city"
   /** A obra não tem local confiável no SGPO. */
   | "unplaced"
   | "noVehicle"
@@ -38,7 +41,7 @@ export interface WorkVisit {
   state: VisitState;
   arriveAt: number | null;
   leaveAt: number | null;
-  /** Tempo parado na região da obra, somando as paradas. */
+  /** Tempo parado na região da obra (ou na cidade dela), somando as paradas. */
   minutes: number;
   /** Hoje: o último sinal ainda é de dentro da região. */
   still: boolean;
@@ -52,6 +55,8 @@ export interface WorkVisit {
 
 /** Menos que isto é semáforo, porteira ou pergunta de caminho. */
 const VISIT_MIN = 15;
+/** Até aqui do centro ainda é a cidade. Mais longe, na zona rural, não dá para dizer de qual município é. */
+const CITY_M = 10_000;
 const MIN = 60_000;
 
 type Place = { latitude: number; longitude: number };
@@ -68,6 +73,13 @@ function placeOf(work: PlannedWork): Place | null {
 /** Parada em que a equipe podia estar em serviço. O almoço conta: quem almoça na obra está nela. */
 const present = (stop: StopPoint) =>
   stop.kind === "stop" && !stop.anchor && !stop.brief && !stop.rest && !stop.support && !stop.baseName && stop.durationMinutes >= VISIT_MIN;
+
+/** Da primeira chegada à última saída, e o tempo parado entre elas. As paradas vêm em ordem. */
+const stay = (stops: readonly StopPoint[]) => ({
+  arriveAt: stops[0].timestamp,
+  leaveAt: Math.max(...stops.map((stop) => stop.timestamp + stop.durationMinutes * MIN)),
+  minutes: stops.reduce((sum, stop) => sum + stop.durationMinutes, 0)
+});
 
 interface VisitContext {
   vehicle: boolean;
@@ -86,7 +98,13 @@ export function visitsOf(works: readonly PlannedWork[], { vehicle, trace, open, 
   const found = works.filter((work) => !isDayOff(work.note)).map((work) => {
     const base = { work, arriveAt: null, leaveAt: null, minutes: 0, still: false, shared: false, nearestM: null, longest: null, own: [] as StopPoint[] };
     const place = placeOf(work);
-    if (!place) return { ...base, state: "unplaced" as const };
+    if (!place) {
+      const town = placeCenter(work.city);
+      // O almoço não conta: na cidade da base, quase toda equipe almoça nela. Com o carro na oficina, a parada é dela.
+      const there = town && trace?.moved && !workshop ? stops.filter((stop) => !stop.meal && distanceMeters(town.latitude, town.longitude, stop.latitude, stop.longitude) <= CITY_M) : [];
+      if (!there.length) return { ...base, state: "unplaced" as const };
+      return { ...base, ...stay(there), own: there, state: "city" as const };
+    }
     if (!vehicle) return { ...base, state: "noVehicle" as const };
     if (!trace) return { ...base, state: workshop ? ("workshop" as const) : open ? ("pending" as const) : ("noTrace" as const) };
 
@@ -100,9 +118,7 @@ export function visitsOf(works: readonly PlannedWork[], { vehicle, trace, open, 
         ...base,
         own,
         state: "visited" as const,
-        arriveAt: own[0].timestamp,
-        leaveAt: Math.max(...own.map((stop) => stop.timestamp + stop.durationMinutes * MIN)),
-        minutes: own.reduce((sum, stop) => sum + stop.durationMinutes, 0),
+        ...stay(own),
         still: open && Boolean(last) && inside(last)
       };
     }
@@ -115,5 +131,6 @@ export function visitsOf(works: readonly PlannedWork[], { vehicle, trace, open, 
     if (nearestM === null) return { ...base, state: "noTrace" as const };
     return { ...base, state: nearestM <= reach ? ("passed" as const) : ("away" as const), nearestM, longest: where };
   });
-  return found.map(({ own, ...visit }) => ({ ...visit, shared: own.some((stop) => claimed.get(stop)! > 1) }));
+  // Na cidade basta a parada já ser de uma obra com local conhecido; entre duas dessas, só se for a mesma.
+  return found.map(({ own, ...visit }) => ({ ...visit, shared: own.some((stop) => (claimed.get(stop) ?? 0) > (visit.state === "city" ? 0 : 1)) }));
 }
