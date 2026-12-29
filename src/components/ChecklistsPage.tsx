@@ -13,6 +13,7 @@ import {
   type ChecklistChoices
 } from "../map/checklist-page";
 import { listRepairs, type ChecklistRepairs } from "../map/checklist-repairs";
+import { pollWhileVisible } from "../map/poll";
 import { BASE_LABELS } from "../map/team-groups";
 import { DayChecklistButton } from "./Checklist";
 import { ChecklistRepairsLine } from "./ChecklistRepairs";
@@ -102,14 +103,13 @@ export function ChecklistsPage({ onTrace }: Props) {
     setLoad((current) => (current === "error" ? null : current));
     void read(false);
     void readWorkshop();
-    const timer = window.setInterval(() => {
-      if (document.visibilityState !== "visible") return;
+    const stop = pollWhileVisible(() => {
       void read(true);
       void readWorkshop();
     }, REFRESH_MS);
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      stop();
     };
   }, [period]);
 

@@ -61,6 +61,7 @@ import { ThemeToggle } from "./components/ThemeToggle";
 import { LayerToggle, Segmented, Switch } from "./components/controls";
 import { useTheme } from "./theme/useTheme";
 import { annotateStopsWithPlan } from "./map/plan-stops";
+import { pollWhileVisible } from "./map/poll";
 import { activeOrder, annotateStopsWithWorkshop, workshopMinutes, workshopNotice } from "./map/workshop";
 import { syncErrorDetail } from "./map/sync-detail";
 import { summaryPages } from "./map/summary-pages";
@@ -379,6 +380,8 @@ export default function App() {
   /** Percursos já carregados nesta sessão, por aparelho e dia. */
   const knownTraces = useRef(new globalThis.Map<string, DayTrace>());
   const previousFuelRunning = useRef(false);
+  const previousRunning = useRef(false);
+  const [syncRound, setSyncRound] = useState(0);
   const otpPrompted = useRef(false);
 
   const commitPlaybackProgress = (value: number) => {
@@ -547,7 +550,6 @@ export default function App() {
         })
         .catch(() => undefined);
     void loadDeviation();
-    const deviationTimer = window.setInterval(loadDeviation, 60_000);
     const load = () =>
       fetch(`/api/programacao?day=${planDayKey}`)
         .then(async (response) => (response.ok ? ((await response.json()) as DayPlan) : null))
@@ -556,19 +558,13 @@ export default function App() {
         })
         .catch(() => undefined);
     void load();
-    const timer = window.setInterval(load, 60_000);
-    // O navegador atrasa a aba escondida: ao voltar para ela, a programação é buscada na hora.
-    const back = () => {
-      if (document.visibilityState !== "visible") return;
+    const stop = pollWhileVisible(() => {
       void load();
       void loadDeviation();
-    };
-    document.addEventListener("visibilitychange", back);
+    }, 60_000);
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
-      window.clearInterval(deviationTimer);
-      document.removeEventListener("visibilitychange", back);
+      stop();
     };
   }, [planDayKey]);
 
@@ -588,13 +584,14 @@ export default function App() {
 
   useEffect(() => {
     void loadDashboard();
-    const timer = window.setInterval(() => void loadDashboard(true), 45_000);
-    return () => window.clearInterval(timer);
-  }, [loadDashboard]);
+    // Um dia que já passou quase não muda; o ao vivo muda a cada minuto.
+    return pollWhileVisible(() => void loadDashboard(true), selectedDay ? 5 * 60_000 : 45_000);
+  }, [loadDashboard, selectedDay]);
 
   useEffect(() => {
     let cancelled = false;
-    let previousRunning = false;
+    // Depois de pedir uma atualização, acompanha de perto por um minuto mesmo antes de ela aparecer como em andamento.
+    const closeUntil = syncRound ? Date.now() + 60_000 : 0;
     const pullSync = async () => {
       try {
         const response = await fetch("/api/sync/status");
@@ -609,7 +606,7 @@ export default function App() {
         setSyncStatus(status);
         if (fuelStatus) setFuelSync(fuelStatus);
         const fuelRunning = Boolean(fuelStatus?.running || fuelStatus?.needsOtp);
-        if (previousRunning && !status.running && status.state === "ok") {
+        if (previousRunning.current && !status.running && status.state === "ok") {
           void loadDashboard(true);
         }
         if (previousFuelRunning.current && !fuelRunning && fuelStatus?.state === "ok") {
@@ -622,22 +619,23 @@ export default function App() {
           setActiveSection("configuracoes");
         }
         if (!fuelStatus?.needsOtp) otpPrompted.current = false;
-        previousRunning = status.running || fuelRunning;
+        previousRunning.current = status.running || fuelRunning;
         previousFuelRunning.current = fuelRunning;
       } catch {
         // O painel continua com a última importação se o status falhar.
       }
     };
     void pullSync();
-    const timer = window.setInterval(() => void pullSync(), 4_000);
+    const stop = pollWhileVisible(() => void pullSync(), () => (previousRunning.current || Date.now() < closeUntil ? 4_000 : 30_000));
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      stop();
     };
-  }, [loadDashboard]);
+  }, [loadDashboard, syncRound]);
 
   const refreshReports = useCallback(async () => {
     setRefreshing(true);
+    setSyncRound((round) => round + 1);
     try {
       await Promise.all([
         fetch("/api/sync/trackceo", { method: "POST" }),
@@ -660,6 +658,7 @@ export default function App() {
       const payload = (await response.json()) as TicketlogSyncStatus & { error?: string };
       if (!response.ok) throw new Error(payload.error || "Não foi possível entrar no Sou Log.");
       setFuelSync(payload);
+      setSyncRound((round) => round + 1);
       setSouLogPassword("");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Não foi possível entrar no Sou Log.");
@@ -1297,8 +1296,8 @@ export default function App() {
         if (controller.signal.aborted) return;
         setRangeAnalytics(payload);
 
-        for (let attempt = 0; attempt < 20 && payload.placesReady === false; attempt += 1) {
-          await new Promise((resolve) => window.setTimeout(resolve, 2000));
+        for (let attempt = 0; attempt < 4 && payload.placesReady === false; attempt += 1) {
+          await new Promise((resolve) => window.setTimeout(resolve, 3_000 * 2 ** attempt));
           if (controller.signal.aborted) return;
           payload = await loadAnalytics();
           if (controller.signal.aborted) return;

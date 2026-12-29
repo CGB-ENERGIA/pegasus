@@ -14,6 +14,7 @@ import {
   type ChecklistMark,
   type DayChecklist
 } from "../map/checklist";
+import { pollWhileVisible } from "../map/poll";
 import "./checklist.css";
 
 const FLEET_URL = "https://cgb-frota.vercel.app/gerenciar/checklists/resultados";
@@ -33,10 +34,10 @@ export function useChecklistDay(day: string): ChecklistDay | null {
         })
         .catch(() => undefined);
     void load();
-    const timer = window.setInterval(load, 60_000);
+    const stop = pollWhileVisible(load, 60_000);
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      stop();
     };
   }, [day]);
   return value?.configured && value.day === day ? value : null;
@@ -72,8 +73,7 @@ export function useChecklistDays(days: string[]) {
     for (const day of wanted) void load(day);
     const today = new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
     if (!wanted.includes(today)) return;
-    const timer = window.setInterval(() => void load(today), 60_000);
-    return () => window.clearInterval(timer);
+    return pollWhileVisible(() => void load(today), 60_000);
   }, [key, load]);
   return { of: (day: string): ChecklistLoad => loaded[day] ?? "loading", retry };
 }

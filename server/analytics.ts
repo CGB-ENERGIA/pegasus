@@ -15,6 +15,7 @@ import { fuelRefillsStamp, getFuelRefillsForRange } from "./fuel-refills";
 import { fetchFuelStations, peekFuelStations } from "./fuel-stations";
 import { fetchHotels, peekHotels } from "./hotels";
 import { placesRevision } from "./poi-cache";
+import { mapPool } from "./pool";
 import { loadRouteDashboard } from "./route-report";
 import { attachWorkshop, workshopSource } from "./workshop";
 
@@ -235,22 +236,9 @@ function mergeInsight(
 
 const analyticsCache = new Map<string, { builtAt: number; payload: RangeAnalytics }>();
 const ANALYTICS_CACHE_MS = 10 * 60_000;
+/** Faltando postos e hotéis: quando eles chegam a chave muda; até lá não se refaz a conta inteira a cada pedido. */
+const PENDING_CACHE_MS = 30_000;
 
-async function mapPool<T, R>(items: T[], concurrency: number, worker: (item: T) => Promise<R>) {
-  const results: R[] = new Array(items.length);
-  let cursor = 0;
-  async function run() {
-    while (cursor < items.length) {
-      const index = cursor;
-      cursor += 1;
-      results[index] = await worker(items[index]);
-    }
-  }
-  await Promise.all(
-    Array.from({ length: Math.min(concurrency, items.length) }, () => run())
-  );
-  return results;
-}
 
 function emptyPayload(from: string, to: string): RangeAnalytics {
   return {
@@ -314,7 +302,7 @@ export async function buildRangeAnalytics(
   const fuelStamp = await fuelRefillsStamp();
   const cacheKey = `v13:${days[0] ?? from}:${days[days.length - 1] ?? to}:${days.length}:${fuelStamp}:${placesRevision()}`;
   const cached = analyticsCache.get(cacheKey);
-  if (cached && Date.now() - cached.builtAt < ANALYTICS_CACHE_MS) {
+  if (cached && Date.now() - cached.builtAt < (cached.payload.placesReady ? ANALYTICS_CACHE_MS : PENDING_CACHE_MS)) {
     return cached.payload;
   }
 
@@ -695,9 +683,8 @@ export async function buildRangeAnalytics(
     placesReady
   };
 
-  if (placesReady) {
-    analyticsCache.set(cacheKey, { builtAt: Date.now(), payload });
-  }
+  if (analyticsCache.size > 20) analyticsCache.clear();
+  analyticsCache.set(cacheKey, { builtAt: Date.now(), payload });
   return payload;
 }
 

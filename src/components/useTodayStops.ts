@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Coordinate, StopPoint } from "../types";
+import { pollWhileVisible } from "../map/poll";
 import type { DayTrace } from "../map/trace-load";
 
 const REFRESH_MS = 5 * 60_000;
@@ -39,10 +40,10 @@ export function useTodayStops(imeis: readonly string[], enabled: boolean): Today
       setFound((known) => new Map([...[...known].filter(([imei]) => key.includes(imei)), ...next]));
     };
     void load();
-    const timer = window.setInterval(() => void load(), REFRESH_MS);
+    const stop = pollWhileVisible(() => void load(), REFRESH_MS);
     return () => {
       controller.abort();
-      window.clearInterval(timer);
+      stop();
     };
   }, [key]);
   return found;
