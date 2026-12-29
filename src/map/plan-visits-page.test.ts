@@ -30,10 +30,10 @@ describe("filtros e ordem", () => {
 
 test("o resumo só conta como conferida a obra que o GPS consegue responder", () => {
   const summary = summaryOf([
-    row(), row({ state: "away", status: "CONCLUIDA" }), row({ state: "passed" }), row({ state: "idle" }), row({ state: "noTrace" }), row({ state: "unplaced" }), row({ state: "noVehicle" })
+    row(), row({ state: "away", status: "CONCLUIDA" }), row({ state: "passed" }), row({ state: "idle" }), row({ state: "noTrace" }), row({ state: "unplaced" }), row({ state: "noVehicle" }), row({ state: "city", status: "CONCLUIDA" })
   ]);
-  expect(summary).toMatchObject({ total: 7, checked: 3, visited: 1, doneWithoutVisit: 1 });
-  expect(summary.results).toEqual({ away: 1, passed: 1, workshop: 0, parked: 2, pending: 0, visited: 1, unknown: 2 });
+  expect(summary).toMatchObject({ total: 8, checked: 3, visited: 1, doneWithoutVisit: 1 });
+  expect(summary.results).toEqual({ away: 1, passed: 1, workshop: 0, parked: 2, pending: 0, visited: 1, city: 1, unknown: 2 });
 });
 
 test("um resumo por dia, inclusive o dia sem obra", () => {
@@ -54,6 +54,11 @@ describe("texto do resultado", () => {
     expect(detailOf(row({ state: "pending", nearestM: 12_000 }))).toBe("O mais perto até agora: 12 km.");
     expect(detailOf(row())).toBe("");
     expect(detailOf(row({ shared: true }))).toContain("outra obra");
+  });
+  test("na cidade: diz que falta o local, e não que foi à obra", () => {
+    expect(detailOf(row({ state: "city", city: "SAO MATEUS DO MARANHAO" }))).toBe("Sem local no SGPO: não dá para dizer se foi na obra.");
+    expect(detailOf(row({ state: "city", city: "BACABAL", suspect: true, shared: true }))).toBe("Local errado no SGPO: não dá para dizer se foi na obra. A parada também vale para outra obra da equipe.");
+    expect(resultOf("city")).toBe("city");
   });
   test("na oficina: o motivo, desde quando e a previsão", () => {
     const order = { os: "26120183", kind: "corretiva" as const, reason: "Revisão", from: at("09:04"), to: null, forecast: at("11:05"), place: null, status: null };

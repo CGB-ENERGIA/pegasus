@@ -13,12 +13,13 @@ export const RESULTS = [
   { id: "parked", label: "Carro sem percurso" },
   { id: "pending", label: "Ainda não chegou" },
   { id: "visited", label: "Foi à obra" },
+  { id: "city", label: "Esteve na cidade" },
   { id: "unknown", label: "Sem como conferir" }
 ] as const;
 export type ResultId = (typeof RESULTS)[number]["id"];
 
 const RESULT_OF: Record<VisitState, ResultId> = {
-  visited: "visited", passed: "passed", away: "away", workshop: "workshop", idle: "parked", noTrace: "parked", pending: "pending", unplaced: "unknown", noVehicle: "unknown"
+  visited: "visited", passed: "passed", away: "away", workshop: "workshop", idle: "parked", noTrace: "parked", pending: "pending", city: "city", unplaced: "unknown", noVehicle: "unknown"
 };
 export const resultOf = (state: VisitState) => RESULT_OF[state];
 export const resultLabel = (state: VisitState) => RESULTS.find((result) => result.id === RESULT_OF[state])!.label;
@@ -65,7 +66,7 @@ export interface VisitSummary {
 const isDone = (status: string) => /CONCLUIDA/i.test(status);
 
 export function summaryOf(rows: readonly PlanVisitRow[]): VisitSummary {
-  const results: Record<ResultId, number> = { away: 0, passed: 0, workshop: 0, parked: 0, pending: 0, visited: 0, unknown: 0 };
+  const results: Record<ResultId, number> = { away: 0, passed: 0, workshop: 0, parked: 0, pending: 0, visited: 0, city: 0, unknown: 0 };
   for (const row of rows) results[RESULT_OF[row.state]] += 1;
   return {
     total: rows.length,
@@ -107,6 +108,8 @@ export function detailOf(row: PlanVisitRow): string {
       return "Não rodou ou ficou sem sinal neste dia.";
     case "pending":
       return nearestM === null ? "O percurso de hoje ainda não chegou." : `O mais perto até agora: ${distance(nearestM)}.`;
+    case "city":
+      return `${row.suspect ? "Local errado" : "Sem local"} no SGPO: não dá para dizer se foi na obra.${shared ? " A parada também vale para outra obra da equipe." : ""}`;
     case "unplaced":
       return row.suspect ? "O local no SGPO está errado: fica longe demais do município." : "Sem local no SGPO.";
     case "noVehicle":

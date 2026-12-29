@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { Coordinate, PlannedWork, StopPoint } from "../types";
+import { placeCenter } from "./place-name";
 import { visitsOf, type VisitTrace } from "./plan-visit";
 
 const DAY = "2026-12-22";
@@ -77,6 +78,37 @@ describe("sem como conferir", () => {
   });
   test("equipe sem veículo", () => {
     expect(visitsOf([work()], { vehicle: false, trace: null, open: false })[0].state).toBe("noVehicle");
+  });
+});
+
+describe("sem local no SGPO, mas na cidade da obra", () => {
+  const town = placeCenter("BACABAL")!;
+  const nowhere = { latitude: null, longitude: null };
+  const inTown = (from: string, minutes: number, km = 0, change: Partial<StopPoint> = {}) => stop(from, minutes, 0, { latitude: town.latitude + km * KM, longitude: town.longitude, ...change });
+  const visit = (stops: StopPoint[], change: Partial<PlannedWork> = nowhere, open = false) => one([work(change)], trace([{ ...point("08:00", 0), ...town }], stops), open);
+
+  test("esteve na cidade: chegada, saída e tempo parado, com ou sem acento no nome", () => {
+    expect(visit([inTown("08:10", 60), inTown("10:00", 30, 8)])).toMatchObject({ state: "city", arriveAt: at("08:10"), leaveAt: at("10:30"), minutes: 90 });
+    expect(visit([inTown("08:10", 60)], { suspect: true }).state).toBe("city");
+  });
+  test("a mais de 10 km do centro não dá para dizer", () => {
+    expect(visit([inTown("08:10", 60, 11)]).state).toBe("unplaced");
+    expect(visit([inTown("08:10", 10)]).state).toBe("unplaced");
+  });
+  test("almoçar, dormir ou passar na base da cidade não é ir a serviço", () => {
+    expect(visit([inTown("12:00", 60, 0, { meal: true }), inTown("00:00", 400, 0, { rest: true }), inTown("07:00", 40, 0, { baseName: "Base Bacabal" })]).state).toBe("unplaced");
+  });
+  test("sem município, ou com um que não conhecemos, continua sem como conferir", () => {
+    expect(visit([inTown("08:10", 60)], { ...nowhere, city: null }).state).toBe("unplaced");
+    expect(visit([inTown("08:10", 60)], { ...nowhere, city: "CIDADE QUE NAO EXISTE" }).state).toBe("unplaced");
+  });
+  test("com o carro na oficina, a parada na cidade não quer dizer serviço", () => {
+    const order = { os: "1", kind: "corretiva" as const, reason: null, from: at("08:00"), to: null, forecast: null, place: null, status: null };
+    expect(visitsOf([work(nowhere)], { vehicle: true, trace: trace([{ ...point("08:00", 0), ...town }], [inTown("08:10", 60)]), open: false, workshop: order })[0].state).toBe("unplaced");
+  });
+  test("a parada que já é de outra obra da equipe é dita", () => {
+    const visits = visitsOf([work({ ...town }), work({ id: 2, ...nowhere })], { vehicle: true, trace: trace([{ ...point("08:00", 0), ...town }], [inTown("08:10", 60)]), open: false });
+    expect(visits.map((item) => [item.state, item.shared])).toEqual([["visited", false], ["city", true]]);
   });
 });
 

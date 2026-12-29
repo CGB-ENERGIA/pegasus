@@ -338,6 +338,7 @@ Two jobs, two pages with the same header (`src/components/alerts/`). **Alertas**
 
 - **Page** (`PlanVisits`, `src/map/plan-visit.ts`, `server/plan-visits.ts`): each work of the SGPO against the path of the vehicle, for 7 or 14 days and today. A visit is a stop of 15 min or more inside the same region the map draws; sleeping, the base and the support point do not count, lunch at the work does.
 - **Say what is not known.** "Sem como conferir" (no place, wrong place, no vehicle) and "Carro sem percurso" stay out of the percentage. The page always says that the GPS is the one answering: "não foi" may also be a wrong place or a team moved elsewhere.
+- **"Esteve na cidade"** is for a work with no reliable place: the vehicle made a service stop (no lunch, base or workshop) within 10 km of the town centre. It is not a visit: hollow green diamond, never in the percentage, and the row says that the GPS cannot tell more.
 - **Order:** within a day, who did not go comes first; over the period, the teams that missed the most. The day strip repeats the bar in numbers; the diamond is filled only for a visit.
 
 ## Repetição de região
