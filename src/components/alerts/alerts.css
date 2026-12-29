@@ -261,6 +261,13 @@ span.team-filter__expand {
   font-weight: 700;
 }
 
+.alerts-lead small {
+  display: block;
+  margin-top: 2px;
+  color: var(--chalk-muted);
+  font-size: 13px;
+}
+
 .alerts-kinds {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1322,8 +1329,23 @@ span.team-filter__expand {
 
   .alerts-item__open {
     grid-template-columns: 17px minmax(0, 1fr) auto;
-    gap: 2px 11px;
+    gap: 2px 8px;
     padding-block: 10px;
+  }
+
+  /* O nome da equipe não pode ser cortado: ele é a resposta de "quem". */
+  .alerts .alerts-item__who strong {
+    font-size: 13px;
+    letter-spacing: -0.01em;
+    white-space: normal;
+  }
+
+  .alerts .alerts-item__what small {
+    font-size: 11px;
+  }
+
+  .alerts-filters > .compact-button {
+    flex: 1;
   }
 
   .alerts-item__where {

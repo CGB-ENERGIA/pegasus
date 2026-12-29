@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { formatDayLabel } from "../../format";
 import type { AnalysisViewId } from "../../map/analysis-views";
-import type { InboxTeam, SeenAlert } from "../../map/alert-inbox";
+import { fieldOnly, teamsFor, type InboxTeam, type SeenAlert } from "../../map/alert-inbox";
 import type { StopInsights } from "../../map/insights";
 import { ALL_TEAMS, TEAM_SCOPE_KEY, baseLabel, buildTeamNodes, inScope, readTeamScope, scopeInsights, scopeVehicles, toggleTeam, type TeamScope } from "../../map/team-scope";
 import { describeSelection } from "../../map/group-selection";
@@ -43,7 +43,11 @@ interface Props {
   view: "todos" | "resumo" | AnalysisViewId;
   onView: (view: "todos" | "resumo" | AnalysisViewId) => void;
   period: AlertsPeriod;
+  /** De toda a frota; o recorte é feito aqui. */
   inbox: InboxTeam[];
+  /** false = só as equipes operacionais. */
+  wholeFleet: boolean;
+  onWholeFleet: (whole: boolean) => void;
   seen: SeenAlert[];
   onSeen: (seen: SeenAlert[]) => void;
   now: number;
@@ -64,7 +68,7 @@ interface Props {
 }
 
 /** Dois trabalhos, duas abas: resolver os alertas do dia e entender para onde foram o tempo e o combustível. */
-export default function AlertsPage({ view, onView, period, inbox, seen, onSeen, now, insights, waiting, error, onRetry, loading, failed, onRetryPeriod, placesReady, vehicles, onMap, onTrace }: Props) {
+export default function AlertsPage({ view, onView, period, inbox, wholeFleet, onWholeFleet, seen, onSeen, now, insights, waiting, error, onRetry, loading, failed, onRetryPeriod, placesReady, vehicles, onMap, onTrace }: Props) {
   const analysis = view !== "todos";
   const live = period.day === null;
   const newest = [...period.days].reverse();
@@ -85,7 +89,11 @@ export default function AlertsPage({ view, onView, period, inbox, seen, onSeen, 
   const filtered = scope.groups.length > 0 || scope.base !== null;
   const chosen = useMemo(() => fleet.filter((vehicle) => inScope(vehicle, scope)), [fleet, scope]);
   const kept = useMemo(() => new Set(chosen.map((vehicle) => plateKey(vehicle.plate))), [chosen]);
-  const scopedInbox = useMemo(() => (filtered ? inbox.filter((team) => kept.has(plateKey(team.vehicle.plate))) : inbox), [filtered, inbox, kept]);
+  // Quem marca um grupo quer ver aquele grupo inteiro, mesmo que seja da administração.
+  const byGroup = scope.groups.length > 0;
+  const everyone = useMemo(() => (filtered ? inbox.filter((team) => kept.has(plateKey(team.vehicle.plate))) : inbox), [filtered, inbox, kept]);
+  const scopedInbox = useMemo(() => (byGroup || wholeFleet ? everyone : fieldOnly(everyone)), [byGroup, everyone, wholeFleet]);
+  const leftOut = teamsFor(everyone, null).length - teamsFor(scopedInbox, null).length;
   const scopedInsights = useMemo(() => (filtered ? scopeInsights(insights, (plate) => kept.has(plate)) : insights), [filtered, insights, kept]);
   const scopeText = [scope.groups.length ? describeSelection(scope.groups) : "", scope.base ? `base ${baseLabel(scope.base)}` : ""].filter(Boolean).join(", ");
   return (
@@ -147,7 +155,7 @@ export default function AlertsPage({ view, onView, period, inbox, seen, onSeen, 
       ) : analysis ? (
         <AlertsAnalysis insights={scopedInsights} scopeText={scopeText} onClearScope={() => choose(ALL_TEAMS)} view={view} onView={onView} live={live && period.scope === "day"} lastDay={newest[0] ?? null} onDay={period.onDay} loading={loading} failed={failed} onRetry={onRetryPeriod} placesReady={placesReady} vehicles={vehicles} onMap={onMap} onTrace={onTrace} />
       ) : (
-        <AlertsInbox inbox={scopedInbox} scopeText={scopeText} onClearScope={() => choose(ALL_TEAMS)} seen={seen} onSeen={onSeen} live={live} dayLabel={period.day ? `${period.day.slice(8, 10)}/${period.day.slice(5, 7)}` : ""} now={now} onMap={onMap} />
+        <AlertsInbox inbox={scopedInbox} leftOut={leftOut} wholeFleet={byGroup ? null : wholeFleet} onWholeFleet={onWholeFleet} scopeText={scopeText} onClearScope={() => choose(ALL_TEAMS)} seen={seen} onSeen={onSeen} live={live} dayLabel={period.day ? `${period.day.slice(8, 10)}/${period.day.slice(5, 7)}` : ""} now={now} onMap={onMap} />
       )}
     </section>
   );
