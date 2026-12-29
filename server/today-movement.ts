@@ -1,7 +1,7 @@
 import type { Coordinate, DashboardData, Vehicle } from "../src/types";
 import { chooseKm } from "../src/map/travel";
 import { getJson, putJson, store } from "./storage";
-import { packRoute, readTrace, saveTraces, type PackedPoint, type TraceIo, type TraceRef } from "./today-traces";
+import { onceEach, packRoute, readTrace, saveTraces, type PackedPoint, type TraceIo, type TraceRef } from "./today-traces";
 import { getLiveVehicleDay, isApiOwner } from "./trackceo";
 
 /**
@@ -95,16 +95,24 @@ export function summarizeDay(day: {
 let cache: TodayCache = { day: "", vehicles: {} };
 let checkedAt = 0;
 let inflight: Promise<void> | null = null;
+/** Leitura do índice em andamento: quem chega junto espera por ela, em vez de receber o índice ainda vazio. */
+let reading: Promise<void> | null = null;
 /** Percursos baixados desde a última gravação. */
 let batch: Record<string, PackedPoint[]> = {};
 const traceIo: TraceIo = { get: getJson, put: putJson, del: (key) => store.del(key) };
 
 async function load() {
   // O dono escreve e já tem a versão atual; quem só lê relê de tempos em tempos.
-  if (checkedAt && (inflight || Date.now() - checkedAt < READER_REFRESH_MS)) return cache;
-  checkedAt = Date.now();
-  const stored = await getJson<TodayCache>(KEY);
-  if (stored?.day && stored.vehicles) cache = stored;
+  if (!reading && checkedAt && (inflight || Date.now() - checkedAt < READER_REFRESH_MS)) return cache;
+  reading ??= getJson<TodayCache>(KEY)
+    .then((stored) => {
+      if (stored?.day && stored.vehicles) cache = stored;
+    })
+    .finally(() => {
+      checkedAt = Date.now();
+      reading = null;
+    });
+  await reading;
   return cache;
 }
 
@@ -128,6 +136,15 @@ export async function withTodayKm(dashboard: DashboardData): Promise<DashboardDa
 /** Percurso de hoje já baixado pela tarefa agendada, sem consultar a TrackCEO; null se não há. */
 export async function storedTodayTrace(imei: string) {
   return readTrace(await load(), imei, traceIo, Date.now());
+}
+
+/** O mesmo para vários veículos: cada lote gravado, que traz uns 15 percursos, é lido uma vez só. */
+export async function storedTodayTraces(imeis: readonly string[]) {
+  const index = await load();
+  const io = onceEach(traceIo);
+  const now = Date.now();
+  const found = await Promise.all(imeis.map(async (imei) => [imei, await readTrace(index, imei, io, now).catch(() => null)] as const));
+  return new Map(found.flatMap(([imei, trace]) => (trace ? [[imei, trace] as const] : [])));
 }
 
 /**

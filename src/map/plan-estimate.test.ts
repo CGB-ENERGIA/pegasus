@@ -20,6 +20,8 @@ test("a cidade é achada pelo nome como o SGPO escreve", () => {
   expect(placeCenter("OLHO D'AGUA DAS CUNHAS")).not.toBeNull();
   expect(placeCenter("CIDADE QUE NAO EXISTE")).toBeNull();
   expect(placeCenter(null)).toBeNull();
+  // O SGPO às vezes deixa o "do Maranhão" de fora.
+  expect(placeCenter("BELA VISTA")).toEqual(placeCenter("BELA VISTA DO MARANHAO"));
 });
 
 test("EME sem local vai para onde o carro mais ficou parado, marcada como estimada", () => {

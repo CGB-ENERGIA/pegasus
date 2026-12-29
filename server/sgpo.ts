@@ -1,3 +1,4 @@
+import { placeCenter } from "../src/map/place-name";
 import { createHash } from "node:crypto";
 import type { DayPlan, PlannedWork, TeamPlan } from "../src/types";
 import { distanceMeters } from "../src/map/fuel";
@@ -319,7 +320,7 @@ const MIN_REFERENCE_PLACES = 4;
 const median = (values: number[]) => [...values].sort((a, b) => a - b)[values.length >> 1];
 
 /**
- * Diz se a coordenada de uma obra está longe demais das outras obras do mesmo município.
+ * Diz se a coordenada de uma obra está longe demais das outras obras do mesmo município ou, com poucas delas, da cidade.
  * Cada ponto conta uma vez: a mesma coordenada errada repetida em várias equipes não puxa a referência.
  */
 export function suspectChecker(reference: SgpoProgramacao[]) {
@@ -340,7 +341,8 @@ export function suspectChecker(reference: SgpoProgramacao[]) {
   }
   return (item: SgpoProgramacao) => {
     if (!item.municipio || !item.localizacao) return false;
-    const center = centers.get(normalizeKey(item.municipio));
+    // Município com poucas obras não serve de referência a si mesmo: vale o centro da cidade.
+    const center = centers.get(normalizeKey(item.municipio)) ?? placeCenter(item.municipio);
     if (!center) return false;
     return distanceMeters(center.latitude, center.longitude, item.localizacao.latitude, item.localizacao.longitude) > SUSPECT_DISTANCE_M;
   };

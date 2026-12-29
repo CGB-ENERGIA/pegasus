@@ -14,7 +14,7 @@ export interface SavedCompare {
 }
 
 /** Páginas que voltam ao recarregar. As gavetas (equipes, histórico, análises, configurações) abrem de novo só quando o usuário pedir. */
-export const PAGES = ["operacao", "controle", "alertas"] as const;
+export const PAGES = ["operacao", "controle", "alertas", "programado"] as const;
 export const ALERTS_VIEWS = [
   "todos", "resumo", "deslocamento", "postos", "hoteis", "paradas", "semParada", "postoSemCartao",
   "consumo", "hodometro", "jornada", "menosProdutivas", "foraDoCampo", "repeticao"

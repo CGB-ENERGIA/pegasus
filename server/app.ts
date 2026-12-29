@@ -25,6 +25,7 @@ import { fetchFuelStations } from "./fuel-stations";
 import { pendingHistoryDays, speedingAlertsForDay, SPEED_LIMIT_KMH } from "./history";
 import { fetchEquipeDias, fetchPontoPessoas } from "./gerenciador";
 import { pontoDaEquipe } from "./ponto-equipe";
+import { planVisits } from "./plan-visits";
 import { fetchSiEquipe } from "./sgpo-si";
 import { fetchHotels } from "./hotels";
 import { getLiveDashboard } from "./live";
@@ -45,7 +46,7 @@ import { repetitionRanking, vehicleSleeps } from "./repetition";
 import { alertsWithPlan } from "./stop-alerts";
 import { buildRows, loadOverrides, saveChanges, withOverrides, type Changes } from "./team-overrides";
 import { getReconciledMileage } from "./mileage";
-import { storedTodayTrace } from "./today-movement";
+import { storedTodayTrace, storedTodayTraces } from "./today-movement";
 import { describeDay, getLiveVehicleDay, getPlayback, isTrackceoConfigured } from "./trackceo";
 import { readTrackceoSyncStatus, runSyncSlice, startTrackceoSync } from "./trackceo-sync";
 import {
@@ -670,6 +671,34 @@ export async function handle(request: Request): Promise<Response | null> {
       return json(buildDayPlan(day, items, vehicles, meta, Date.now(), isSuspect));
     } catch (error) {
       return failure(error, "Não foi possível ler a programação.");
+    }
+  }
+
+  // Programado x Realizado: cada obra dos últimos dias, se a equipe foi, a que horas chegou e quanto ficou.
+  if (pathname === "/api/programado-realizado" && request.method === "GET") {
+    if (!isSgpoConfigured()) return json({ configured: false, days: [], rows: [] });
+    const count = Number(url.searchParams.get("days")) === 14 ? 14 : 7;
+    try {
+      const visits = await planVisits(count, {
+        history: getPreferredDashboard,
+        live: async () => {
+          const dashboard = isTrackceoConfigured() ? await getPreferredDashboard() : null;
+          return dashboard?.source === "trackceo" ? dashboard : null;
+        },
+        todayTraces: async (vehicles, day) => {
+          const stored = await storedTodayTraces(vehicles.map((vehicle) => vehicle.imei));
+          const traces = vehicles.map(async (vehicle) => {
+            const trace = stored.get(vehicle.imei);
+            if (!trace) return [];
+            const { route, stops, distanceKm } = describeDay(trace.day, trace.route);
+            return [[vehicle.id, { route, stops: markMorningArrival(stops, day, await lastNightOf(vehicle.imei, day)), distanceKm }] as const];
+          });
+          return new Map((await Promise.all(traces)).flat());
+        }
+      });
+      return json({ configured: true, ...visits });
+    } catch (error) {
+      return failure(error, "Não foi possível comparar a programação com o percurso.");
     }
   }
 

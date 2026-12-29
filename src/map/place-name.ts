@@ -21,7 +21,17 @@ export function placeName(place: { latitude: number; longitude: number } | null)
 
 /** "OLHO D'AGUA DAS CUNHAS" e "Olho d'Água das Cunhãs" são o mesmo lugar. */
 const plain = (name: string) => name.normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+const NAMES = new Map(PLACES.map(([name]) => [plain(name), name]));
+/** "SAO MATEUS DO MARANHAO", como o SGPO escreve, vira "São Mateus do Maranhão"; o que não está na lista só perde as maiúsculas. */
+export const cityLabel = (name: string) =>
+  NAMES.get(plain(name)) ??
+  NAMES.get(`${plain(name)}DOMARANHAO`) ??
+  name
+    .trim()
+    .toLocaleLowerCase("pt-BR")
+    .replace(/(^|\s)(?!(?:d[aeo]s?|e)\s)(\S)/g, (_, space: string, letter: string) => space + letter.toLocaleUpperCase("pt-BR"));
+
 const CENTERS = new Map(PLACES.map(([name, latitude, longitude]) => [plain(name), { latitude, longitude }]));
 
 /** O centro da cidade, pelo nome escrito com ou sem acento; null quando ela não está na lista. */
-export const placeCenter = (name: string | null) => (name ? (CENTERS.get(plain(name)) ?? null) : null);
+export const placeCenter = (name: string | null) => (name ? (CENTERS.get(plain(name)) ?? CENTERS.get(`${plain(name)}DOMARANHAO`) ?? null) : null);

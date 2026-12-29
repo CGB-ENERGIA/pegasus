@@ -309,6 +309,12 @@ Two jobs, two tabs (`src/components/alerts/`). **Alertas do dia** is a worklist;
 - **Team filter**: the groups of the "Equipes e veículos" panel (group, GOMAN process, base) plus the base select, in the page header, for both tabs. Lists, index numbers, totals and exports all follow it (`src/map/team-scope.ts`); totals are redone from `perVehicle`, never from the fleet sum. Motos sit in their own group, so GERE here counts the same vehicles as in the panel. The bell stays fleet-wide.
 - **Loading, failed and empty are three different states.** Never show zeros while the day is still loading, nor live zeros for what only exists when the day closes.
 
+## Programado x Realizado
+
+- **Page** (`PlanVisits`, `src/map/plan-visit.ts`, `server/plan-visits.ts`): each work of the SGPO against the path of the vehicle, for 7 or 14 days and today. A visit is a stop of 15 min or more inside the same region the map draws; sleeping, the base and the support point do not count, lunch at the work does.
+- **Say what is not known.** "Sem como conferir" (no place, wrong place, no vehicle) and "Carro sem percurso" stay out of the percentage. The page always says that the GPS is the one answering: "não foi" may also be a wrong place or a team moved elsewhere.
+- **Order:** within a day, who did not go comes first; over the period, the teams that missed the most. The day strip repeats the bar in numbers; the diamond is filled only for a visit.
+
 ## Repetição de região
 
 - A row is a proven return: the team worked at a place, was at one of the CGB bases, and came back to the same place the next day (`src/map/base-return.ts`). Same place = 1 km, because line work moves along the grid from one day to the next; at least 30 min there on both days and 1 h on one of them, measured from GPS points, not from the stop list (a silent tracker or a lunch on site cuts stops short); a place where the vehicle sleeps two or more nights is never a workplace. A return belongs to the day the team came back, so leaving on the eve of the period still counts. Passing by the base does not count.

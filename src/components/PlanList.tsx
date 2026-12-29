@@ -77,7 +77,7 @@ export function PlanList({ team, stale, selectedId = null, onSelect, selectedDis
                     </small>
                   )}
                   {work.suspect ? (
-                    <small className="plan-suspect">Localização suspeita: longe das outras obras do município. Conferir no SGPO.</small>
+                    <small className="plan-suspect">Localização suspeita: longe demais do município da obra. Conferir no SGPO.</small>
                   ) : null}
                   {active && selectedDistanceKm !== null && !work.estimated ? (
                     <small className="plan-distance">

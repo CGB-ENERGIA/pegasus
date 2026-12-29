@@ -366,6 +366,7 @@
 .op-select select,
 .team-control__filters select,
 .repetition__select select,
+.visits__select select,
 .alerts-select select {
   width: 100%;
   height: var(--control);
@@ -388,6 +389,7 @@
 
 .team-control__filters select,
 .repetition__select select,
+.visits__select select,
 .alerts-select select {
   width: auto;
   height: var(--control-field);
@@ -397,6 +399,7 @@
 .op-select select:hover:not(:disabled),
 .team-control__filters select:hover,
 .repetition__select select:hover,
+.visits__select select:hover,
 .alerts-select select:hover {
   background-color: var(--asphalt-800);
   border-color: var(--border-hover);
