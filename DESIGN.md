@@ -305,6 +305,7 @@ Two jobs, two tabs (`src/components/alerts/`). **Alertas do dia** is a worklist;
 - **Lost signal** uses the map's rule (`hasLostSignal`). Being offline alone is not an alert.
 - Every row answers who, where (town), what and since when. The detail sits beside the list, and becomes a bottom sheet when there is no room.
 - "Visto" is per alert, not per vehicle: a new stop on the same day comes back.
+- **Guidance for the team** (`Orientation`, `server/orientations.ts`) is shared: one file per note, by plate, so two people writing at once never overwrite each other. The field says that everybody sees it; a failure keeps the text in the field, and a failed reading is never shown as "no notes". Deleting asks once more on the same button.
 - The list is never cut silently. A cap once hid 70 of the 79 longest stops of a day.
 - **Análise**: an index in two groups, Tempo and Combustível, each item with its number; one analysis at a time (`src/map/analysis-views.ts`). Each one says in a sentence where its number comes from.
 - **Team filter**: the groups of the "Equipes e veículos" panel (group, GOMAN process, base) plus the base select, in the page header, for both tabs. Lists, index numbers, totals and exports all follow it (`src/map/team-scope.ts`); totals are redone from `perVehicle`, never from the fleet sum. Motos sit in their own group, so GERE here counts the same vehicles as in the panel. The bell ignores the team filter.
