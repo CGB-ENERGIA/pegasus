@@ -119,7 +119,8 @@ function poseAt(leg: PlaybackLeg, local: number): PlaybackPose {
     longitude: leg.from.longitude + (leg.to.longitude - leg.from.longitude) * clamped,
     timestamp,
     speed: leg.to.speed,
-    moving: clamped < 1
+    // Parado num ponto escolhido, a conta pode ficar um fio antes do fim do trecho.
+    moving: clamped < 1 - 1e-6
   };
 }
 

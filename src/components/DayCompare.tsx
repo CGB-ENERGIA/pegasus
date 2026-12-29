@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ArrowDown, ChevronDown, Clock, Eye, EyeOff, Info, X } from "lucide-react";
+import { ArrowDown, ChevronDown, Clock, Eye, EyeOff, Info, Pause, Play, X } from "lucide-react";
 import type { Coordinate, FuelStation, Hotel, StopPoint, WorkshopOrder } from "../types";
 import { annotateStopsWithBases } from "../map/bases";
 import { compareDays, type ComparedDay, type DaySummary, type DayTrace, type PairSummary } from "../map/day-compare";
@@ -303,7 +303,11 @@ interface PanelProps {
   /** Horário mostrado no mapa. */
   shownAt: number | null;
   /** null volta ao percurso inteiro. */
-  onShow: (point: MomentPoint | null) => void;
+  onShow: (point: MomentPoint | null, day: string) => void;
+  /** Dia em reprodução, tocando ou pausado. */
+  replayDay: string | null;
+  replaying: boolean;
+  onReplay: (day: string) => void;
   onClose: () => void;
   onChange: () => void;
   formatDay: (day: string) => string;
@@ -332,7 +336,7 @@ function readOpenDays(): string[] {
   }
 }
 
-export function ComparePanel({ selection, loading, days, pairs, missing, hidden, onToggleDay, shownAt, onShow, onClose, onChange, formatDay }: PanelProps) {
+export function ComparePanel({ selection, loading, days, pairs, missing, hidden, onToggleDay, shownAt, onShow, replayDay, replaying, onReplay, onClose, onChange, formatDay }: PanelProps) {
   const sortedDays = [...selection.days].sort();
   const checklists = useChecklistDays(selection.days);
   const { ponto, loading: pontoLoading } = usePonto(selection.prefix, sortedDays[0], sortedDays[sortedDays.length - 1]);
@@ -410,7 +414,12 @@ export function ComparePanel({ selection, loading, days, pairs, missing, hidden,
         {sortedDays.map((day, index) => {
           const summary = days.find((item) => item.day === day);
           const pair = pairs.find((item) => item.to === day);
-          const off = hidden.has(day);
+          const off = replayDay ? replayDay !== day : hidden.has(day);
+          const show = (point: MomentPoint) => {
+            if (hidden.has(day)) onToggleDay(day);
+            // Na reprodução, o clique leva o carro até lá, mesmo se ele já passou por ali.
+            onShow(shownAt === point.at && replayDay !== day ? null : point, day);
+          };
           const extra = loading ? null : extraDoDia(ponto, day, summary ? (summary.insight.inProgress ? null : summary.insight.overtimeMinutes) : null, today());
           const color = COMPARE_COLORS[index % COMPARE_COLORS.length];
           return (
@@ -435,6 +444,17 @@ export function ComparePanel({ selection, loading, days, pairs, missing, hidden,
                 </button>
                 <p className="compare-day__title">
                   <strong>{formatDay(day)}</strong>
+                  {summary ? (
+                    <button
+                      type="button"
+                      className={`day-replay ${replayDay === day ? "is-on" : ""}`}
+                      onClick={() => onReplay(day)}
+                      aria-label={`${replayDay === day && replaying ? "Pausar" : "Reproduzir"} o percurso de ${formatDay(day)}`}
+                      title={replayDay === day && replaying ? "Pausar" : "Reproduzir o percurso"}
+                    >
+                      {replayDay === day && replaying ? <Pause size={13} aria-hidden="true" /> : <Play size={13} aria-hidden="true" />}
+                    </button>
+                  ) : null}
                   <DayChecklistButton
                     key={`${selection.plate}-${day}`}
                     load={loading ? "loading" : checklists.of(day)}
@@ -459,10 +479,7 @@ export function ComparePanel({ selection, loading, days, pairs, missing, hidden,
                                   aria-pressed={shownAt === point.at}
                                   aria-label={`Mostrar no mapa: ${point.label}`}
                                   title="Mostrar no mapa onde o veículo estava"
-                                  onClick={() => {
-                                    if (off) onToggleDay(day);
-                                    onShow(shownAt === point.at ? null : point);
-                                  }}
+                                  onClick={() => show(point)}
                                 >
                                   {point.time}
                                 </button>
@@ -499,10 +516,7 @@ export function ComparePanel({ selection, loading, days, pairs, missing, hidden,
                               type="button"
                               aria-pressed={shownAt === stop.at}
                               title="Mostrar no mapa"
-                              onClick={() => {
-                                if (off) onToggleDay(day);
-                                onShow(shownAt === stop.at ? null : stop);
-                              }}
+                              onClick={() => show(stop)}
                             >
                               <strong>{stop.time} às {stop.until}</strong>
                               <span>{stop.kind === "meal" ? "almoço" : "ficou"} {hours(stop.minutes)}</span>

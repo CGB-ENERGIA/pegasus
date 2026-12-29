@@ -60,7 +60,7 @@ interface OperationsMapProps {
   /** Deslocamentos do almoço: linhas tracejadas âmbar sob os marcadores. */
   lunchTrips?: Coordinate[][];
   /** Comparação de dias: um traçado por dia, cada um na sua cor. `key` muda quando a escolha muda. */
-  compare?: { key: string; days: CompareLayer[] } | null;
+  compare?: { key: string; days: CompareLayer[]; /** Um dia só, com o carro refazendo o `playbackRoute`. */ replay?: boolean } | null;
   /** Clique numa parada da comparação: o dia e o começo dela. */
   onCompareStop?: (day: string, at: number) => void;
   /** Clique num ponto do percurso, para a reprodução ir até ele. */
@@ -746,7 +746,8 @@ async function installOperationalLayers(map: Map, surface: () => MapSurface) {
       paint: {
         "line-color": ["get", "color"],
         "line-width": 3,
-        "line-opacity": 0.95,
+        // Na reprodução, o dia inteiro fica ao fundo e o trecho já feito acende por cima.
+        "line-opacity": ["case", ["==", ["get", "replay"], true], 0.38, 0.95],
         "line-offset": (index - (COMPARE_SLOTS - 1) / 2) * 3.6
       },
       layout: { "line-cap": "round", "line-join": "round" }
@@ -906,7 +907,7 @@ async function installOperationalLayers(map: Map, surface: () => MapSurface) {
     type: "line",
     source: "route-played",
     paint: {
-      "line-color": "#61c3d0",
+      "line-color": ["coalesce", ["get", "color"], "#61c3d0"],
       "line-width": 7,
       "line-opacity": 0.22,
       "line-blur": 1
@@ -918,7 +919,7 @@ async function installOperationalLayers(map: Map, surface: () => MapSurface) {
     type: "line",
     source: "route-played",
     paint: {
-      "line-color": "#61c3d0",
+      "line-color": ["coalesce", ["get", "color"], "#61c3d0"],
       "line-width": 3.5,
       "line-opacity": 0.9
     },
@@ -2148,8 +2149,9 @@ export function OperationsMap({
       window.removeEventListener("resize", resize);
       map.remove();
       mapRef.current = null;
-      // O próximo mapa enquadra a frota de novo.
+      // O próximo mapa enquadra a frota, ou os dias comparados, de novo.
       fittedAllRef.current = false;
+      lastCompareFit.current = null;
       lastExternalFit.current = undefined;
     };
   }, []);
@@ -2579,7 +2581,8 @@ export function OperationsMap({
       features: days.flatMap((layer, index) =>
         continuousTraceFeatures(layer.route).map((feature) => ({
           ...feature,
-          properties: { i: index % COMPARE_SLOTS, color: layer.color, day: layer.day }
+          // Um dia só não precisa da faixa dele: fica no meio, sobre a estrada.
+          properties: { i: days.length === 1 ? COMPARE_SLOTS / 2 : index % COMPARE_SLOTS, color: layer.color, day: layer.day, replay: Boolean(compare?.replay) }
         }))
       )
     });
@@ -2613,7 +2616,9 @@ export function OperationsMap({
     const bounds = coords.reduce((result, coordinate) => result.extend(coordinate), new LngLatBounds(coords[0], coords[0]));
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const wide = window.innerWidth > 900;
-    map.fitBounds(bounds, { padding: { top: 90, bottom: 60, left: 60, right: wide ? 400 : 60 }, maxZoom: 13, duration: reducedMotion ? 0 : 600 });
+    // O percurso inteiro já cabe: ir até o carro agora só interromperia este enquadramento.
+    framedAt.current = performance.now();
+    map.fitBounds(bounds, { padding: { top: 90, bottom: compare.replay ? 100 : 60, left: 60, right: wide ? 400 : 60 }, maxZoom: 13, duration: reducedMotion ? 0 : 600 });
     userMovedMap.current = true;
   }, [compare, compareKey, layersEpoch]);
   useEffect(() => {
@@ -2790,16 +2795,18 @@ export function OperationsMap({
       if (!map.getSource("route-played")) return;
 
       const selected = vehicles.find((vehicle) => vehicle.id === selectedId) ?? null;
+      // Na comparação não há veículo escolhido: o carro que anda é o do dia em reprodução.
+      const compared = !selected && compare?.replay && playbackRoute.length >= 2 ? compare.days[0] ?? null : null;
       const activeRoute =
-        selected && playbackRoute.length >= 2 ? playbackRoute : selected?.route ?? [];
+        (selected || compared) && playbackRoute.length >= 2 ? playbackRoute : selected?.route ?? [];
       const activeStops =
         selected && playbackStops.length ? playbackStops : selected?.stops ?? [];
 
       const scrubbing = progress > 0.02 && progress < 0.98;
-      const showCursor = Boolean(selected) && (playing || replaying || scrubbing);
+      const showCursor = Boolean(selected || compared) && (playing || replaying || scrubbing);
       const visibleStops = selected ? meaningfulStops(activeStops, 12) : [];
       const idleDay = Boolean(selected && !vehicleMoved(selected));
-      const mappedRoute = selected ? readableRoute(activeRoute) : [];
+      const mappedRoute = selected || compared ? readableRoute(activeRoute) : [];
 
       const playbackRouteForCursor = mappedRoute.length >= 2 ? mappedRoute : activeRoute;
       const cursor = pointAtPlayback(playbackRouteForCursor, progress);
@@ -2821,7 +2828,7 @@ export function OperationsMap({
       // O trecho reproduzido segue o mesmo traçado visível do veículo.
       (map.getSource("route-played") as GeoJSONSource | undefined)?.setData({
         type: "FeatureCollection",
-        features: showCursor ? continuousTraceFeatures(playedPoints) : []
+        features: showCursor ? continuousTraceFeatures(playedPoints).map((feature) => (compared ? { ...feature, properties: { ...feature.properties, color: compared.color } } : feature)) : []
       });
 
       (map.getSource("journey") as GeoJSONSource | undefined)?.setData({
@@ -2969,7 +2976,8 @@ export function OperationsMap({
     playbackRoute,
     playbackStops,
     selectedId,
-    vehicles
+    vehicles,
+    compare
   ]);
 
   return (
