@@ -1,4 +1,4 @@
-import type { Coordinate, PlannedWork, StopPoint } from "../types";
+import type { Coordinate, PlannedWork, StopPoint, WorkshopOrder } from "../types";
 import { distanceMeters } from "./fuel";
 import { workReachMeters } from "./plan-areas";
 import { distanceToRouteMeters } from "./plan-deviation";
@@ -21,6 +21,8 @@ export type VisitState =
   /** A obra não tem local confiável no SGPO. */
   | "unplaced"
   | "noVehicle"
+  /** O carro estava na oficina: é a razão de não ter ido. */
+  | "workshop"
   /** Hoje: ainda não chegou à obra. */
   | "pending";
 
@@ -67,7 +69,16 @@ function placeOf(work: PlannedWork): Place | null {
 const present = (stop: StopPoint) =>
   stop.kind === "stop" && !stop.anchor && !stop.brief && !stop.rest && !stop.support && !stop.baseName && stop.durationMinutes >= VISIT_MIN;
 
-export function visitsOf(works: readonly PlannedWork[], { vehicle, trace, open }: { vehicle: boolean; trace: VisitTrace | null; open: boolean }): WorkVisit[] {
+interface VisitContext {
+  vehicle: boolean;
+  trace: VisitTrace | null;
+  /** Hoje, com o dia ainda correndo. */
+  open: boolean;
+  /** A OS que tirou o carro do serviço no dia, se houve. */
+  workshop?: WorkshopOrder | null;
+}
+
+export function visitsOf(works: readonly PlannedWork[], { vehicle, trace, open, workshop = null }: VisitContext): WorkVisit[] {
   const stops = (trace?.stops ?? []).filter(present).sort((a, b) => a.timestamp - b.timestamp);
   const longest = stops.reduce<StopPoint | null>((best, stop) => (!best || stop.durationMinutes > best.durationMinutes ? stop : best), null);
   const claimed = new Map<StopPoint, number>();
@@ -77,7 +88,7 @@ export function visitsOf(works: readonly PlannedWork[], { vehicle, trace, open }
     const place = placeOf(work);
     if (!place) return { ...base, state: "unplaced" as const };
     if (!vehicle) return { ...base, state: "noVehicle" as const };
-    if (!trace) return { ...base, state: open ? ("pending" as const) : ("noTrace" as const) };
+    if (!trace) return { ...base, state: workshop ? ("workshop" as const) : open ? ("pending" as const) : ("noTrace" as const) };
 
     const reach = workReachMeters(work, place.latitude, place.longitude);
     const inside = (point: Place) => distanceMeters(place.latitude, place.longitude, point.latitude, point.longitude) <= reach;
@@ -98,6 +109,7 @@ export function visitsOf(works: readonly PlannedWork[], { vehicle, trace, open }
     const nearest = distanceToRouteMeters(trace.route, place.latitude, place.longitude);
     const nearestM = nearest === null ? null : Math.round(nearest);
     const where = longest && { latitude: longest.latitude, longitude: longest.longitude, minutes: longest.durationMinutes };
+    if (workshop) return { ...base, state: "workshop" as const, nearestM };
     if (open) return { ...base, state: "pending" as const, nearestM };
     if (!trace.moved) return { ...base, state: "idle" as const, nearestM };
     if (nearestM === null) return { ...base, state: "noTrace" as const };

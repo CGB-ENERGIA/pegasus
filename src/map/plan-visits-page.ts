@@ -1,6 +1,7 @@
 import type { PlanVisitRow } from "../../server/plan-visits";
 import type { VisitState } from "./plan-visit";
-import { hours } from "./repetition-page";
+import { hours, moment } from "./repetition-page";
+import { workshopReason } from "./workshop";
 
 /** O que a página Programado x Realizado calcula a partir das linhas do servidor: filtros, resumo e textos. */
 
@@ -8,6 +9,7 @@ import { hours } from "./repetition-page";
 export const RESULTS = [
   { id: "away", label: "Não foi à obra" },
   { id: "passed", label: "Passou sem parar" },
+  { id: "workshop", label: "Carro na oficina" },
   { id: "parked", label: "Carro sem percurso" },
   { id: "pending", label: "Ainda não chegou" },
   { id: "visited", label: "Foi à obra" },
@@ -16,7 +18,7 @@ export const RESULTS = [
 export type ResultId = (typeof RESULTS)[number]["id"];
 
 const RESULT_OF: Record<VisitState, ResultId> = {
-  visited: "visited", passed: "passed", away: "away", idle: "parked", noTrace: "parked", pending: "pending", unplaced: "unknown", noVehicle: "unknown"
+  visited: "visited", passed: "passed", away: "away", workshop: "workshop", idle: "parked", noTrace: "parked", pending: "pending", unplaced: "unknown", noVehicle: "unknown"
 };
 export const resultOf = (state: VisitState) => RESULT_OF[state];
 export const resultLabel = (state: VisitState) => RESULTS.find((result) => result.id === RESULT_OF[state])!.label;
@@ -63,7 +65,7 @@ export interface VisitSummary {
 const isDone = (status: string) => /CONCLUIDA/i.test(status);
 
 export function summaryOf(rows: readonly PlanVisitRow[]): VisitSummary {
-  const results: Record<ResultId, number> = { away: 0, passed: 0, parked: 0, pending: 0, visited: 0, unknown: 0 };
+  const results: Record<ResultId, number> = { away: 0, passed: 0, workshop: 0, parked: 0, pending: 0, visited: 0, unknown: 0 };
   for (const row of rows) results[RESULT_OF[row.state]] += 1;
   return {
     total: rows.length,
@@ -91,6 +93,13 @@ export function detailOf(row: PlanVisitRow): string {
       if (!where) return near;
       const place = where.label ? (where.label.startsWith("a ") ? where.label : `em ${where.label}`) : "em outro lugar";
       return `${near} Ficou mais tempo ${place}, ${hours(where.minutes)}.`.trim();
+    }
+    case "workshop": {
+      if (!row.workshop) return "";
+      const { from, to, forecast } = row.workshop;
+      const when = (at: number) => { const { date, time } = moment(at); return date === `${row.day.slice(8, 10)}/${row.day.slice(5, 7)}` ? `às ${time}` : `em ${date} às ${time}`; };
+      const until = to !== null ? `, saiu ${when(to)}` : forecast !== null ? `, previsão ${when(forecast).replace(/^(às|em) /, "")}` : "";
+      return `${workshopReason(row.workshop)}. Entrou ${when(from)}${until}.`;
     }
     case "idle":
       return "O carro não rodou neste dia.";

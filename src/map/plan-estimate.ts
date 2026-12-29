@@ -57,7 +57,7 @@ export function estimateLocations(given: PlannedWork[], stops: readonly StopPoin
   if (!given.some(isLostEme)) return given;
   const works = given.map(onPoints);
   if (!works.some(needsEstimate)) return works;
-  const parked = stops.filter((stop) => stop.kind === "stop" && !stop.anchor && !stop.brief && stop.durationMinutes > 0 && !stop.rest && !stop.meal && !stop.support && !stop.baseName);
+  const parked = stops.filter((stop) => stop.kind === "stop" && !stop.anchor && !stop.brief && stop.durationMinutes > 0 && !stop.rest && !stop.meal && !stop.support && !stop.baseName && !stop.workshop);
   const beside = (stop: StopPoint) => Boolean(stop.isFuelStop || stop.isHotelStop);
   const targets = works.map((work) => ({ work, open: needsEstimate(work), at: placeOf(work) ?? placeCenter(work.city), city: placeCenter(work.city) }));
   const chosen = new Map<number, Spot>();

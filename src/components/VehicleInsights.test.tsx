@@ -10,7 +10,7 @@ const workday = (minutes: number, end: number | null) => ({ start: H(8), end, mi
 const insight = (minutes: number, end: number | null = H(18)) => insightOfDay({ day, stops: [], workday: workday(minutes, end), distanceKm: 140.3 });
 
 test("o cartão do veículo tem o (i) do resumo, que abre uma janela", () => {
-  const html = renderToStaticMarkup(<VehicleInsights plate="RZR5J07" prefix="MA-BCB-O005M" name="" day={day} km={140.3} stops={[]} workday={null} loading={false} />);
+  const html = renderToStaticMarkup(<VehicleInsights plate="RZR5J07" prefix="MA-BCB-O005M" name="" day={day} km={140.3} stops={[]} route={[]} workday={null} loading={false} />);
   expect(html).toContain('aria-label="Resumo da operação"');
   expect(html).toContain('aria-haspopup="dialog"');
   expect(html).not.toContain("insights-modal");

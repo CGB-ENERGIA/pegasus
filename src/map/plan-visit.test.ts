@@ -97,3 +97,19 @@ describe("hoje", () => {
 test("folga lançada como obra não entra", () => {
   expect(visitsOf([work({ note: "FOLGA (DSR)" }), work({ id: 2 })], { vehicle: true, trace: null, open: false }).map((visit) => visit.work.id)).toEqual([2]);
 });
+
+describe("carro na oficina", () => {
+  const order = { os: "1", kind: "corretiva" as const, reason: "Motor", from: at("08:00"), to: null, forecast: null, place: null, status: null };
+  const away = trace([point("08:00", 50)], []);
+  const state = (given: VisitTrace | null, open = false) => visitsOf([work()], { vehicle: true, trace: given, open, workshop: order })[0].state;
+
+  test("explica não ter ido, carro parado, sem percurso e o que ainda não chegou", () => {
+    expect([state(away), state(null), state({ ...away, moved: false }), state(away, true)]).toEqual(["workshop", "workshop", "workshop", "workshop"]);
+  });
+  test("quem foi à obra foi, mesmo com OS no dia", () => {
+    expect(state(trace([point("08:00", 0)], [stop("08:00", 60, 0)]))).toBe("visited");
+  });
+  test("a obra sem local continua sem como conferir", () => {
+    expect(visitsOf([work({ suspect: true })], { vehicle: true, trace: away, open: false, workshop: order })[0].state).toBe("unplaced");
+  });
+});

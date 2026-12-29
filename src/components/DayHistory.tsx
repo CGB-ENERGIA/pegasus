@@ -15,6 +15,7 @@ const TONES: Record<HistoryTone, { label: string; color: string }> = {
   moving: { label: "rodando", color: "#61c3d0" },
   onPlan: { label: "na programação", color: "#8fd14f" },
   offPlan: { label: "fora da programação", color: "#ef7a45" },
+  workshop: { label: "na oficina", color: "#5f8fe8" },
   field: { label: "em campo", color: "#f2c94c" },
   base: { label: "na base", color: "#9b8cf0" },
   fuel: { label: "em postos", color: "#79b889" },

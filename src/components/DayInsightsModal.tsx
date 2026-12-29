@@ -7,6 +7,7 @@ import { MIN_STOP_MINUTES, OVERTIME_TOLERANCE_MIN, scheduleRows, totalInsights, 
 import { pontoDoDia, pontoNoTotal, type PontoDiaEstado } from "../map/ponto-real";
 import { formatWorkdayDuration } from "../map/workday";
 import { Segmented } from "./controls";
+import { CareSection } from "./VehicleCare";
 import { PeopleOvertime } from "./PeopleOvertime";
 import { today } from "./usePonto";
 import "./day-insights.css";
@@ -20,7 +21,7 @@ const percent = (part: number, whole: number) => (whole > 0 ? `${Math.round((par
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
 /** Mesmas cores da rosca "Tempo do dia". */
-const SLICE_COLORS = { moving: "#61c3d0", field: "#f2c94c", fuel: "#79b889", support: "#8aa4b8", base: "#9b8cf0", hotel: "#c9a46a" } as const;
+const SLICE_COLORS = { moving: "#61c3d0", field: "#f2c94c", fuel: "#79b889", support: "#8aa4b8", workshop: "#5f8fe8", base: "#9b8cf0", hotel: "#c9a46a" } as const;
 
 /** Texto do ponto num dia; null quando não há o que mostrar. */
 function pontoText(state: PontoDiaEstado): string | null {
@@ -116,6 +117,7 @@ export function DayInsightsModal({ plate, prefix, ponto, pontoLoading, label, so
     { id: "field", name: "Em serviço (campo)", minutes: total.fieldMinutes, color: SLICE_COLORS.field },
     { id: "fuel", name: "Em postos", minutes: total.fuelMinutes, color: SLICE_COLORS.fuel },
     { id: "support", name: "Ponto de apoio", minutes: total.supportMinutes, color: SLICE_COLORS.support },
+    { id: "workshop", name: "Na oficina", minutes: total.workshopMinutes, color: SLICE_COLORS.workshop },
     { id: "base", name: "Na base", minutes: total.baseMinutes, color: SLICE_COLORS.base },
     { id: "hotel", name: "No hotel", minutes: total.hotelMinutes, color: SLICE_COLORS.hotel }
   ];
@@ -148,6 +150,7 @@ export function DayInsightsModal({ plate, prefix, ponto, pontoLoading, label, so
                 <h3>Hora extra por pessoa</h3>
                 <PeopleOvertime prefix={prefix} days={sortedDays} />
               </section>
+              <CareSection plate={plate} />
             </>
           ) : (
             <>
@@ -294,6 +297,8 @@ export function DayInsightsModal({ plate, prefix, ponto, pontoLoading, label, so
                 </ul>
                 {total.lunchMinutes > 0 ? <p className="insights-aside">Almoço fora da jornada: {hm(total.lunchMinutes)}.</p> : null}
               </section>
+
+              <CareSection plate={plate} />
 
               <section aria-label="Como calculamos" className="insights-how">
                 <h3>Como calculamos</h3>

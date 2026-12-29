@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ArrowDown, ChevronDown, Clock, Eye, EyeOff, Info, X } from "lucide-react";
-import type { Coordinate, FuelStation, Hotel, StopPoint } from "../types";
+import type { Coordinate, FuelStation, Hotel, StopPoint, WorkshopOrder } from "../types";
 import { annotateStopsWithBases } from "../map/bases";
 import { compareDays, type ComparedDay, type DaySummary, type DayTrace, type PairSummary } from "../map/day-compare";
 import { stopsTitle, type MomentPoint } from "../map/day-moments";
@@ -10,6 +10,7 @@ import { annotateStopsWithFuel } from "../map/fuel";
 import { annotateStopsWithHotels } from "../map/hotels";
 import { ruleTrace, type RawDay } from "../map/rule-trace";
 import { formatWorkdayDuration, markWorkday } from "../map/workday";
+import { annotateStopsWithWorkshop } from "../map/workshop";
 import { plateKey } from "../map/checklist";
 import { CHOICES_KEY, MIN_KM_OPTIONS, hours, readChoices, type RepetitionChoices } from "../map/repetition-page";
 import { DayChecklistButton, useChecklistDays } from "./Checklist";
@@ -48,7 +49,7 @@ const km = (value: number) => `${value.toLocaleString("pt-BR", { maximumFraction
 // ---------------------------------------------------------------------------------------------
 
 /** `sleeps`: onde o veículo costuma dormir, pelo histórico. */
-type LoadedDay = RawDay & { sleeps?: Place[] };
+type LoadedDay = RawDay & { sleeps?: Place[]; workshop?: WorkshopOrder[] };
 
 /** Carrega os dias escolhidos da mesma equipe e confere, pela regra da Repetição de região, se voltou à base e ao mesmo local. */
 export function useDayCompare(selection: CompareSelection | null, hotels: Hotel[], stations: FuelStation[]) {
@@ -67,10 +68,10 @@ export function useDayCompare(selection: CompareSelection | null, hotels: Hotel[
         try {
           const response = await fetch(`/api/vehicle-day?imei=${encodeURIComponent(plateKey(selection.plate))}&day=${day}&sleeps=1`);
           if (!response.ok) return null;
-          const payload = (await response.json()) as { day?: string; route?: Coordinate[]; stops?: StopPoint[]; distanceKm?: number; sleeps?: Place[] };
+          const payload = (await response.json()) as { day?: string; route?: Coordinate[]; stops?: StopPoint[]; distanceKm?: number; sleeps?: Place[]; workshop?: WorkshopOrder[] };
           // O servidor devolve o último dia quando o pedido não existe: só vale o dia pedido.
           if (payload.day && payload.day !== day) return null;
-          return { day, route: payload.route ?? [], stops: payload.stops ?? [], distanceKm: payload.distanceKm ?? 0, sleeps: payload.sleeps };
+          return { day, route: payload.route ?? [], stops: payload.stops ?? [], distanceKm: payload.distanceKm ?? 0, sleeps: payload.sleeps, workshop: payload.workshop };
         } catch {
           return null;
         }
@@ -93,7 +94,7 @@ export function useDayCompare(selection: CompareSelection | null, hotels: Hotel[
       if (!raw) continue;
       const annotated = annotateStopsWithBases(annotateStopsWithHotels(annotateStopsWithFuel(raw.stops, stations), hotels), selection.base);
       const { workday, stops } = markWorkday(annotated, { day: raw.day, now: Date.now(), moved: raw.route.length > 1, route: raw.route });
-      traces.push({ day: raw.day, route: raw.route, stops, workday, distanceKm: raw.distanceKm });
+      traces.push({ day: raw.day, route: raw.route, stops: annotateStopsWithWorkshop(stops, raw.workshop, Date.now()), workday, distanceKm: raw.distanceKm, workshop: raw.workshop });
     }
     for (const day of selection.days) if (!traces.some((trace) => trace.day === day) || !traces.find((trace) => trace.day === day)!.route.length) missing.push(day);
     const moved = loaded.days.filter((raw): raw is LoadedDay => raw !== null && raw.route.length > 1);

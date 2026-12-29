@@ -1,6 +1,7 @@
 import type { Vehicle } from "../types";
 import { nearestBase } from "./bases";
 import { vehicleMoved } from "./movement";
+import { activeOrder } from "./workshop";
 
 /** Alerta piscando ao lado do veículo sem comunicação no mapa. */
 
@@ -44,11 +45,13 @@ const startOfBrtDay = (now: number) => Math.floor((now - BRT_OFFSET) / DAY) * DA
  * (aparelho dormindo no pátio), ou só tem sinal de outro dia (visão de histórico), não pisca, senão o mapa fica cheio de alertas.
  */
 export const hasLostSignal = (
-  vehicle: Pick<Vehicle, "status" | "distanceTodayKm" | "movingMinutes" | "route" | "lastUpdate" | "latitude" | "longitude">,
+  vehicle: Pick<Vehicle, "status" | "distanceTodayKm" | "movingMinutes" | "route" | "lastUpdate" | "latitude" | "longitude" | "workshop">,
   now: number = Date.now()
 ) =>
   vehicle.status === "offline" &&
   vehicleMoved(vehicle) &&
   vehicle.lastUpdate >= startOfBrtDay(now) &&
   now - vehicle.lastUpdate >= LOST_SIGNAL_MIN_MINUTES * 60_000 &&
-  !nearestBase(vehicle.latitude, vehicle.longitude);
+  !nearestBase(vehicle.latitude, vehicle.longitude) &&
+  // Na oficina, a bateria desligada é o normal.
+  !activeOrder(vehicle.workshop, now);

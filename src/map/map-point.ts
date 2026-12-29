@@ -2,6 +2,7 @@ import type { Coordinate, StopPoint } from "../types";
 import { stopPeriod } from "./history-timeline";
 import { placeName } from "./place-name";
 import { formatWorkdayDuration } from "./workday";
+import { workshopReason } from "./workshop";
 
 /** O que o mapa conta de um ponto do percurso quando se clica nele. */
 export interface PointCard {
@@ -24,6 +25,7 @@ function kindOf(stop: StopPoint): string {
   if (stop.kind === "jump") return `Salto de GPS${stop.jumpMeters ? ` · ${distance(stop.jumpMeters)}` : ""}`;
   if (stop.kind === "start") return "Início";
   if (stop.kind === "end") return stop.lastSignal ? "Último sinal" : "Fim";
+  if (stop.workshop && !stop.meal) return "Oficina";
   if (stop.rest) return "Descanso";
   if (stop.meal) return "Almoço";
   if (stop.support) return "Ponto de apoio";
@@ -53,6 +55,11 @@ export function pointCard(stop: StopPoint, route: readonly Coordinate[], options
     lines.push(stopPeriod(stop, timeZone) ?? `${day.format(stop.timestamp)} · ${clock.format(stop.timestamp)}`);
     const minutes = stop.rest ? (stop.stayMinutes ?? stop.durationMinutes) : stop.durationMinutes;
     if (stop.kind === "stop" && !stop.anchor && minutes > 0) lines.push(`Ficou ${duration(minutes)}${stop.rest ? ", fora da jornada" : stop.meal ? ", descontado da jornada" : ""}`);
+    if (stop.workshop && !stop.meal) {
+      lines.push(workshopReason(stop.workshop));
+      const where = [stop.workshop.base ?? stop.workshop.place, stop.workshop.os && `OS ${stop.workshop.os}`].filter(Boolean).join(" · ");
+      if (where) lines.push(where);
+    }
     if (stop.isFuelStop && stop.fuelLiters && stop.fuelLiters > 0) lines.push(`Abasteceu ${stop.fuelLiters.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} L`);
     if (stop.plan && !stop.meal && !stop.rest) lines.push(`A ${distance(stop.plan.distanceM)} da obra${stop.plan.inside ? "" : " mais próxima"}`);
   }
