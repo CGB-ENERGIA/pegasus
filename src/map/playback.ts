@@ -200,6 +200,18 @@ export function routeUntilPlayback(route: Coordinate[], progress: number): Coord
   return kept;
 }
 
+/** O percurso só entre dois momentos da reprodução. */
+export function routeBetween(route: Coordinate[], from: number, to: number): Coordinate[] {
+  const until = routeUntilPlayback(route, to);
+  if (from <= 0) return until;
+  const start = to > from ? locate(route, from) : null;
+  if (!start) return [];
+  const { latitude, longitude, timestamp, speed } = start.pose;
+  // Quem começa no fim exato de um trecho já está no ponto seguinte: ele não entra duas vezes.
+  const rest = until.slice(start.legIndex + (start.local > 1 - 1e-6 ? 2 : 1));
+  return [{ latitude, longitude, timestamp, speed }, ...rest];
+}
+
 /** Converte um horário do relatório no progresso visual da reprodução. */
 export function progressAtTimestamp(route: Coordinate[], timestamp: number) {
   if (route.length < 2) return 1;

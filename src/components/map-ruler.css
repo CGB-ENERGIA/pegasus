@@ -121,6 +121,22 @@
   font-variant-numeric: tabular-nums;
 }
 
+.map-ruler__time {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 0;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.map-ruler__time svg {
+  flex: none;
+  color: var(--accent-text);
+}
+
 .map-ruler small,
 .map-ruler__hint {
   display: block;
@@ -156,8 +172,17 @@
   font-variant-numeric: tabular-nums;
 }
 
-.map-ruler li span {
+.map-ruler li span,
+.map-ruler li em {
   color: var(--chalk-muted);
+  font-style: normal;
+}
+
+.map-ruler li span { flex: 1; }
+
+.map-ruler li em {
+  min-width: 46px;
+  text-align: right;
 }
 
 .map-ruler footer {

@@ -22,7 +22,7 @@ const endOf = (stop: StopPoint) => stop.timestamp + stop.durationMinutes * MIN;
 const inPlace = (name: string | null) => (name ? ` ${/^a \d/.test(name) ? "" : "em "}${name}` : "");
 
 /** Aqui toda parada tem nome, também as que a lista de serviço deixa de fora: posto, hotel, apoio, oficina. */
-function nameOf(stop: StopPoint): string {
+export function stopName(stop: StopPoint): string {
   if (stop.meal) return "Almoço";
   if (stop.workshop) return stop.workshop.base ? `Oficina, ${stop.workshop.base}` : "Oficina";
   if (stop.baseName) return stop.baseName;
@@ -47,7 +47,7 @@ export function replayMoment({ day, route, stops }: Trace, progress: number, pla
   // Um segundo de folga: a conta do progresso não volta exata ao horário.
   const stop = stops.filter((item) => item.kind === "stop" && item.timestamp <= now + 1000 && endOf(item) >= now).sort((a, b) => b.timestamp - a.timestamp)[0];
   if (stop) {
-    const name = nameOf(stop);
+    const name = stopName(stop);
     const where = stop.baseName || stop.workshop?.base ? null : place(stop);
     // A parada que passa do fim do percurso não tem saída conhecida.
     const until = endOf(stop) <= shown[shown.length - 1].timestamp ? ` até ${clockOf(day, endOf(stop))}` : "";

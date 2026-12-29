@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { progressAtStop, pointAtPlayback, progressAtTimestamp, readableRoute } from "./playback";
+import { progressAtStop, pointAtPlayback, progressAtTimestamp, readableRoute, routeBetween, routeUntilPlayback } from "./playback";
 import type { Coordinate } from "../types";
 
 const route: Coordinate[] = [
@@ -56,4 +56,13 @@ test("parada continua no horário da chegada quando o carro já está nela", () 
 test("sem registro perto do ponto, vale o horário", () => {
   const route = [gps(-10, -45.2), gps(0, -45.1), gps(70, -45.05)];
   expect(progressAtStop(route, mark("stop", 0, -46))).toBe(progressAtTimestamp(route, T0));
+});
+
+test("só o pedaço do percurso entre dois momentos", () => {
+  const line = [0, 0.1, 0.2, 0.3, 0.4].map((step, index) => ({ latitude: -4 - step, longitude: -44, timestamp: index * 600_000, speed: 40 }));
+  const lat = (from: number, to: number) => routeBetween(line, from, to).map((point) => Number(point.latitude.toFixed(3)));
+  expect(lat(0.375, 0.625)).toEqual([-4.15, -4.2, -4.25]);
+  expect(lat(0.5, 1)).toEqual([-4.2, -4.3, -4.4]);
+  expect(routeBetween(line, 0, 0.6)).toEqual(routeUntilPlayback(line, 0.6));
+  expect(routeBetween(line, 0.6, 0.4)).toEqual([]);
 });
