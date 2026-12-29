@@ -38,6 +38,14 @@ export interface ChecklistPeriodSources {
 /** Menos que isto é manobra no pátio ou o GPS oscilando. */
 const RAN_KM = 1;
 
+export const vehicleIdentity = (vehicle: Vehicle) => ({
+  prefix: vehicle.team?.prefix || vehicle.name.split(" · ")[1] || vehicle.name,
+  supervisor: vehicle.team?.supervisor ?? "",
+  base: (vehicle.team?.base ?? "").trim().toUpperCase(),
+  type: vehicle.vehicleType ?? "",
+  field: isFieldVehicle(vehicle)
+});
+
 export async function checklistPeriod(count: number, sources: ChecklistPeriodSources, now = Date.now()): Promise<ChecklistPeriod> {
   const today = new Date(now - 3 * 3600_000).toISOString().slice(0, 10);
   const closed = (await sources.days()).filter((day) => day < today).slice(-count);
@@ -62,11 +70,7 @@ export async function checklistPeriod(count: number, sources: ChecklistPeriodSou
       rows.set(plate, {
         // O cadastro do dia mais novo vale para a linha inteira.
         plate,
-        prefix: vehicle.team?.prefix || vehicle.name.split(" · ")[1] || vehicle.name,
-        supervisor: vehicle.team?.supervisor ?? "",
-        base: (vehicle.team?.base ?? "").trim().toUpperCase(),
-        type: vehicle.vehicleType ?? "",
-        field: isFieldVehicle(vehicle),
+        ...vehicleIdentity(vehicle),
         cells: { ...rows.get(plate)?.cells, [day]: { km: vehicle.distanceTodayKm, mark: mark && mark.status !== "justified" ? { ...mark, operator: "" } : mark } }
       });
     }

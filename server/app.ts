@@ -26,6 +26,7 @@ import { pendingHistoryDays, speedingAlertsForDay, SPEED_LIMIT_KMH } from "./his
 import { fetchEquipeDias, fetchPontoPessoas } from "./gerenciador";
 import { pontoDaEquipe } from "./ponto-equipe";
 import { checklistPeriod } from "./checklist-period";
+import { checklistRepairs } from "./checklist-repairs";
 import { InvalidOrientation, addOrientation, importOrientations, listOrientations, removeOrientation } from "./orientations";
 import { loadPlannedWithoutVehicle } from "./plan-pending";
 import { planVisits } from "./plan-visits";
@@ -407,6 +408,23 @@ export async function handle(request: Request): Promise<Response | null> {
       return json({ configured: true, ...period });
     } catch (error) {
       return failure(error, "Não foi possível juntar os checklists do período.");
+    }
+  }
+  // Idas à oficina por defeito, com o que os checklists dos 3 dias antes diziam.
+  if (pathname === "/api/checklists/oficina" && request.method === "GET") {
+    if (!checklistSource.configured()) return json({ repairs: [], failed: 0 });
+    try {
+      return json(
+        await checklistRepairs(Number(url.searchParams.get("days")) === 14 ? 14 : 7, {
+          days: getRouteAvailableDays,
+          fleet: () => getPreferredDashboard().then((dashboard) => dashboard.vehicles, () => []),
+          orders: () => workshopSource.orders(),
+          checklists: (day) => checklistSource.day(day),
+          problem: (id) => checklistSource.problem(id)
+        })
+      );
+    } catch (error) {
+      return failure(error, "Não foi possível cruzar a oficina com os checklists.");
     }
   }
   if (pathname === "/api/checklists/detalhe" && request.method === "GET") {

@@ -69,6 +69,138 @@
   border-radius: var(--control-radius);
 }
 
+/* A oficina numa linha: abre a janela com a lista. */
+.checklists__repairs {
+  display: flex;
+  max-width: 100%;
+  gap: 6px;
+  align-items: center;
+  margin-top: 8px;
+  padding: 4px 0;
+  color: var(--chalk-muted);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.45;
+  text-align: left;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.checklists__repairs strong {
+  color: var(--chalk);
+}
+
+.checklists__repairs svg {
+  flex: none;
+  color: var(--accent-text);
+}
+
+.checklists__repairs:hover span {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.checklists__repairs:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.checklist-modal__panel.checklist-repairs {
+  width: min(760px, 100%);
+}
+
+.checklist-repairs header p {
+  max-width: 78ch;
+  line-height: 1.45;
+}
+
+.checklist-repairs__group h3 {
+  margin: 0 0 4px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.checklist-repairs__group h3 span {
+  margin-left: 4px;
+  color: var(--chalk-muted);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.checklist-repairs__group ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.checklist-repairs__group li {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr) auto;
+  gap: 4px 16px;
+  align-items: start;
+  padding: 9px 0;
+  font-size: 13px;
+  line-height: 1.4;
+  border-top: 1px solid var(--asphalt-700);
+}
+
+.checklist-repairs__group strong,
+.checklist-repairs__group small,
+.checklist-repairs__group q {
+  display: block;
+}
+
+.checklist-repairs__group small {
+  color: var(--chalk-muted);
+  font-size: 12px;
+}
+
+.checklist-repairs__group q {
+  margin-top: 3px;
+  quotes: "“" "”";
+  overflow-wrap: anywhere;
+}
+
+.checklist-repairs__group button {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 10px;
+  color: var(--chalk);
+  font: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  background: transparent;
+  border: 1px solid var(--control-line);
+  border-radius: var(--control-radius);
+  cursor: pointer;
+}
+
+.checklist-repairs__group button:hover {
+  border-color: var(--border-hover);
+}
+
+@media (max-width: 640px) {
+  .checklists__repairs {
+    min-height: 44px;
+  }
+
+  .checklist-repairs__group li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .checklist-repairs__group li > div:nth-child(2) {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+
+  .checklist-repairs__group button {
+    min-height: 44px;
+  }
+}
+
 @container visits (max-width: 819px) {
   /* A explicação usa a largura da linha: presa ao botão, ela sairia da tela. */
   .checklists .checklists__cell {

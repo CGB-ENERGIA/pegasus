@@ -1,6 +1,6 @@
 /** Situação do checklist de uma placa num dia. Placa fora do mapa = não fez e não tem justificativa. `at` é o último envio; `firstAt`, o primeiro. */
 export type ChecklistMark =
-  | { status: "ok" | "nc" | "blocking"; id: string; at: number; firstAt: number; operator: string; nc: number; blocking: number; count: number }
+  | { status: "ok" | "nc" | "blocking"; id: string; at: number; firstAt: number; operator: string; nc: number; blocking: number; count: number; /** Os outros envios do dia, quando houve mais de um. */ earlier?: Array<{ id: string; at: number; nc: number }> }
   | { status: "justified"; reason: string };
 
 export interface ChecklistDay {

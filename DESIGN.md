@@ -334,6 +334,7 @@ Two jobs, two pages with the same header (`src/components/alerts/`). **Alertas**
 
 - **Page** (`ChecklistsPage`, `src/map/checklist-page.ts`, `server/checklist-period.ts`): it opens on who is running today without a checklist; "Quem repete" is a grid of teams by day, worst first, with the same button of "Comparar dias" in each cell. Structure and marks come from `plan-visits.css`: the two pages must read alike.
 - **Only who ran 1 km or more is charged.** A justification of "não rodou" that the GPS denies counts as missing, here, on the card and in "Comparar dias" (`deniesRunning`).
+- **Workshop line** (`ChecklistRepairsLine`, `src/map/checklist-repairs.ts`, `server/checklist-repairs.ts`): one line under the summary, for the whole period, and the list in a window. It counts corrective visits with a checklist sent in the 3 days before the entry; "Revisão" is planned and stays out. Three groups, in the order of what can be fixed first: a problem written in the text with everything marked as conforming, no warning, item marked. The text never blames the driver: a defect may appear after the inspection. If a day or a text cannot be read, the visit leaves the count.
 - **Never accuse without an answer:** a day in which the fleet system failed leaves the page and is named; a vehicle with no real plate in the tracker (`isPlate`) is listed apart. A car with nothing in the whole period says to check its registration in CGB Frota.
 
 ## Programado x Realizado

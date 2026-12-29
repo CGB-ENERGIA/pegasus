@@ -199,7 +199,7 @@ function Item({ item }: { item: ChecklistAnswer }) {
   );
 }
 
-function ChecklistModal({ id, plate, onClose }: { id: string; plate: string; onClose: () => void }) {
+export function ChecklistModal({ id, plate, onClose }: { id: string; plate: string; onClose: () => void }) {
   const [detail, setDetail] = useState<ChecklistDetail | null>(null);
   const [error, setError] = useState("");
   const closeRef = useRef<HTMLButtonElement>(null);

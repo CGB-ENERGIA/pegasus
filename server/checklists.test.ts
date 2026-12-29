@@ -114,3 +114,21 @@ test("o detalhe vem da função de detalhe; checklist que não existe devolve nu
   expect(await source.detail("33333333-3333-3333-3333-333333333333")).toBeNull();
   expect(bodies[0]).toEqual(["https://exemplo.supabase.co/rest/v1/rpc/pegasus_checklist_detalhe", { p_token: "segredo-de-teste", p_id: "11111111-1111-1111-1111-111111111111" }]);
 });
+
+test("com mais de um envio no dia, os anteriores ficam guardados com hora e não conformidades", () => {
+  const late = row("SOX2G09", { id: "b", created_at: "2026-12-17T16:00:00+00:00" });
+  const early = row("SOX2G09", { id: "a", nc_count: 1 });
+  const earlier = [{ id: "a", at: Date.parse("2026-12-17T09:59:00+00:00"), nc: 1 }];
+  expect(day([late, early]).SOX2G09).toMatchObject({ id: "b", earlier });
+  expect(day([early, late]).SOX2G09).toMatchObject({ id: "b", earlier });
+});
+
+test("o texto do problema é lido uma vez por checklist", async () => {
+  let calls = 0;
+  const source = createChecklistSource(() => env, async () => (calls++, Response.json({ id: "x", problemas: "NENHUM", descricao_problema: "FREIO BAIXO" })));
+  expect(await source.problem("x")).toBe("Freio baixo");
+  expect(await source.problem("x")).toBe("Freio baixo");
+  expect(calls).toBe(1);
+  const broken = createChecklistSource(() => env, async () => new Response("{}", { status: 500 }));
+  expect(broken.problem("x")).rejects.toThrow();
+});
