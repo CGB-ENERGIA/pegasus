@@ -1,0 +1,392 @@
+.visits {
+  container: visits / inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding-bottom: 12px;
+}
+
+.alerts-page.is-visits .alerts-page-header {
+  margin-bottom: 10px;
+}
+
+.visits .gate-loader {
+  min-height: 300px;
+}
+
+/* ---------- Filtros ---------- */
+
+.visits__controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: end;
+}
+
+.visits__select {
+  min-width: 0;
+}
+
+.visits__search {
+  flex: 1 1 220px;
+  max-width: 340px;
+}
+
+.visits__state {
+  margin: 8px 0;
+  color: var(--chalk-muted);
+  font-size: 13px;
+}
+
+.visits__clear {
+  padding: 0;
+  color: var(--accent-text);
+  font: inherit;
+  font-weight: 650;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+/* ---------- Dias ---------- */
+
+.visits__days {
+  display: grid;
+  grid-auto-columns: minmax(84px, 1fr);
+  grid-auto-flow: column;
+  gap: 5px;
+  padding-bottom: 4px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.visits__days button,
+.visits__results button {
+  color: var(--chalk);
+  font: inherit;
+  text-align: left;
+  background: transparent;
+  border: 1px solid var(--asphalt-700);
+  border-radius: var(--control-radius);
+  cursor: pointer;
+}
+
+.visits__days button {
+  display: grid;
+  gap: 1px;
+  align-content: start;
+  min-height: 56px;
+  padding: 7px 8px 9px;
+  white-space: nowrap;
+}
+
+.visits__days span {
+  color: var(--chalk-muted);
+  font-size: 12px;
+}
+
+.visits__days strong {
+  font-size: 13px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.visits__days i {
+  height: 4px;
+  margin-top: 5px;
+  background: rgb(var(--ink-rgb) / 0.12);
+}
+
+.visits__days b {
+  display: block;
+  height: 100%;
+  background: var(--field-green);
+}
+
+.visits__days button:hover,
+.visits__results button:hover {
+  border-color: var(--border-hover);
+}
+
+.visits__days button[aria-pressed="true"],
+.visits__results button[aria-pressed="true"] {
+  color: var(--selected-text);
+  background: var(--selected-bg);
+  border-color: var(--selected-line);
+}
+
+.visits__days button[aria-pressed="true"] span {
+  color: inherit;
+}
+
+/* ---------- Resumo ---------- */
+
+.visits__summary {
+  padding: 11px 0;
+  border-block: 1px solid var(--asphalt-700);
+}
+
+.visits__summary p {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.visits__summary strong {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.visits__summary .visits__note {
+  max-width: 88ch;
+  margin-top: 4px;
+  color: var(--chalk-muted);
+  font-size: 13px;
+}
+
+.visits__note b {
+  color: var(--chalk);
+}
+
+.visits__results {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.visits__results button {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+
+.visits__results strong {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* O losango repete em forma e cor o que o texto diz: cheio foi, vazado não foi. */
+.visits__mark {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.visits__mark i {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  background: transparent;
+  border: 2px solid var(--chalk-faint);
+  transform: rotate(45deg);
+}
+
+.visits__mark.is-visited i {
+  background: var(--field-green);
+  border-color: var(--field-green);
+}
+
+.visits__mark.is-away i {
+  border-color: var(--works-red);
+}
+
+.visits__mark.is-passed i {
+  border-color: color-mix(in srgb, #d99a00 62%, var(--chalk));
+}
+
+/* ---------- Lista ---------- */
+
+.visits__table {
+  min-width: 0;
+}
+
+.visits table {
+  width: 100%;
+  font-size: 13px;
+  line-height: 1.4;
+  border-collapse: collapse;
+}
+
+.visits thead th {
+  padding: 0 10px 7px;
+  color: var(--chalk-muted);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.visits tbody th,
+.visits td {
+  padding: 9px 10px;
+  font-weight: 500;
+  text-align: left;
+  vertical-align: top;
+  border-top: 1px solid var(--asphalt-700);
+}
+
+.visits tbody tr:hover {
+  background: rgb(var(--ink-rgb) / 0.035);
+}
+
+.visits td small,
+.visits tbody th small {
+  display: block;
+  color: var(--chalk-muted);
+  font-size: 12px;
+  font-weight: 450;
+  overflow-wrap: anywhere;
+}
+
+.visits__team strong {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* Outra linha da mesma equipe: o nome recua e a divisa fica só nas outras colunas. */
+.visits tr.is-same .visits__team {
+  border-top-color: transparent;
+}
+
+.visits tr.is-same .visits__team > * {
+  opacity: 0;
+}
+
+.visits__result {
+  max-width: 340px;
+}
+
+.visits__day,
+.visits__time {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.visits__status {
+  white-space: nowrap;
+}
+
+.visits__none {
+  color: var(--chalk-faint);
+}
+
+.visits .visits__map {
+  width: 1%;
+  padding-right: 0;
+  text-align: right;
+}
+
+.visits__map .compact-button {
+  width: 32px;
+  min-height: 32px;
+  padding: 0;
+}
+
+/* Sem largura para a tabela: cada obra vira um bloco. */
+@container visits (max-width: 819px) {
+  .visits thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .visits table,
+  .visits tbody {
+    display: block;
+  }
+
+  .visits tbody tr {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 0.8fr)) minmax(0, 1.3fr);
+    gap: 7px 8px;
+    padding: 12px 0;
+    border-top: 1px solid var(--asphalt-700);
+  }
+
+  .visits tbody th,
+  .visits td {
+    padding: 0;
+    border: 0;
+  }
+
+  .visits tr.is-same .visits__team > * {
+    opacity: 1;
+  }
+
+  .visits__team,
+  .visits__work,
+  .visits__result {
+    grid-column: 1 / -1;
+    max-width: none;
+  }
+
+  .visits__team {
+    padding-right: 52px !important;
+  }
+
+  .visits__day {
+    grid-column: 1 / -1;
+  }
+
+  .visits__day small {
+    display: inline !important;
+    margin-left: 6px;
+  }
+
+  .visits__time::before,
+  .visits__status::before {
+    display: block;
+    color: var(--chalk-muted);
+    font-size: 12px;
+    content: attr(data-label);
+  }
+
+  .visits__status {
+    white-space: normal;
+  }
+
+  .visits .visits__map {
+    position: absolute;
+    top: 10px;
+    right: 0;
+    width: auto;
+  }
+
+  .visits__map .compact-button {
+    width: 44px;
+    min-height: 44px;
+  }
+}
+
+@container visits (max-width: 600px) {
+  .visits__controls {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .visits__controls > .segmented button {
+    flex: 1;
+  }
+
+  .visits__search {
+    max-width: none;
+  }
+
+  .visits .visits__select select {
+    width: 100%;
+    max-width: none;
+  }
+
+  .visits__results button {
+    min-height: 44px;
+  }
+}

@@ -6,6 +6,7 @@ import {
   Bell,
   BusFront,
   ChevronDown,
+  ClipboardCheck,
   ChevronRight,
   ChevronLeft,
   ChevronUp,
@@ -108,6 +109,7 @@ import { TeamsUpload } from "./components/TeamsUpload";
 import { FleetUpload } from "./components/FleetUpload";
 import { TeamTree } from "./components/TeamTree";
 import { ChecklistButton, ChecklistDot, useChecklistDay } from "./components/Checklist";
+import { PlanVisits } from "./components/PlanVisits";
 import { RepetitionRanking } from "./components/RepetitionRanking";
 import {
   CompareModal,
@@ -305,7 +307,7 @@ export default function App() {
   const [analyticsOpen, setAnalyticsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [activeSection, setActiveSection] = useState<
-    "operacao" | "equipes" | "controle" | "historico" | "analises" | "alertas" | "configuracoes"
+    "operacao" | "equipes" | "controle" | "historico" | "analises" | "alertas" | "programado" | "configuracoes"
   >(initialView.page);
 
   const [alertsView, setAlertsView] = useState<AlertsInsightView>(initialView.alertsView);
@@ -404,7 +406,7 @@ export default function App() {
       compare,
       // Em tela estreita o menu fecha sozinho a cada navegação: isso não é escolha, então não sobrescreve a do usuário.
       sidebarOpen: isCompact ? initialView.sidebarOpen : sidebarOpen,
-      page: activeSection === "controle" || activeSection === "alertas" ? activeSection : "operacao",
+      page: activeSection === "controle" || activeSection === "alertas" || activeSection === "programado" ? activeSection : "operacao",
       alertsView,
       analysisScope,
       analysisFrom,
@@ -1325,11 +1327,11 @@ export default function App() {
   };
 
   const goToSection = (
-    section: "operacao" | "equipes" | "controle" | "historico" | "analises" | "alertas" | "configuracoes"
+    section: "operacao" | "equipes" | "controle" | "historico" | "analises" | "alertas" | "programado" | "configuracoes"
   ) => {
     setActiveSection(section);
     closeSecondaryPanels();
-    if (section === "operacao" || section === "alertas" || section === "controle") {
+    if (section === "operacao" || section === "alertas" || section === "controle" || section === "programado") {
       setMapMaximized(false);
     } else if (section === "equipes") {
       setTeamPanelOpen(true);
@@ -2010,6 +2012,15 @@ export default function App() {
     setAskedId(vehicle.id);
     selectVehicle(vehicle.id);
   };
+  /** Da página Programado x Realizado: o dia de hoje é o mapa ao vivo, não o histórico. */
+  const openVisitOnMap = (plate: string, day: string) => {
+    const today = new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
+    if (day !== today) return openEventTrace("", plate, day);
+    const vehicle = findTraceVehicle("", plate);
+    if (!vehicle) return;
+    if (selectedDay !== null) switchMapDay(null);
+    openAlertOnMap(vehicle.id);
+  };
 
   return (
     <div
@@ -2077,6 +2088,14 @@ export default function App() {
           >
             <GitCompareArrows size={19} />
             <span>Repetição de região</span>
+          </button>
+          <button
+            type="button"
+            className={`nav-item ${activeSection === "programado" ? "active" : ""}`}
+            onClick={() => goToSection("programado")}
+          >
+            <ClipboardCheck size={19} />
+            <span>Programado x Realizado</span>
           </button>
         </nav>
         <div className="sidebar-bottom">
@@ -2212,6 +2231,14 @@ export default function App() {
 
         {activeSection === "controle" ? (
           <TeamControlPage onSaved={() => void loadDashboard(true)} />
+        ) : activeSection === "programado" ? (
+          <section className="alerts-page is-visits" aria-label="Programado x Realizado">
+            <div className="alerts-page-header">
+              <h2>Programado x Realizado</h2>
+              <p>Cada obra do SGPO e o que o percurso do carro mostra: se a equipe foi, a que horas chegou e quanto tempo ficou.</p>
+            </div>
+            <PlanVisits onTrace={openVisitOnMap} />
+          </section>
         ) : activeSection === "alertas" ? (
           alertsView === "repeticao" ? (
             <section className="alerts-page is-repetition" aria-label="Repetição de região">

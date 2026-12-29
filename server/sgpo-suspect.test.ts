@@ -44,8 +44,16 @@ test("o mesmo ponto errado repetido em várias equipes conta uma vez só na refe
   expect(suspectChecker([...santaInes, ...repetidas])(repetidas[0])).toBe(true);
 });
 
-test("município com poucos locais conhecidos não dá para julgar", () => {
-  expect(suspectChecker([santaInes[0], santaInes[1], caxias])(caxias)).toBe(false);
+test("com poucos locais conhecidos, vale a distância até a cidade", () => {
+  const longe = item(-4.972807, -43.1079705, "BELA VISTA");
+  const perto = item(-3.73, -45.28, "BELA VISTA");
+  const check = suspectChecker([longe, perto]);
+  expect([check(longe), check(perto)]).toEqual([true, false]);
+});
+
+test("com poucos locais e cidade fora da lista não dá para julgar", () => {
+  const longe = item(-4.972807, -43.1079705, "SATUBINHA");
+  expect(suspectChecker([longe])(longe)).toBe(false);
 });
 
 test("sem município ou sem coordenada não é suspeita", () => {

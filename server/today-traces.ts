@@ -57,6 +57,18 @@ export async function saveTraces(cache: TodayCache, batch: Record<string, Packed
   cache.files = files.filter((file) => !removed.includes(file));
 }
 
+/** Leitura em que cada arquivo é buscado uma vez só, mesmo pedido por vários ao mesmo tempo. */
+export function onceEach(io: TraceIo): TraceIo {
+  const files = new Map<string, Promise<unknown>>();
+  return {
+    ...io,
+    get: <T>(key: string) => {
+      if (!files.has(key)) files.set(key, io.get<T>(key));
+      return files.get(key) as Promise<T | null>;
+    }
+  };
+}
+
 /** Percurso guardado de hoje, ou null se não há. */
 export async function readTrace(cache: TodayCache, imei: string, io: TraceIo, now: number) {
   const ref = cache.vehicles[imei]?.trace;

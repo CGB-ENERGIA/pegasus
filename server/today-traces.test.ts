@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { TodayCache } from "./today-movement";
-import { packRoute, readTrace, saveTraces, unpackRoute, type TraceIo } from "./today-traces";
+import { onceEach, packRoute, readTrace, saveTraces, unpackRoute, type TraceIo } from "./today-traces";
 
 const now = Date.parse("2026-12-16T18:00:00-03:00");
 const min = 60_000;
@@ -78,4 +78,11 @@ test("se a gravação falhar, o percurso anterior continua valendo", async () =>
   const broken: TraceIo = { ...io, put: async () => { throw new Error("fora do ar"); } };
   await saveTraces(cache, { a: packRoute(route.slice(1)) }, broken, now + min);
   expect((await readTrace(cache, "a", io, now))?.route).toEqual(route);
+});
+
+test("o mesmo lote pedido por vários veículos é lido uma vez", async () => {
+  let reads = 0;
+  const io = onceEach({ get: async <T,>() => { reads += 1; return { ok: true } as T; }, put: async () => undefined, del: async () => undefined });
+  expect(await Promise.all([io.get("a"), io.get("a"), io.get("b")])).toHaveLength(3);
+  expect(reads).toBe(2);
 });
