@@ -310,6 +310,13 @@ Two jobs, two tabs (`src/components/alerts/`). **Alertas do dia** is a worklist;
 - **Team filter**: the groups of the "Equipes e veículos" panel (group, GOMAN process, base) plus the base select, in the page header, for both tabs. Lists, index numbers, totals and exports all follow it (`src/map/team-scope.ts`); totals are redone from `perVehicle`, never from the fleet sum. Motos sit in their own group, so GERE here counts the same vehicles as in the panel. The bell ignores the team filter.
 - **Loading, failed and empty are three different states.** Never show zeros while the day is still loading, nor live zeros for what only exists when the day closes.
 
+## Controle de equipes
+
+- **Pendências** (`src/map/team-pending.ts`, `server/plan-pending.ts`) sit above the table as filters with counts: no management, planned without a car, one prefix on two cars, incomplete registration. Each one is fixed where it is shown; a pending item with zero leaves the row.
+- **No management** is fixed per coordinator, all cars at once and in a single write (`saveManyChanges`). What the registration already answers is filled in by `fillGerencia` and never asked: the same coordinator with one management elsewhere, or a coordinator who is a manager. Two managements for one coordinator are never guessed.
+- **One prefix on two cars** shows the last tracker signal of each: it is what tells the old car from the current one.
+- Choosing a car for a planned team opens the usual editor with the prefix already changed; nothing is saved without the person confirming.
+
 ## Checklists
 
 - **Page** (`ChecklistsPage`, `src/map/checklist-page.ts`, `server/checklist-period.ts`): it opens on who is running today without a checklist; "Quem repete" is a grid of teams by day, worst first, with the same button of "Comparar dias" in each cell. Structure and marks come from `plan-visits.css`: the two pages must read alike.

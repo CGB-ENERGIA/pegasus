@@ -19,6 +19,8 @@ export interface ControlRow {
   /** O que viria das planilhas, sem as edições. */
   original: FieldValues;
   edited: Field[];
+  /** Último sinal do rastreador; null quando o carro não tem rastreador ligado. */
+  lastSeen: number | null;
 }
 
 const KEY = "teams/ajustes.json";
@@ -108,16 +110,20 @@ export function buildRows(dashboard: DashboardData, overrides: Overrides): Contr
       plate,
       values: { ...original, ...edit },
       original,
-      edited: FIELDS.filter((field) => edit[field] !== undefined)
+      edited: FIELDS.filter((field) => edit[field] !== undefined),
+      lastSeen: vehicle.lastUpdate || null
     });
   }
   return [...rows.values()].sort((a, b) => (a.values.prefixo || "\uffff").localeCompare(b.values.prefixo || "\uffff", "pt-BR", { numeric: true }));
 }
 
 /** Grava os campos enviados de uma placa. `null` desfaz o campo (volta a valer a planilha). */
-export async function saveChanges(rawPlate: string, changes: Changes, deps: { store?: Store } = {}): Promise<Overrides> {
-  const plate = plateKey(rawPlate);
-  if (!plate) throw new Error("Informe a placa do veículo.");
+export const saveChanges = (rawPlate: string, changes: Changes, deps: { store?: Store } = {}) => saveManyChanges([rawPlate], changes, deps);
+
+/** O mesmo em várias placas, numa gravação só: ou vale para todas, ou para nenhuma. */
+export async function saveManyChanges(rawPlates: readonly string[], changes: Changes, deps: { store?: Store } = {}): Promise<Overrides> {
+  const plates = [...new Set(rawPlates.map(plateKey))];
+  if (!plates.length || plates.includes("")) throw new Error("Informe a placa do veículo.");
   for (const [field, value] of Object.entries(changes)) {
     if (!(FIELDS as readonly string[]).includes(field)) throw new Error(`Campo desconhecido: ${field}.`);
     if (value !== null && typeof value !== "string") throw new Error(`Valor inválido em ${field}.`);
@@ -125,13 +131,15 @@ export async function saveChanges(rawPlate: string, changes: Changes, deps: { st
   }
   const store = deps.store ?? defaultStore;
   const overrides = await read(store);
-  const next: Partial<FieldValues> = { ...overrides[plate] };
-  for (const [field, value] of Object.entries(changes) as Array<[Field, string | null]>) {
-    if (value === null) delete next[field];
-    else next[field] = value.trim().toLocaleUpperCase("pt-BR");
+  for (const plate of plates) {
+    const next: Partial<FieldValues> = { ...overrides[plate] };
+    for (const [field, value] of Object.entries(changes) as Array<[Field, string | null]>) {
+      if (value === null) delete next[field];
+      else next[field] = value.trim().toLocaleUpperCase("pt-BR");
+    }
+    if (Object.keys(next).length) overrides[plate] = next;
+    else delete overrides[plate];
   }
-  if (Object.keys(next).length) overrides[plate] = next;
-  else delete overrides[plate];
   await store.putBytes(KEY, new TextEncoder().encode(JSON.stringify({ updatedAt: Date.now(), overrides })), "application/json");
   if (!deps.store) cache = { overrides, checkedAt: Date.now() };
   return overrides;

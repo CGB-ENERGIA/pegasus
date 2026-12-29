@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { DashboardData, Vehicle, VehicleTeam } from "../src/types";
 import type { Store } from "./storage";
-import { applyOverrides, buildRows, loadOverrides, saveChanges, type Overrides } from "./team-overrides";
+import { applyOverrides, buildRows, loadOverrides, saveChanges, saveManyChanges, type Overrides } from "./team-overrides";
 
 const team = (over: Partial<VehicleTeam> = {}): VehicleTeam => ({
   prefix: "MA-BCB-O001M", name: "MA-BCB-O001M", responsavel: "RAIMUNDO", supervisor: "RAIMUNDO ALMEIDA",
@@ -77,4 +77,19 @@ test("campo desconhecido, valor grande demais ou placa vazia são recusados", as
   expect(saveChanges("SNQ1J62", { senha: "x" } as never, { store })).rejects.toThrow(/senha/);
   expect(saveChanges("SNQ1J62", { supervisor: "x".repeat(200) }, { store })).rejects.toThrow(/120/);
   expect(saveChanges("  ", { supervisor: "x" }, { store })).rejects.toThrow(/placa/i);
+});
+
+test("a mesma mudança em várias placas é gravada de uma vez, sem mexer no resto", async () => {
+  const store = memoryStore();
+  await saveChanges("AAA1A11", { base: "STI" }, { store });
+  const out = await saveManyChanges(["AAA1A11", "bbb-2b22"], { gerencia: "jamerson" }, { store });
+  expect(out).toEqual({ AAA1A11: { base: "STI", gerencia: "JAMERSON" }, BBB2B22: { gerencia: "JAMERSON" } });
+  expect(await loadOverrides({ store })).toEqual(out);
+});
+
+test("uma placa inválida no lote não grava nenhuma", async () => {
+  const store = memoryStore();
+  await expect(saveManyChanges(["AAA1A11", ""], { gerencia: "X" }, { store })).rejects.toThrow("placa");
+  await expect(saveManyChanges([], { gerencia: "X" }, { store })).rejects.toThrow("placa");
+  expect(await loadOverrides({ store })).toEqual({});
 });
