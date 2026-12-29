@@ -18,7 +18,7 @@ import { applyMapTheme, paintThemeFor } from "../map/map-theme";
 import type { Theme } from "../theme/theme";
 import { distanceMeters } from "../map/fuel";
 import { vehicleMoved } from "../map/movement";
-import { pointAtPlayback, readableRoute, routeUntilPlayback } from "../map/playback";
+import { pointAtPlayback, readableRoute, routeBetween } from "../map/playback";
 import { pickedStops, pointCard } from "../map/map-point";
 import { baseMarkers, baseStopDots, nearestBase, type Base } from "../map/bases";
 import { circle, planFeatures, planSwirls } from "../map/plan-areas";
@@ -31,7 +31,7 @@ export interface CompareLayer {
   color: string;
   route: Coordinate[];
   /** `at`, `title` e `detail` só nas paradas: são o que o balão mostra e o que o clique devolve. */
-  points: Array<{ latitude: number; longitude: number; kind: "wake" | "bed" | "stop" | "meal"; label: string; at?: number; title?: string; detail?: string }>;
+  points: Array<{ latitude: number; longitude: number; kind: "wake" | "bed" | "stop" | "meal" | "mark"; label: string; at?: number; title?: string; detail?: string }>;
 }
 
 interface OperationsMapProps {
@@ -60,7 +60,7 @@ interface OperationsMapProps {
   /** Deslocamentos do almoço: linhas tracejadas âmbar sob os marcadores. */
   lunchTrips?: Coordinate[][];
   /** Comparação de dias: um traçado por dia, cada um na sua cor. `key` muda quando a escolha muda. */
-  compare?: { key: string; days: CompareLayer[]; /** Um dia só, com o carro refazendo o `playbackRoute`. */ replay?: boolean } | null;
+  compare?: { key: string; days: CompareLayer[]; /** Um dia só, com o carro refazendo o `playbackRoute`. */ replay?: boolean; /** Trecho marcado na reprodução, de 0 a 1: o resto do dia quase some. */ cut?: readonly [number, number] | null } | null;
   /** Clique numa parada da comparação: o dia e o começo dela. */
   onCompareStop?: (day: string, at: number) => void;
   /** Clique num ponto do percurso, para a reprodução ir até ele. */
@@ -747,7 +747,7 @@ async function installOperationalLayers(map: Map, surface: () => MapSurface) {
         "line-color": ["get", "color"],
         "line-width": 3,
         // Na reprodução, o dia inteiro fica ao fundo e o trecho já feito acende por cima.
-        "line-opacity": ["case", ["==", ["get", "replay"], true], 0.38, 0.95],
+        "line-opacity": ["coalesce", ["get", "opacity"], 0.95],
         "line-offset": (index - (COMPARE_SLOTS - 1) / 2) * 3.6
       },
       layout: { "line-cap": "round", "line-join": "round" }
@@ -785,7 +785,7 @@ async function installOperationalLayers(map: Map, surface: () => MapSurface) {
     id: "compare-ends",
     type: "circle",
     source: "compare-points",
-    filter: ["in", ["get", "kind"], ["literal", ["wake", "bed"]]],
+    filter: ["in", ["get", "kind"], ["literal", ["wake", "bed", "mark"]]],
     paint: {
       "circle-radius": ["match", ["get", "kind"], "bed", 8, 6],
       "circle-color": ["match", ["get", "kind"], "bed", ["get", "color"], "#121010"],
@@ -2576,13 +2576,16 @@ export function OperationsMap({
     const points = map?.getSource("compare-points") as GeoJSONSource | undefined;
     if (!map || !lines || !points) return;
     const days = compare?.days ?? [];
+    const cut = compare?.cut;
     lines.setData({
       type: "FeatureCollection",
-      features: days.flatMap((layer, index) =>
-        continuousTraceFeatures(layer.route).map((feature) => ({
+      features: days.flatMap((layer, index) => [
+        ...continuousTraceFeatures(layer.route).map((feature) => ({ feature, opacity: !compare?.replay ? 0.95 : cut ? 0.12 : 0.38 })),
+        ...(cut ? continuousTraceFeatures(routeBetween(readableRoute(layer.route), ...cut)).map((feature) => ({ feature, opacity: 0.38 })) : [])
+      ].map(({ feature, opacity }) => ({
           ...feature,
           // Um dia só não precisa da faixa dele: fica no meio, sobre a estrada.
-          properties: { i: days.length === 1 ? COMPARE_SLOTS / 2 : index % COMPARE_SLOTS, color: layer.color, day: layer.day, replay: Boolean(compare?.replay) }
+          properties: { i: days.length === 1 ? COMPARE_SLOTS / 2 : index % COMPARE_SLOTS, color: layer.color, day: layer.day, opacity }
         }))
       )
     });
@@ -2607,7 +2610,7 @@ export function OperationsMap({
     const map = mapRef.current;
     if (!map || !compareKey || lastCompareFit.current === compareKey || !compare) return;
     const coords = compare.days.flatMap((layer) =>
-      layer.route
+      (compare.cut ? routeBetween(readableRoute(layer.route), ...compare.cut) : layer.route)
         .filter((point) => validCoordinate(point.latitude, point.longitude))
         .map((point) => [point.longitude, point.latitude] as [number, number])
     );
@@ -2618,7 +2621,7 @@ export function OperationsMap({
     const wide = window.innerWidth > 900;
     // O percurso inteiro já cabe: ir até o carro agora só interromperia este enquadramento.
     framedAt.current = performance.now();
-    map.fitBounds(bounds, { padding: { top: 90, bottom: compare.replay ? 100 : 60, left: 60, right: wide ? 400 : 60 }, maxZoom: 13, duration: reducedMotion ? 0 : 600 });
+    map.fitBounds(bounds, { padding: { top: 90, bottom: !compare.replay ? 60 : compare.cut && wide ? Math.min(280, map.getContainer().clientHeight * 0.45) : 120, left: 60, right: wide ? 400 : 60 }, maxZoom: 13, duration: reducedMotion ? 0 : 600 });
     userMovedMap.current = true;
   }, [compare, compareKey, layersEpoch]);
   useEffect(() => {
@@ -2818,7 +2821,7 @@ export function OperationsMap({
         if (performance.now() - framedAt.current > 1500 && validCoordinate(cursor.latitude, cursor.longitude) && !map.getBounds().contains(place)) map.panTo(place);
       }
 
-      const playedPoints = routeUntilPlayback(mappedRoute, progress).filter((point) =>
+      const playedPoints = routeBetween(mappedRoute, compared && compare?.cut && progress >= compare.cut[0] ? compare.cut[0] : 0, progress).filter((point) =>
         validCoordinate(point.latitude, point.longitude)
       );
       const played = playedPoints.map(

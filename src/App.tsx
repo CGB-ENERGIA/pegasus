@@ -78,6 +78,7 @@ import { PlaybackPoints, ScrubMarks } from "./components/PlaybackPoints";
 import { ReplayBar } from "./components/ReplayBar";
 import { useReplay } from "./components/useReplay";
 import { replayMarks, replayMoment, replayProgress } from "./map/day-replay";
+import { sectionOf } from "./map/replay-section";
 import { VehicleInsights } from "./components/VehicleInsights";
 import { DayHistory } from "./components/DayHistory";
 import { IDLE_TRACE, loadTrace, traceNotice, type DayTrace, type TraceState } from "./map/trace-load";
@@ -100,7 +101,7 @@ import { CounterPills } from "./components/operation/CounterPills";
 import { MapLegend } from "./components/operation/MapLegend";
 import { countStates } from "./map/vehicle-groups";
 import { SideMenu, type RankingSection } from "./components/operation/SideMenu";
-import { progressAtStop, readableRoute } from "./map/playback";
+import { pointAtPlayback, progressAtStop, readableRoute } from "./map/playback";
 import { annotateStopsWithHotels } from "./map/hotels";
 import type { BasemapId } from "./map/basemaps";
 import {
@@ -504,22 +505,45 @@ export default function App() {
   const replayTrace = useMemo(() => compareData.traces.find((trace) => trace.day === replayDay) ?? null, [compareData.traces, replayDay]);
   const replayBarMarks = useMemo(() => (replayTrace ? replayMarks(replayTrace) : []), [replayTrace]);
   const replayHolds = useMemo(() => replayBarMarks.map((mark) => mark.at), [replayBarMarks]);
-  const replay = useReplay(replayTrace?.route ?? NO_ROUTE, replayHolds);
+  // Trecho marcado na barra: uma marca espera a outra; com as duas, a reprodução fica só entre elas.
+  const [replayFlags, setReplayFlags] = useState<number[]>([]);
+  const replayCut = useMemo(() => (replayFlags.length === 2 ? ([Math.min(...replayFlags), Math.max(...replayFlags)] as const) : null), [replayFlags]);
+  const replaySection = useMemo(() => (replayTrace && replayCut ? sectionOf(replayTrace, ...replayCut) : null), [replayCut, replayTrace]);
+  // O mapa enquadra o trecho quando ele é marcado ou limpo, não a cada arrasto da marca.
+  const [cutFit, setCutFit] = useState(0);
+  const markReplay = (flags: number[]) => {
+    setReplayFlags(flags);
+    if (flags.length !== 1) setCutFit((count) => count + 1);
+  };
+  const replay = useReplay(replayTrace?.route ?? NO_ROUTE, replayHolds, replayCut);
   const replayNow = useMemo(() => (replayTrace ? replayMoment(replayTrace, replay.progress) : null), [replay.progress, replayTrace]);
   const endReplay = () => {
     replay.pause();
     setReplayDay(null);
+    setReplayFlags([]);
   };
+  const compareLayersShown = useMemo(() => {
+    if (!compare) return [];
+    const layers = compareLayers(compare.days, compareData.traces, compareData.days, replayDay ? new Set(compare.days.filter((day) => day !== replayDay)) : compareHidden.hidden);
+    if (!replayTrace || !replayFlags.length) return layers;
+    const shown = readableRoute(replayTrace.route);
+    const flags = [...replayFlags].sort((a, b) => a - b).flatMap((at, index) => {
+      const pose = pointAtPlayback(shown, at);
+      return pose ? [{ latitude: pose.latitude, longitude: pose.longitude, kind: "mark" as const, label: "AB"[index] }] : [];
+    });
+    return layers.map((layer) => ({ ...layer, points: [...layer.points, ...flags] }));
+  }, [compare, compareData.days, compareData.traces, compareHidden.hidden, replayDay, replayFlags, replayTrace]);
   const compareMap = useMemo(
     () =>
       compare
         ? {
-            key: `${compare.plate}|${compare.days.join(",")}|${compareData.loading ? "load" : "ok"}|${compareFit}|${replayDay ?? ""}`,
-            days: compareLayers(compare.days, compareData.traces, compareData.days, replayDay ? new Set(compare.days.filter((day) => day !== replayDay)) : compareHidden.hidden),
-            replay: replayDay !== null
+            key: `${compare.plate}|${compare.days.join(",")}|${compareData.loading ? "load" : "ok"}|${compareFit}|${replayDay ?? ""}|${cutFit}`,
+            days: compareLayersShown,
+            replay: replayDay !== null,
+            cut: replayCut
           }
         : null,
-    [compare, compareData.days, compareData.loading, compareData.traces, compareFit, compareHidden.hidden, replayDay]
+    [compare, compareData.loading, compareFit, compareLayersShown, cutFit, replayCut, replayDay]
   );
   useEffect(() => {
     let cancelled = false;
@@ -1976,11 +2000,13 @@ export default function App() {
     setFocusWorkId(null);
     setFocusPoint(null);
     setReplayDay(null);
+    setReplayFlags([]);
   }, [compare, selectedId]);
   const startReplay = (day: string) => {
     if (day === replayDay) return replay.toggle();
     setFocusPoint(null);
     setReplayDay(day);
+    setReplayFlags([]);
     replay.start();
   };
   const showMoment = (point: MomentPoint | null, day?: string) => {
@@ -2532,6 +2558,17 @@ export default function App() {
                 onToggle={replay.toggle}
                 onSeek={(at) => {
                   replay.pause();
+                  replay.seek(at);
+                }}
+                flags={replayFlags}
+                section={replaySection}
+                onFlags={(flags) => {
+                  replay.pause();
+                  markReplay(flags);
+                }}
+                onDragFlag={(flags, at) => {
+                  replay.pause();
+                  setReplayFlags(flags);
                   replay.seek(at);
                 }}
                 onClose={endReplay}

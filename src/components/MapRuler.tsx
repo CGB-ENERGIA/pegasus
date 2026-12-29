@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import maplibregl, { type GeoJSONSource, type Map } from "maplibre-gl";
-import { Ruler, Trash2, Undo2, X } from "lucide-react";
+import { Clock, Ruler, Trash2, Undo2, X } from "lucide-react";
 import { formatDistance, letterOf, measure, type DistanceUnit } from "../map/measure";
+import { durationText, tripTime } from "../map/trip-time";
 import "./map-ruler.css";
 
 type Pin = { id: number; latitude: number; longitude: number };
@@ -163,6 +164,7 @@ export function MapRuler({ map, layersEpoch, mark }: { map: Map; layersEpoch: nu
 
   if (!pins.length) return null;
   const { segments, totalMeters } = measure(pins);
+  const time = tripTime(segments.map((segment) => segment.meters));
 
   return (
     <section className="map-ruler" aria-label="Régua de distância">
@@ -189,11 +191,23 @@ export function MapRuler({ map, layersEpoch, mark }: { map: Map; layersEpoch: nu
                 <li key={segment.from}>
                   <span>{segment.from} → {segment.to}</span>
                   <b>{formatDistance(segment.meters, unit)}</b>
+                  <em>{durationText(tripTime([segment.meters])!.typical)}</em>
                 </li>
               ))}
             </ul>
           )}
           <small>Em linha reta{segments.length > 1 ? ", somando os trechos" : " de A até B"}.</small>
+          {time ? (
+            <>
+              <p className="map-ruler__time">
+                <Clock size={17} aria-hidden="true" />
+                <span className="sr-only">Tempo estimado: </span>cerca de {durationText(time.typical)}
+              </p>
+              <small>
+                De carro, sem paradas. Na nossa frota, vai de {durationText(time.low)} a {durationText(time.high)}.
+              </small>
+            </>
+          ) : null}
         </div>
       ) : (
         <p className="map-ruler__hint">Marque outro ponto com o botão direito para medir.</p>
