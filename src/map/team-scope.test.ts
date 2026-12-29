@@ -40,27 +40,27 @@ test("marcar todas as bases de um grupo vira o grupo; desmarcar uma mantém as o
 });
 
 const row = (plate: string, totalMinutes: number, stopCount = 1): StopInsightRow => ({ vehicleId: plate, plate, name: plate, placeName: "", durationMinutes: 0, totalMinutes, stopCount, timestamp: 0, events: [] });
-const totals = (plate: string, n: number): VehicleTotals => ({ plate, movingMinutes: 100 * n, fuelMinutes: 10 * n, hotelMinutes: 0, fieldMinutes: 50 * n, distanceKm: 80 * n, liters: 10 * n, spend: 60 * n, refills: n });
+const totals = (plate: string, n: number): VehicleTotals => ({ plate, movingMinutes: 100 * n, fuelMinutes: 10 * n, hotelMinutes: 0, fieldMinutes: 50 * n, distanceKm: 80 * n, cardKm: 60 * n, liters: 10 * n, spend: 60 * n, refills: n });
 const insights = {
   deslocamento: [row("GER1A11", 100), row("GER2B22", 200)], postos: [row("GER1A11", 10), row("GER2B22", 20)], hoteis: [], paradas: [], menosProdutivas: [row("GER1A11", 50), row("GER2B22", 100)], foraDoCampo: [],
-  audit: { semParada: [row("GER1A11", 0, 3), row("GER2B22", 0, 2)], postoSemCartao: [row("GER2B22", 5, 4)], consumo: [], hodometro: [], jornada: [], unmatchedCount: 5, stationOnlyCount: 4, fleetKmPerLiter: 8, gpsUntil: 0 },
+  audit: { semParada: [row("GER1A11", 0, 3), row("GER2B22", 0, 2)], postoSemCartao: [row("GER2B22", 5, 4)], consumo: [], hodometro: [], jornada: [], unmatchedCount: 5, stationOnlyCount: 4, fleetKmPerLiter: 6, gpsUntil: 0 },
   perVehicle: [totals("GER1A11", 1), totals("GER2B22", 2)],
-  totals: { movingMinutes: 300, fuelMinutes: 30, hotelMinutes: 0, fieldMinutes: 150, totalMinutes: 480, distanceKm: 240, liters: 30, spend: 180, refillCount: 3, fuelTeams: 2, hotelTeams: 0 },
+  totals: { movingMinutes: 300, fuelMinutes: 30, hotelMinutes: 0, fieldMinutes: 150, totalMinutes: 480, distanceKm: 240, cardKm: 180, liters: 30, spend: 180, refillCount: 3, fuelTeams: 2, hotelTeams: 0 },
   meta: { teamCount: 2, dayCount: 1, from: "", to: "" }
 } as unknown as StopInsights;
 
 test("com filtro, listas, totais, contagens e consumo são só das equipes escolhidas", () => {
   const scoped = scopeInsights(insights, (plate) => plate === "GER1A11");
   expect(scoped.deslocamento.map((item) => item.plate)).toEqual(["GER1A11"]);
-  expect(scoped.totals).toEqual({ movingMinutes: 100, fuelMinutes: 10, hotelMinutes: 0, fieldMinutes: 50, totalMinutes: 160, distanceKm: 80, liters: 10, spend: 60, refillCount: 1, fuelTeams: 1, hotelTeams: 0 });
-  expect(scoped.audit).toMatchObject({ unmatchedCount: 3, stationOnlyCount: 0, fleetKmPerLiter: 8 });
+  expect(scoped.totals).toEqual({ movingMinutes: 100, fuelMinutes: 10, hotelMinutes: 0, fieldMinutes: 50, totalMinutes: 160, distanceKm: 80, cardKm: 60, liters: 10, spend: 60, refillCount: 1, fuelTeams: 1, hotelTeams: 0 });
+  expect(scoped.audit).toMatchObject({ unmatchedCount: 3, stationOnlyCount: 0, fleetKmPerLiter: 6 });
   expect(scoped.meta.teamCount).toBe(1);
 });
 
 test("escolher todo mundo dá os mesmos números de não filtrar", () => {
   const all = scopeInsights(insights, () => true);
   expect(all.totals).toEqual(insights.totals);
-  expect(all.audit).toMatchObject({ unmatchedCount: 5, stationOnlyCount: 4, fleetKmPerLiter: 8 });
+  expect(all.audit).toMatchObject({ unmatchedCount: 5, stationOnlyCount: 4, fleetKmPerLiter: 6 });
 });
 
 test("carro que rodou no período e saiu do cadastro entra em Outros, e não some da conta", () => {

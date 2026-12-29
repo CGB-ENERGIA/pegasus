@@ -9,7 +9,7 @@ export interface RankingItem {
   value: string;
 }
 export interface RankingSection {
-  id: "deslocamento" | "posto" | "hotel" | "base" | "desvio";
+  id: "deslocamento" | "base" | "desvio";
   title: string;
   items: RankingItem[];
   emptyText: string;
@@ -166,14 +166,6 @@ export function SideMenu({ open, onToggle, sections, onSelect, lunch, plan }: Si
                   </small>
                 </span>
                 {plan.available && plan.stale && <span className="op-soon op-soon--warn">atrasada</span>}
-              </label>
-
-              <label className="op-check" data-disabled="true">
-                <input type="checkbox" disabled checked={false} readOnly />
-                <span className="op-check__text">
-                  <strong>Desvio de rota</strong>
-                </span>
-                <span className="op-soon">em breve</span>
               </label>
             </div>
           )}

@@ -21,7 +21,7 @@ const SCOPES: Array<{ value: AnalysisScope; label: string }> = [
   { value: "month", label: "Mês" }
 ];
 
-/** O recorte de tempo: o dia vale para as duas abas; período e mês, só para a análise. */
+/** O recorte de tempo: o dia vale para as duas páginas; período e mês, só para a análise. */
 export interface AlertsPeriod {
   days: string[];
   months: Array<{ id: string; label: string; dayCount: number }>;
@@ -41,7 +41,7 @@ export interface AlertsPeriod {
 interface Props {
   /** "todos" é a lista de alertas; o resto, a análise. */
   view: "todos" | "resumo" | AnalysisViewId;
-  onView: (view: "todos" | "resumo" | AnalysisViewId) => void;
+  onView: (view: "resumo" | AnalysisViewId) => void;
   period: AlertsPeriod;
   /** De toda a frota; o recorte é feito aqui. */
   inbox: InboxTeam[];
@@ -67,13 +67,13 @@ interface Props {
   onTrace: (vehicleId: string, plate: string, day: string) => void;
 }
 
-/** Dois trabalhos, duas abas: resolver os alertas do dia e entender para onde foram o tempo e o combustível. */
+/** Dois trabalhos, duas páginas com o mesmo cabeçalho: resolver os alertas do dia e entender para onde foi o tempo. */
 export default function AlertsPage({ view, onView, period, inbox, wholeFleet, onWholeFleet, seen, onSeen, now, insights, waiting, error, onRetry, loading, failed, onRetryPeriod, placesReady, vehicles, onMap, onTrace }: Props) {
   const analysis = view !== "todos";
   const live = period.day === null;
   const newest = [...period.days].reverse();
 
-  // O mesmo recorte de equipes vale para as duas abas, e fica lembrado.
+  // O mesmo recorte de equipes vale para as duas páginas, e fica lembrado.
   const [scope, setScope] = useState<TeamScope>(() => readTeamScope(window.localStorage));
   const choose = (next: TeamScope) => {
     setScope(next);
@@ -97,10 +97,9 @@ export default function AlertsPage({ view, onView, period, inbox, wholeFleet, on
   const scopedInsights = useMemo(() => (filtered ? scopeInsights(insights, (plate) => kept.has(plate)) : insights), [filtered, insights, kept]);
   const scopeText = [scope.groups.length ? describeSelection(scope.groups) : "", scope.base ? `base ${baseLabel(scope.base)}` : ""].filter(Boolean).join(", ");
   return (
-    <section className="alerts-page alerts" aria-label="Alertas da operação">
+    <section className="alerts-page alerts" aria-label={analysis ? "Análises da operação" : "Alertas da operação"}>
       <header className="alerts-top">
-        <h2>Alertas</h2>
-        <Segmented label="Aba" value={analysis ? "analise" : "alertas"} onChange={(value) => onView(value === "alertas" ? "todos" : "resumo")} options={[{ value: "alertas", label: "Alertas do dia" }, { value: "analise", label: "Análise" }]} />
+        <h2>{analysis ? "Análises" : "Alertas"}</h2>
         <div className="alerts-period">
           <TeamFilter nodes={nodes} groups={scope.groups} shown={chosen.length} total={fleet.length} onToggle={(key) => choose({ ...scope, groups: toggleTeam(scope.groups, key, fleet) })} onClear={() => choose({ ...scope, groups: [] })} />
           <label className={`alerts-select${scope.base ? " is-filtered" : ""}`}>
@@ -147,7 +146,7 @@ export default function AlertsPage({ view, onView, period, inbox, wholeFleet, on
       </header>
       {error ? (
         <p className="alerts-error" role="alert">
-          {vehicles.length ? "Não foi possível atualizar. Os dados abaixo são da última leitura." : "Não foi possível carregar os alertas."} <button type="button" onClick={onRetry}>Tentar de novo</button>
+          {vehicles.length ? "Não foi possível atualizar. Os dados abaixo são da última leitura." : `Não foi possível carregar ${analysis ? "as análises" : "os alertas"}.`} <button type="button" onClick={onRetry}>Tentar de novo</button>
         </p>
       ) : null}
       {error && !vehicles.length ? null : waiting && (!analysis || period.scope === "day") ? (

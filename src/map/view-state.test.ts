@@ -14,6 +14,7 @@ const NEW_FIELDS = {
   sidebarOpen: false,
   page: "alertas" as const,
   alertsView: "repeticao" as const,
+  analysisView: "hoteis" as const,
   analysisScope: "range" as const,
   analysisFrom: "2026-12-01",
   analysisTo: "2026-12-15",
@@ -55,6 +56,12 @@ test("valor inválido cai para o padrão só daquele campo", () => {
   expect(state.showHotels).toBe(DEFAULT_VIEW.showHotels);
   expect(state.selectedId).toBe(DEFAULT_VIEW.selectedId);
   expect(state.lunchLayer).toBe(true);
+});
+
+test("quem estava na antiga aba Análise volta na página Análises, na mesma análise", () => {
+  expect(parseViewState(JSON.stringify({ page: "alertas", alertsView: "postos" }))).toMatchObject({ page: "analises", alertsView: "todos", analysisView: "postos" });
+  expect(parseViewState(JSON.stringify({ page: "operacao", alertsView: "jornada" }))).toMatchObject({ page: "operacao", alertsView: "todos", analysisView: "jornada" });
+  expect(parseViewState(JSON.stringify({ page: "alertas", alertsView: "todos" }))).toMatchObject({ page: "alertas", alertsView: "todos", analysisView: "resumo" });
 });
 
 test("dia com formato errado é descartado", () => {
@@ -149,8 +156,8 @@ test("estado salvo por uma versão antiga (sem os campos novos) ganha os padrõe
 });
 
 test("só as páginas voltam (gavetas como histórico e configurações não), e valor desconhecido vira o padrão", () => {
-  for (const ok of ["operacao", "controle", "alertas", "programado", "checklists"] as const) expect(parseViewState(JSON.stringify({ page: ok })).page).toBe(ok);
-  for (const ruim of ["historico", "equipes", "analises", "configuracoes", "marte", 3, null]) {
+  for (const ok of ["operacao", "controle", "analises", "alertas", "programado", "checklists"] as const) expect(parseViewState(JSON.stringify({ page: ok })).page).toBe(ok);
+  for (const ruim of ["historico", "equipes", "configuracoes", "marte", 3, null]) {
     expect(parseViewState(JSON.stringify({ page: ruim })).page).toBe("operacao");
   }
   expect(parseViewState(JSON.stringify({ alertsView: "marte", analysisScope: "ano", timeRange: "2h" }))).toMatchObject({
@@ -173,6 +180,6 @@ test("mapa maximizado só volta na visão operacional (as outras páginas mostra
   expect(parseViewState(JSON.stringify({ page: "alertas", mapMaximized: true })).mapMaximized).toBe(false);
 });
 
-test("a aba Análise da página de Alertas volta como ficou", () => {
-  expect(parseViewState(JSON.stringify({ page: "alertas", alertsView: "resumo", analysisScope: "month" }))).toMatchObject({ page: "alertas", alertsView: "resumo", analysisScope: "month" });
+test("a página Análises volta como ficou", () => {
+  expect(parseViewState(JSON.stringify({ page: "analises", analysisView: "hoteis", analysisScope: "month" }))).toMatchObject({ page: "analises", analysisView: "hoteis", analysisScope: "month" });
 });

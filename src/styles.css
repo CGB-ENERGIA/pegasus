@@ -378,41 +378,6 @@ button {
   margin-top: auto;
 }
 
-.operator {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 14px 10px 0;
-  border-top: 1px solid var(--asphalt-700);
-}
-
-.avatar {
-  display: grid;
-  width: 32px;
-  height: 42px;
-  place-items: center;
-  color: var(--on-accent);
-  font-size: 11px;
-  font-weight: 700;
-  background: var(--facet);
-  clip-path: polygon(50% 0, 100% 30%, 100% 70%, 50% 100%, 0 70%, 0 30%);
-}
-
-.operator strong,
-.operator small {
-  display: block;
-}
-
-.operator strong {
-  font-size: 11px;
-}
-
-.operator small {
-  margin-top: 2px;
-  color: var(--chalk-muted);
-  font-size: 11px;
-}
-
 .workspace {
   display: flex;
   flex-direction: column;
@@ -1287,13 +1252,8 @@ button {
   width: min(420px, 100vw);
 }
 
-.analytics-drawer,
 .settings-drawer {
   width: min(440px, 100vw);
-}
-
-.analytics-summary {
-  margin-top: 4px;
 }
 
 .analytics-block {
@@ -1309,8 +1269,7 @@ button {
   text-transform: uppercase;
 }
 
-.analytics-list,
-.analytics-rank {
+.analytics-list {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -1319,8 +1278,7 @@ button {
   overflow: hidden;
 }
 
-.analytics-list li,
-.analytics-rank li {
+.analytics-list li {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1330,49 +1288,18 @@ button {
   border-top: 1px solid var(--asphalt-700);
 }
 
-.analytics-list li:first-child,
-.analytics-rank li:first-child {
+.analytics-list li:first-child {
   border-top: 0;
 }
 
-.analytics-list span,
-.analytics-rank small {
+.analytics-list span {
   color: var(--chalk-muted);
   font-size: 11px;
 }
 
-.analytics-list strong,
-.analytics-rank b {
+.analytics-list strong {
   font-size: 12px;
   font-variant-numeric: tabular-nums;
-}
-
-.analytics-rank li button {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-  padding: 0;
-  color: inherit;
-  text-align: left;
-  background: transparent;
-  border: 0;
-  cursor: pointer;
-}
-
-.analytics-rank li button strong {
-  font-size: 12px;
-}
-
-.analytics-rank li button small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.analytics-empty {
-  justify-content: center;
-  color: var(--chalk-muted);
-  font-size: 12px;
 }
 
 .history-empty-copy {
@@ -1942,19 +1869,13 @@ button {
   }
 
   .brand > span:last-child,
-  .nav-item span,
-  .operator > span:last-child {
+  .nav-item span {
     display: none;
   }
 
   .nav-item {
     justify-content: center;
     padding: 0;
-  }
-
-  .operator {
-    justify-content: center;
-    padding-inline: 0;
   }
 
   .operation-grid {
@@ -2047,19 +1968,13 @@ button {
   }
 
   .sidebar .brand > span:last-child,
-  .sidebar .nav-item span,
-  .sidebar .operator > span:last-child {
+  .sidebar .nav-item span {
     display: block;
   }
 
   .sidebar .nav-item {
     justify-content: flex-start;
     padding: 0 12px;
-  }
-
-  .sidebar .operator {
-    justify-content: flex-start;
-    padding-inline: 10px;
   }
 
   .backdrop {

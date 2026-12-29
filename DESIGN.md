@@ -298,7 +298,7 @@ The panel shares the login's world at working volume: same night, same wine, sam
 
 ## Alertas
 
-Two jobs, two tabs (`src/components/alerts/`). **Alertas do dia** is a worklist; **Análise** explains where time and fuel went. Never mix them in one screen again.
+Two jobs, two pages with the same header (`src/components/alerts/`). **Alertas** is a worklist; **Análises** explains where time and fuel went, and is the only place with those numbers: no drawer or map ranking repeats them. Never mix the two in one screen again.
 
 - **One row per team**, most important first: off plan, lost signal on duty, speeding, stop of 3 h or more (`src/map/alert-inbox.ts`). Everything normal (stops of 30 min to 3 h, vehicles just without signal) sits under "Só para acompanhar" and never counts as needing attention. The bell shows the same number as the page: teams that need attention and were not marked as seen.
 - **"Só operacionais" is the default** (`fieldOnly`): office, fleet, transport and spare cars are parked for hours as a matter of course, so they leave the list, except for speeding (safety) and off plan (they are on duty that day). The line under the count says how many were left out, "Toda a frota" brings them back, and the bell follows the choice. Marking a group in the team filter shows that group whole.
@@ -307,7 +307,8 @@ Two jobs, two tabs (`src/components/alerts/`). **Alertas do dia** is a worklist;
 - "Visto" is per alert, not per vehicle: a new stop on the same day comes back.
 - **Guidance for the team** (`Orientation`, `server/orientations.ts`) is shared: one file per note, by plate, so two people writing at once never overwrite each other. The field says that everybody sees it; a failure keeps the text in the field, and a failed reading is never shown as "no notes". Deleting asks once more on the same button.
 - The list is never cut silently. A cap once hid 70 of the 79 longest stops of a day.
-- **Análise**: an index in two groups, Tempo and Combustível, each item with its number; one analysis at a time (`src/map/analysis-views.ts`). Each one says in a sentence where its number comes from.
+- **Fuel needs data.** A day with no refill in the whole fleet is a day without data, not a day without refuelling: it accuses nobody of stopping without the card, and its km stay out of km/L and cost per km. With no refill in the period, the group Combustível disappears and one line says why.
+- **Análises**: an index in two groups, Tempo and Combustível, each item with its number; one analysis at a time (`src/map/analysis-views.ts`). Each one says in a sentence where its number comes from.
 - **Team filter**: the groups of the "Equipes e veículos" panel (group, GOMAN process, base) plus the base select, in the page header, for both tabs. Lists, index numbers, totals and exports all follow it (`src/map/team-scope.ts`); totals are redone from `perVehicle`, never from the fleet sum. Motos sit in their own group, so GERE here counts the same vehicles as in the panel. The bell ignores the team filter.
 - **Loading, failed and empty are three different states.** Never show zeros while the day is still loading, nor live zeros for what only exists when the day closes.
 

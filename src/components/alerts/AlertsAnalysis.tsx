@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, MapPin, Route, Search } from "lucide-react";
 import { downloadCsv, formatCurrency, formatDayLabel, formatDurationMinutes, formatEventTime, formatNumber } from "../../format";
-import { ANALYSIS_GROUPS, ANALYSIS_VIEWS, eventFields, isIdle, matchesRow, timeShares, viewOf, type AnalysisView, type AnalysisViewId } from "../../map/analysis-views";
+import { ANALYSIS_VIEWS, eventFields, isIdle, matchesRow, shownGroups, timeShares, viewOf, type AnalysisView, type AnalysisViewId } from "../../map/analysis-views";
 import { plateKey } from "../../map/checklist";
 import type { StopInsightRow, StopInsights } from "../../map/insights";
 import { baseLabel, groupOf } from "../../map/team-scope";
@@ -36,17 +36,20 @@ const plural = (count: number, one: string, many: string) => `${formatNumber(cou
 /** Tempo e combustível, no dia ou no período: um índice à esquerda e uma análise por vez. */
 export function AlertsAnalysis(props: Props) {
   const { insights, scopeText, onClearScope, view, onView, live, lastDay, onDay, loading, failed, onRetry, placesReady } = props;
-  const active = viewOf(view);
+  const groups = shownGroups(insights);
+  // Uma análise de combustível lembrada de outro período não tem o que mostrar aqui: fica a visão geral.
+  const chosen = viewOf(view);
+  const active = chosen && (loading || groups.some((group) => group.id === chosen.group)) ? chosen : undefined;
   const blocked = live && (!active || active.needsStops);
   return (
     <div className="analysis">
       <nav className="analysis__index" aria-label="Análises">
         <button type="button" aria-current={!active ? "page" : undefined} onClick={() => onView("resumo")}><span>Visão geral</span></button>
-        {ANALYSIS_GROUPS.map((group) => (
+        {groups.map((group) => (
           <section key={group.id}>
             <h3>{group.label}</h3>
             {ANALYSIS_VIEWS.filter((item) => item.group === group.id).map((item) => (
-              <button key={item.id} type="button" aria-current={item.id === view ? "page" : undefined} onClick={() => onView(item.id)}>
+              <button key={item.id} type="button" aria-current={item.id === active?.id ? "page" : undefined} onClick={() => onView(item.id)}>
                 <span>{item.label}</span>
                 <b>{loading || (live && item.needsStops) ? "—" : item.headline(insights)}</b>
               </button>
@@ -56,9 +59,9 @@ export function AlertsAnalysis(props: Props) {
       </nav>
       <label className="alerts-select analysis__picker">
         <span className="sr-only">Análise</span>
-        <select value={view} onChange={(event) => onView(event.target.value as AnalysisViewId)}>
+        <select value={active?.id ?? "resumo"} onChange={(event) => onView(event.target.value as AnalysisViewId)}>
           <option value="resumo">Visão geral</option>
-          {ANALYSIS_GROUPS.map((group) => (
+          {groups.map((group) => (
             <optgroup key={group.id} label={group.label}>
               {ANALYSIS_VIEWS.filter((item) => item.group === group.id).map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
             </optgroup>
@@ -94,7 +97,8 @@ export function AlertsAnalysis(props: Props) {
 function Overview({ insights, onView }: { insights: StopInsights; onView: Props["onView"] }) {
   const { totals, audit } = insights;
   const parts = timeShares(insights);
-  const kmPerLiter = totals.liters > 0 ? totals.distanceKm / totals.liters : 0;
+  const kmPerLiter = totals.liters > 0 ? totals.cardKm / totals.liters : 0;
+  const { dayCount } = insights.meta;
   const idle = insights.menosProdutivas.filter(isIdle).length;
   const outside = insights.foraDoCampo[0];
   const lateGps = audit.gpsUntil > 0 && audit.semParada.some((row) => row.events.some((event) => event.arrivedAt > audit.gpsUntil));
@@ -105,11 +109,13 @@ function Overview({ insights, onView }: { insights: StopInsights; onView: Props[
     ...(outside ? [{ view: "foraDoCampo" as const, text: `${outside.name || outside.plate} ficou ${formatDurationMinutes(outside.totalMinutes)} em posto e hotel`, detail: "O maior tempo parado fora do campo" }] : [])
   ];
   const numbers: Array<[string, string]> = [
-    ["Distância", `${formatNumber(totals.distanceKm)} km`],
-    ["Combustível", totals.liters > 0 ? `${formatNumber(totals.liters)} L` : "—"],
-    ["Gasto no cartão", totals.spend > 0 ? formatCurrency(totals.spend) : "—"],
-    ["Rendimento", kmPerLiter > 0 ? `${formatNumber(kmPerLiter, 1)} km/L` : "—"],
-    ["Custo por km", totals.spend > 0 && totals.distanceKm > 0 ? `R$ ${formatNumber(totals.spend / totals.distanceKm, 2)}` : "—"]
+    [audit.cardDays ? "Distância" : "Total rodado", `${formatNumber(totals.distanceKm)} km`],
+    ...(audit.cardDays ? [
+      ["Combustível", totals.liters > 0 ? `${formatNumber(totals.liters)} L` : "—"],
+      ["Gasto no cartão", totals.spend > 0 ? formatCurrency(totals.spend) : "—"],
+      ["Rendimento", kmPerLiter > 0 ? `${formatNumber(kmPerLiter, 1)} km/L` : "—"],
+      ["Custo por km", totals.spend > 0 && totals.cardKm > 0 ? `R$ ${formatNumber(totals.spend / totals.cardKm, 2)}` : "—"]
+    ] satisfies Array<[string, string]> : [])
   ];
   return (
     <>
@@ -138,8 +144,13 @@ function Overview({ insights, onView }: { insights: StopInsights; onView: Props[
         )}
       </section>
       <section className="analysis__block" aria-labelledby="analysis-numbers">
-        <h3 id="analysis-numbers">Distância e combustível</h3>
+        <h3 id="analysis-numbers">{audit.cardDays ? "Distância e combustível" : "Distância"}</h3>
         <dl className="analysis__numbers">{numbers.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+        {!audit.cardDays ? (
+          <p className="analysis__aside">Sem dados de abastecimento {dayCount > 1 ? "neste período" : "neste dia"}.</p>
+        ) : audit.cardDays < dayCount ? (
+          <p className="analysis__aside">Há abastecimento em {audit.cardDays} dos {dayCount} dias. Rendimento e custo por km contam só esses dias.</p>
+        ) : null}
       </section>
       {checks.length ? (
         <section className="analysis__block" aria-labelledby="analysis-checks">

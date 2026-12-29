@@ -39,6 +39,8 @@ export type FuelAudit = {
   unmatchedCount: number;
   stationOnlyCount: number;
   fleetKmPerLiter: number;
+  /** Em quantos dias do recorte há abastecimento de alguém da frota. Nos outros não se sabe se o cartão foi usado. */
+  cardDays: number;
   gpsUntil: number;
 };
 
@@ -130,8 +132,12 @@ export function buildFuelAudit(slices: DaySlice[]): FuelAudit {
   const odometers = new Map<string, Array<{ day: string; timestamp: number; odometer: number; station: string }>>();
   const gpsByVehicleDay = new Map<string, Map<string, number>>();
   let gpsUntil = 0;
+  let cardDays = 0;
 
   for (const slice of slices) {
+    // Nenhum abastecimento da frota inteira é falta de dado: esse dia não acusa posto sem cartão nem entra no consumo.
+    const covered = slice.refills.length > 0;
+    if (covered) cardDays += 1;
     const refillsByPlate = new Map<string, FuelRefill[]>();
     for (const refill of slice.refills) {
       const list = refillsByPlate.get(refill.plate) ?? [];
@@ -157,7 +163,7 @@ export function buildFuelAudit(slices: DaySlice[]): FuelAudit {
       const routeEnd = route[route.length - 1]?.timestamp ?? 0;
       if (routeEnd > gpsUntil) gpsUntil = routeEnd;
 
-      distanceByVehicle.set(vehicle.id, (distanceByVehicle.get(vehicle.id) ?? 0) + (vehicle.distanceTodayKm || 0));
+      if (covered) distanceByVehicle.set(vehicle.id, (distanceByVehicle.get(vehicle.id) ?? 0) + (vehicle.distanceTodayKm || 0));
       const dayDistances = gpsByVehicleDay.get(vehicle.id) ?? new Map<string, number>();
       dayDistances.set(slice.day, vehicle.distanceTodayKm || 0);
       gpsByVehicleDay.set(vehicle.id, dayDistances);
@@ -204,7 +210,7 @@ export function buildFuelAudit(slices: DaySlice[]): FuelAudit {
       }
 
       for (const stop of withFuel) {
-        if (!moved) continue;
+        if (!moved || !covered) continue;
         if (!stop.isFuelStop || stop.fuelRefillId || stop.durationMinutes <= 0) continue;
         const row = stationOnly.get(vehicle.id) ?? emptyRow(vehicle);
         row.stopCount += 1;
@@ -394,6 +400,7 @@ export function buildFuelAudit(slices: DaySlice[]): FuelAudit {
     unmatchedCount: semParada.reduce((sum, row) => sum + row.stopCount, 0),
     stationOnlyCount: postoSemCartao.reduce((sum, row) => sum + row.stopCount, 0),
     fleetKmPerLiter: totalLiters > 0 ? totalDistance / totalLiters : 0,
+    cardDays,
     gpsUntil
   };
 }
