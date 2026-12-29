@@ -13,11 +13,12 @@ export interface SavedCompare {
   days: string[];
 }
 
-/** Páginas que voltam ao recarregar. As gavetas (equipes, histórico, análises, configurações) abrem de novo só quando o usuário pedir. */
-export const PAGES = ["operacao", "controle", "alertas", "programado", "checklists"] as const;
-export const ALERTS_VIEWS = [
-  "todos", "resumo", "deslocamento", "postos", "hoteis", "paradas", "semParada", "postoSemCartao",
-  "consumo", "hodometro", "jornada", "menosProdutivas", "foraDoCampo", "repeticao"
+/** Páginas que voltam ao recarregar. As gavetas (equipes, histórico, configurações) abrem de novo só quando o usuário pedir. */
+export const PAGES = ["operacao", "controle", "analises", "alertas", "programado", "checklists"] as const;
+export const ALERTS_VIEWS = ["todos", "repeticao"] as const;
+export const ANALYSIS_CHOICES = [
+  "resumo", "deslocamento", "postos", "hoteis", "paradas", "semParada", "postoSemCartao",
+  "consumo", "hodometro", "jornada", "menosProdutivas", "foraDoCampo"
 ] as const;
 export const ANALYSIS_SCOPES = ["day", "range", "month"] as const;
 export const TIME_RANGES = ["today", "4h", "1h"] as const;
@@ -53,8 +54,10 @@ export interface ViewState {
   sidebarOpen: boolean | null;
   /** Página em que o usuário estava. */
   page: (typeof PAGES)[number];
-  /** Página de Alertas: a aba ou análise escolhida e o período da análise. */
+  /** Alertas do dia ou Repetição de região. */
   alertsView: (typeof ALERTS_VIEWS)[number];
+  /** Página Análises: a análise escolhida e o período dela. */
+  analysisView: (typeof ANALYSIS_CHOICES)[number];
   analysisScope: (typeof ANALYSIS_SCOPES)[number];
   analysisFrom: string | null;
   analysisTo: string | null;
@@ -87,6 +90,7 @@ export const DEFAULT_VIEW: ViewState = {
   sidebarOpen: null,
   page: "operacao",
   alertsView: "todos",
+  analysisView: "resumo",
   analysisScope: "day",
   analysisFrom: null,
   analysisTo: null,
@@ -139,7 +143,9 @@ export function parseViewState(raw: string | null): ViewState {
   }
   if (!data || typeof data !== "object" || Array.isArray(data)) return { ...DEFAULT_VIEW };
   const d = data as Record<string, unknown>;
-  const page = pick(d.page, PAGES, DEFAULT_VIEW.page);
+  // As análises já foram uma aba de Alertas: quem parou nela volta na página própria.
+  const oldTab = pick(d.alertsView, ANALYSIS_CHOICES, null as never) as ViewState["analysisView"] | null;
+  const page = oldTab && d.page === "alertas" ? "analises" : pick(d.page, PAGES, DEFAULT_VIEW.page);
   return {
     selectedId: typeof d.selectedId === "string" && d.selectedId ? d.selectedId : null,
     selectedDay: typeof d.selectedDay === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d.selectedDay) ? d.selectedDay : null,
@@ -162,6 +168,7 @@ export function parseViewState(raw: string | null): ViewState {
     sidebarOpen: typeof d.sidebarOpen === "boolean" ? d.sidebarOpen : null,
     page,
     alertsView: pick(d.alertsView, ALERTS_VIEWS, DEFAULT_VIEW.alertsView),
+    analysisView: oldTab ?? pick(d.analysisView, ANALYSIS_CHOICES, DEFAULT_VIEW.analysisView),
     analysisScope: pick(d.analysisScope, ANALYSIS_SCOPES, DEFAULT_VIEW.analysisScope),
     analysisFrom: dateText(d.analysisFrom, /^\d{4}-\d{2}-\d{2}$/),
     analysisTo: dateText(d.analysisTo, /^\d{4}-\d{2}-\d{2}$/),

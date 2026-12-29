@@ -40,6 +40,8 @@ export type VehicleTotals = {
   hotelMinutes: number;
   fieldMinutes: number;
   distanceKm: number;
+  /** Km só dos dias com abastecimento da frota: é o que se divide pelos litros e pelo gasto. */
+  cardKm: number;
   liters: number;
   spend: number;
   refills: number;
@@ -51,7 +53,7 @@ export function totalsByPlate() {
   return {
     add(plate: string, part: Partial<Omit<VehicleTotals, "plate">>) {
       const key = plate.toUpperCase().replace(/[^A-Z0-9]/g, "");
-      const own = totals.get(key) ?? { plate: key, movingMinutes: 0, fuelMinutes: 0, hotelMinutes: 0, fieldMinutes: 0, distanceKm: 0, liters: 0, spend: 0, refills: 0 };
+      const own = totals.get(key) ?? { plate: key, movingMinutes: 0, fuelMinutes: 0, hotelMinutes: 0, fieldMinutes: 0, distanceKm: 0, cardKm: 0, liters: 0, spend: 0, refills: 0 };
       for (const [name, value] of Object.entries(part) as Array<[Exclude<keyof VehicleTotals, "plate">, number]>) own[name] += value || 0;
       totals.set(key, own);
     },
@@ -75,6 +77,7 @@ export type RangeAnalyticsPayload = {
     fieldMinutes: number;
     totalMinutes: number;
     distanceKm: number;
+    cardKm: number;
     liters: number;
     spend: number;
     refillCount: number;
@@ -98,7 +101,7 @@ export type RangeAnalyticsPayload = {
   }>;
 };
 
-/** Tudo o que a aba Análise mostra, de um dia ou de um período. */
+/** Tudo o que a página Análises mostra, de um dia ou de um período. */
 export type StopInsights = {
   deslocamento: StopInsightRow[];
   postos: StopInsightRow[];

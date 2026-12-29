@@ -59,6 +59,7 @@ export type RangeAnalytics = {
     fieldMinutes: number;
     totalMinutes: number;
     distanceKm: number;
+    cardKm: number;
     liters: number;
     spend: number;
     refillCount: number;
@@ -260,6 +261,7 @@ function emptyPayload(from: string, to: string): RangeAnalytics {
       fieldMinutes: 0,
       totalMinutes: 0,
       distanceKm: 0,
+      cardKm: 0,
       liters: 0,
       spend: 0,
       refillCount: 0,
@@ -287,6 +289,7 @@ function emptyAudit(): FuelAudit {
     unmatchedCount: 0,
     stationOnlyCount: 0,
     fleetKmPerLiter: 0,
+    cardDays: 0,
     gpsUntil: 0
   };
 }
@@ -348,6 +351,7 @@ export async function buildRangeAnalytics(
   let hotelMinutes = 0;
   let fieldMinutes = 0;
   let distanceKm = 0;
+  let cardKm = 0;
   let alertCritical = 0;
   let alertWarning = 0;
   let alertInfo = 0;
@@ -444,7 +448,9 @@ export async function buildRangeAnalytics(
         (fieldMinutesByVehicle.get(vehicle.id) ?? 0) + vehicleFieldMinutes
       );
       distanceKm += vehicle.distanceTodayKm || 0;
-      perVehicle.add(vehicle.plate, { movingMinutes: vehicleMoving, fuelMinutes: vehicleFuelMinutes, hotelMinutes: vehicleHotelMinutes, fieldMinutes: vehicleFieldMinutes, distanceKm: vehicle.distanceTodayKm });
+      const vehicleCardKm = dayRefills.length ? vehicle.distanceTodayKm || 0 : 0;
+      cardKm += vehicleCardKm;
+      perVehicle.add(vehicle.plate, { movingMinutes: vehicleMoving, fuelMinutes: vehicleFuelMinutes, hotelMinutes: vehicleHotelMinutes, fieldMinutes: vehicleFieldMinutes, distanceKm: vehicle.distanceTodayKm, cardKm: vehicleCardKm });
 
       if (vehicleMoving > 0) {
         const dayStamp = Date.parse(`${day}T12:00:00-03:00`);
@@ -608,6 +614,7 @@ export async function buildRangeAnalytics(
       fieldMinutes,
       totalMinutes,
       distanceKm,
+      cardKm,
       liters,
       spend,
       refillCount: rangeRefills.length,

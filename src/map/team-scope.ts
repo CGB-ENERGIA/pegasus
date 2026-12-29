@@ -75,10 +75,10 @@ export const baseLabel = (code: string) => BASE_LABELS[code] ?? (code || "Sem ba
 export function scopeInsights(insights: StopInsights, keep: (plate: string) => boolean): StopInsights {
   const rows = <T extends StopInsightRow>(list: T[]) => list.filter((row) => keep(plateKey(row.plate)));
   const own = insights.perVehicle.filter((vehicle) => keep(plateKey(vehicle.plate)));
-  const sum = (key: "movingMinutes" | "fuelMinutes" | "hotelMinutes" | "fieldMinutes" | "distanceKm" | "liters" | "spend" | "refills") => own.reduce((total, vehicle) => total + vehicle[key], 0);
+  const sum = (key: "movingMinutes" | "fuelMinutes" | "hotelMinutes" | "fieldMinutes" | "distanceKm" | "cardKm" | "liters" | "spend" | "refills") => own.reduce((total, vehicle) => total + vehicle[key], 0);
   const count = (list: StopInsightRow[]) => list.reduce((total, row) => total + row.stopCount, 0);
   const [movingMinutes, fuelMinutes, hotelMinutes, fieldMinutes] = [sum("movingMinutes"), sum("fuelMinutes"), sum("hotelMinutes"), sum("fieldMinutes")];
-  const [distanceKm, liters] = [sum("distanceKm"), sum("liters")];
+  const [distanceKm, cardKm, liters] = [sum("distanceKm"), sum("cardKm"), sum("liters")];
   const { audit } = insights;
   const [semParada, postoSemCartao, postos, hoteis, menosProdutivas] = [rows(audit.semParada), rows(audit.postoSemCartao), rows(insights.postos), rows(insights.hoteis), rows(insights.menosProdutivas)];
   return {
@@ -98,13 +98,13 @@ export function scopeInsights(insights: StopInsights, keep: (plate: string) => b
       jornada: rows(audit.jornada),
       unmatchedCount: count(semParada),
       stationOnlyCount: count(postoSemCartao),
-      fleetKmPerLiter: liters > 0 ? distanceKm / liters : 0
+      fleetKmPerLiter: liters > 0 ? cardKm / liters : 0
     },
     perVehicle: own,
     totals: {
       movingMinutes, fuelMinutes, hotelMinutes, fieldMinutes,
       totalMinutes: movingMinutes + fuelMinutes + hotelMinutes + fieldMinutes,
-      distanceKm, liters, spend: sum("spend"), refillCount: sum("refills"), fuelTeams: postos.length, hotelTeams: hoteis.length
+      distanceKm, cardKm, liters, spend: sum("spend"), refillCount: sum("refills"), fuelTeams: postos.length, hotelTeams: hoteis.length
     },
     meta: { ...insights.meta, teamCount: menosProdutivas.length }
   };

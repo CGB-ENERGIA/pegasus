@@ -1,7 +1,7 @@
 import { formatDurationMinutes, formatEventTime, formatNumber } from "../format";
 import type { AnalyticsEventRow, StopInsightRow, StopInsights } from "./insights";
 
-/** As análises da página de Alertas: o nome, em que grupo ficam, como são feitas e o que mostram. */
+/** As análises da página Análises: o nome, em que grupo ficam, como são feitas e o que mostram. */
 export type AnalysisGroup = "tempo" | "combustivel";
 export const ANALYSIS_GROUPS: Array<{ id: AnalysisGroup; label: string }> = [
   { id: "tempo", label: "Tempo" },
@@ -86,6 +86,9 @@ export const ANALYSIS_VIEWS = [
     headline: ({ audit }) => teams(audit.hodometro.length), rows: (i) => i.audit.hodometro
   }
 ] as const satisfies readonly AnalysisView[];
+
+/** Combustível só aparece com abastecimento no recorte: sem ele, os números seriam traços ou acusações falsas. */
+export const shownGroups = ({ audit }: { audit: Pick<StopInsights["audit"], "cardDays"> }) => ANALYSIS_GROUPS.filter((group) => group.id !== "combustivel" || audit.cardDays > 0);
 
 export type AnalysisViewId = (typeof ANALYSIS_VIEWS)[number]["id"];
 export const viewOf = (id: string): AnalysisView | undefined => ANALYSIS_VIEWS.find((view) => view.id === id);

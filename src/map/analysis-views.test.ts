@@ -1,14 +1,14 @@
 import { expect, test } from "bun:test";
-import { ANALYSIS_VIEWS, eventFields, isIdle, matchesRow, timeShares, viewOf } from "./analysis-views";
+import { ANALYSIS_VIEWS, eventFields, isIdle, matchesRow, timeShares, viewOf, shownGroups } from "./analysis-views";
 import type { AnalyticsEventRow, StopInsightRow, StopInsights } from "./insights";
 
 const row = (plate: string, extra: Partial<StopInsightRow> = {}): StopInsightRow => ({ vehicleId: plate, plate, name: plate, placeName: "Posto X", durationMinutes: 30, totalMinutes: 60, stopCount: 2, timestamp: 0, events: [], ...extra });
 const insights = {
   deslocamento: [], postos: [row("A"), row("B")], hoteis: [], paradas: [], foraDoCampo: [],
   menosProdutivas: [row("P", { metricLabel: "Não trabalhou" }), row("Q", { metricLabel: "2.0 h" })],
-  audit: { semParada: [], postoSemCartao: [], consumo: [], hodometro: [], jornada: [], unmatchedCount: 7, stationOnlyCount: 0, fleetKmPerLiter: 0, gpsUntil: 0 },
+  audit: { semParada: [], postoSemCartao: [], consumo: [], hodometro: [], jornada: [], unmatchedCount: 7, stationOnlyCount: 0, fleetKmPerLiter: 0, cardDays: 0, gpsUntil: 0 },
   perVehicle: [],
-  totals: { movingMinutes: 300, fuelMinutes: 60, hotelMinutes: 0, fieldMinutes: 240, totalMinutes: 600, distanceKm: 0, liters: 0, spend: 0, refillCount: 0, fuelTeams: 2, hotelTeams: 0 },
+  totals: { movingMinutes: 300, fuelMinutes: 60, hotelMinutes: 0, fieldMinutes: 240, totalMinutes: 600, distanceKm: 0, cardKm: 0, liters: 0, spend: 0, refillCount: 0, fuelTeams: 2, hotelTeams: 0 },
   meta: { teamCount: 2, dayCount: 1, from: "", to: "" }
 } as StopInsights;
 
@@ -55,4 +55,10 @@ test("cada tipo de evento diz o que tem: entrada e saída, cartão, saída e che
   expect(eventFields(event("odometer", { placeName: "Posto X · hodômetro 120.500" }))[1]).toEqual(["Hodômetro", "120.500"]);
   expect(labels(event("moving-day"))).toEqual(["Tempo"]);
   expect(labels(event("moving-day", { durationMinutes: 0, liters: 30 }))).toEqual(["Litros"]);
+});
+
+test("combustível só entra no índice quando há abastecimento no recorte", () => {
+  const groups = (cardDays: number) => shownGroups({ audit: { cardDays } }).map((group) => group.id);
+  expect(groups(0)).toEqual(["tempo"]);
+  expect(groups(3)).toEqual(["tempo", "combustivel"]);
 });
