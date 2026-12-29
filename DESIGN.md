@@ -314,6 +314,7 @@ Two jobs, two tabs (`src/components/alerts/`). **Alertas do dia** is a worklist;
 
 - **Source:** CGB Frota, by two read-only functions in its Supabase (`pegasus_oficina`, `pegasus_frota_situacao`; `server/fleet-reader.ts`). Without them, or with it down, nothing about the workshop shows and nothing breaks; documents say that the system did not answer, never that something is missing.
 - **Workshop** (`src/map/workshop.ts`): an order has no coordinates, so time joins the two: a stop spent mostly with the order open is a workshop stop, whatever place it is in, except at the planned work itself. Blue (`#5f8fe8`) everywhere: card, map label, ring, history, summary. With the order open, time without movement is workshop, not driving.
+- **Orders left open** are common: the car is back at work and nobody closed the order. A whole day with the order open and 20 km or more (5 km when the forecast has passed) is service (`driving`): the order explains nothing that day, alerts stay on, and the card says that it is still open.
 - It explains instead of accusing: these stops raise no alert, a vehicle there does not blink for lost signal, and in Programado x Realizado the result is "Carro na oficina", out of the percentage.
 - **Documents and maintenance** (`src/map/fleet-care.ts`) follow the rules of CGB Frota; change both or none. The card only speaks of what needs action (expired, due within a week, overdue); the whole list is in "Resumo da operação". A maintenance record with placeholder km never becomes a number of km overdue.
 

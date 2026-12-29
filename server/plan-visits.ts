@@ -1,5 +1,6 @@
 import type { Coordinate, DashboardData, DayPlan, StopPoint, Vehicle, WorkshopOrder } from "../src/types";
 import { BASES, annotateStopsWithBases } from "../src/map/bases";
+import { plateKey } from "../src/map/checklist";
 import { vehicleMoved } from "../src/map/movement";
 import { visitsOf, type VisitState, type VisitTrace } from "../src/map/plan-visit";
 import { markWorkday } from "../src/map/workday";
@@ -59,8 +60,6 @@ interface VehicleInfo {
   plate: string;
   base: string;
   supervisor: string | null;
-  /** As OS do carro que tocam o período; cada dia escolhe a sua. */
-  workshop: WorkshopOrder[];
 }
 
 export const baseOfPrefix = (prefix: string) => {
@@ -78,12 +77,12 @@ export function visitRows(
   plan: DayPlan,
   vehicles: ReadonlyMap<string, VehicleInfo>,
   traceOf: (vehicleId: string) => RawTrace | null,
-  { open, now }: { open: boolean; now: number }
+  { open, now, workshopOf = () => [] }: { open: boolean; now: number; workshopOf?: (plate: string, day: string) => WorkshopOrder[] }
 ): PlanVisitRow[] {
   return plan.teams.flatMap((team) => {
     const vehicle = team.vehicleId ? vehicles.get(team.vehicleId) : undefined;
     const raw = team.vehicleId ? traceOf(team.vehicleId) : null;
-    const workshop = orderKeepingFromWork(vehicle?.workshop, plan.day, now);
+    const workshop = vehicle ? orderKeepingFromWork(workshopOf(vehicle.plate, plan.day), plan.day, now) : null;
     const visits = visitsOf(team.works, { vehicle: team.vehicleId !== null, trace: raw && raw.route.length ? marked(raw, plan.day, now) : null, open, workshop });
     return visits.map(({ work, longest, ...visit }): PlanVisitRow => ({
       id: work.id,
@@ -108,7 +107,7 @@ export function visitRows(
 }
 
 const infoOf = (vehicles: Vehicle[]) =>
-  new Map(vehicles.map((vehicle): [string, VehicleInfo] => [vehicle.id, { plate: vehicle.plate, base: (vehicle.team?.base ?? "").trim().toUpperCase(), supervisor: vehicle.team?.supervisor || null, workshop: vehicle.workshop ?? [] }]));
+  new Map(vehicles.map((vehicle): [string, VehicleInfo] => [vehicle.id, { plate: vehicle.plate, base: (vehicle.team?.base ?? "").trim().toUpperCase(), supervisor: vehicle.team?.supervisor || null }]));
 const planVehicles = (vehicles: Vehicle[]) => vehicles.map((vehicle) => ({ id: vehicle.id, name: vehicle.name, prefix: vehicle.team?.prefix ?? null }));
 
 export interface PlanVisitSources {
@@ -153,9 +152,10 @@ async function compute(closed: string[], today: string, sources: PlanVisitSource
     const loaded = await loadVehicleDays((Date.parse(last) - Date.parse(closed[0])) / DAY_MS + 1, wanted);
     const traces = new Map((loaded?.vehicles ?? []).flatMap((vehicle) => vehicle.days.map((day) => [`${vehicle.id}|${day.day}`, day] as const)));
     const info = infoOf(fleet);
-    // O painel de cada dia traz só as OS dele: junta as de todos.
-    for (const [id, own] of info) own.workshop = [...new Map(byDay.flatMap(({ vehicles }) => (vehicles.find((vehicle) => vehicle.id === id)?.workshop ?? []).map((order) => [order.from, order] as const))).values()];
-    return plans.flatMap((plan) => visitRows(plan, info, (id) => traces.get(`${id}|${plan.day}`) ?? null, { open: false, now }));
+    // Pela placa: o carro que passou o dia desligado na oficina está no painel dele só pelo cadastro, com outro id.
+    const orders = new Map(byDay.flatMap(({ day, vehicles }) => vehicles.flatMap((vehicle) => (vehicle.workshop ? [[`${plateKey(vehicle.plate)}|${day}`, vehicle.workshop] as const] : []))));
+    const workshopOf = (plate: string, day: string) => orders.get(`${plateKey(plate)}|${day}`) ?? [];
+    return plans.flatMap((plan) => visitRows(plan, info, (id) => traces.get(`${id}|${plan.day}`) ?? null, { open: false, now, workshopOf }));
   };
 
   const present = async () => {
@@ -164,7 +164,8 @@ async function compute(closed: string[], today: string, sources: PlanVisitSource
     const plan = await planOf(today, live.vehicles);
     const byId = new Map(live.vehicles.map((vehicle) => [vehicle.id, vehicle]));
     const traces = await sources.todayTraces(plan.teams.flatMap((team) => byId.get(team.vehicleId ?? "") ?? []), today);
-    return visitRows(plan, infoOf(live.vehicles), (id) => traces.get(id) ?? null, { open: true, now });
+    const orders = new Map(live.vehicles.map((vehicle) => [vehicle.plate, vehicle.workshop ?? []]));
+    return visitRows(plan, infoOf(live.vehicles), (id) => traces.get(id) ?? null, { open: true, now, workshopOf: (plate) => orders.get(plate) ?? [] });
   };
 
   const [before, current] = await Promise.all([past(), present()]);

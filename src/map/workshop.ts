@@ -1,4 +1,5 @@
 import type { Coordinate, StopPoint, WorkshopOrder } from "../types";
+import { sentence } from "./fleet-care";
 
 /**
  * Oficina: as OS do CGB Frota dizem quando o carro ficou parado para manutenção. A OS não traz coordenada, então
@@ -16,8 +17,21 @@ export function ordersOfDay(orders: readonly WorkshopOrder[], day: string): Work
   return orders.filter((order) => order.from < start + 24 * HOUR && (order.to === null || order.to > start)).sort((a, b) => b.from - a.from);
 }
 
+/** Rodar isto num dia inteiro com a OS aberta é serviço, não teste de oficina. */
+const DRIVING_KM = 20;
+/** Com a previsão de liberação já vencida, basta menos. */
+const DRIVING_LATE_KM = 5;
+
+/** As OS do dia, dizendo quais ficaram abertas com o carro já de volta ao serviço. `km`: o que ele rodou no dia. */
+export function ordersForDay(orders: readonly WorkshopOrder[], day: string, km: number): WorkshopOrder[] {
+  const start = dayStart(day);
+  return ordersOfDay(orders, day).map((order) =>
+    order.from < start && (order.to === null || order.to >= start + 24 * HOUR) && km >= (order.forecast !== null && order.forecast < start ? DRIVING_LATE_KM : DRIVING_KM) ? { ...order, driving: true } : order
+  );
+}
+
 export const activeOrder = (orders: readonly WorkshopOrder[] | undefined, at: number): WorkshopOrder | null =>
-  orders?.find((order) => order.from <= at && (order.to === null || order.to > at)) ?? null;
+  orders?.find((order) => !order.driving && order.from <= at && (order.to === null || order.to > at)) ?? null;
 
 const overlap = (from: number, to: number, order: WorkshopOrder) => Math.min(to, order.to ?? Infinity) - Math.max(from, order.from);
 
@@ -31,7 +45,7 @@ export function annotateStopsWithWorkshop(stops: StopPoint[], orders: readonly W
   return stops.map((stop) => {
     if (stop.kind !== "stop" || stop.anchor || !(stop.durationMinutes > 0) || stop.plan?.inside) return stop;
     const end = Math.min(stop.timestamp + stop.durationMinutes * MIN, Math.max(now, stop.timestamp + MIN));
-    const order = orders.find((item) => overlap(stop.timestamp, end, item) >= (end - stop.timestamp) / 2);
+    const order = orders.find((item) => !item.driving && overlap(stop.timestamp, end, item) >= (end - stop.timestamp) / 2);
     if (!order) return stop;
     const { plan: _plan, ...rest } = stop;
     return { ...rest, support: false, isFuelStop: false, isHotelStop: false, baseName: null, workshop: { ...order, base: stop.baseName ?? null } };
@@ -58,6 +72,7 @@ export function workshopMinutes(
   if (!orders?.length || !workday) return marked;
   let total = 0;
   for (const order of orders) {
+    if (order.driving) continue;
     const from = Math.max(order.from, workday.start);
     const to = Math.min(order.to ?? Infinity, workday.end ?? now, now);
     if (to <= from) continue;
@@ -75,8 +90,6 @@ export function workshopMinutes(
 
 const clock = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Fortaleza" });
 const moment = (at: number, day: string) => (dayOf(at) === day ? clock.format(at) : `${dayOf(at).slice(8, 10)}/${dayOf(at).slice(5, 7)} às ${clock.format(at)}`);
-/** "PROBLEMA NO MOTOR" vira "Problema no motor"; o que já veio em minúsculas fica como está. */
-const sentence = (text: string) => (text === text.toLocaleUpperCase("pt-BR") ? text.charAt(0) + text.slice(1).toLocaleLowerCase("pt-BR") : text);
 
 /** "Corretiva · Revisão". */
 export const workshopReason = (order: Pick<WorkshopOrder, "kind" | "reason">) =>
@@ -97,6 +110,7 @@ export function workshopNotice(orders: readonly WorkshopOrder[] | undefined, day
   const [order] = ordersOfDay(orders ?? [], day);
   if (!order) return null;
   const today = dayOf(now) === day;
+  if (order.driving) return { title: `OS aberta desde ${moment(order.from, day)}`, detail: `${workshopReason(order)} · mas o carro ${today ? "está rodando" : "rodou neste dia"}` };
   if (order.to === null && today) return { title: `Na oficina desde ${moment(order.from, day)}`, detail: [workshopReason(order), forecastText(order, day, now)].filter(Boolean).join(" · ") };
   const from = dayOf(order.from) === day ? clock.format(order.from) : null;
   const to = order.to !== null && dayOf(order.to) === day ? clock.format(order.to) : null;
@@ -114,6 +128,6 @@ export function orderKeepingFromWork(orders: readonly WorkshopOrder[] | undefine
   const start = dayStart(day);
   const today = dayOf(now) === day;
   return (
-    ordersOfDay(orders ?? [], day).find((order) => (today && order.to === null && order.from <= now) || overlap(start + SHIFT_FROM, Math.min(start + SHIFT_UNTIL, now), order) >= KEEPS_FROM_WORK) ?? null
+    ordersOfDay(orders ?? [], day).find((order) => !order.driving && ((today && order.to === null && order.from <= now) || overlap(start + SHIFT_FROM, Math.min(start + SHIFT_UNTIL, now), order) >= KEEPS_FROM_WORK)) ?? null
   );
 }

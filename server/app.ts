@@ -36,7 +36,7 @@ import { getRouteAvailableDays, getRoutePlayback, getVehicleDayTrace, loadFullRo
 import { isPlate, plateKey } from "../src/map/checklist";
 import { careOf } from "../src/map/fleet-care";
 import { planDeviation } from "../src/map/plan-deviation";
-import { ordersOfDay } from "../src/map/workshop";
+import { ordersForDay } from "../src/map/workshop";
 import { onVercel, store } from "./storage";
 import { programacaoDaEquipe, tabletKeyConfigured, tabletKeyMatches } from "./tablet";
 import { normalizeKey } from "./keys";
@@ -583,7 +583,7 @@ export async function handle(request: Request): Promise<Response | null> {
     // "Comparar dias" também precisa saber onde a equipe costuma dormir, o que os dias escolhidos não dizem.
     if (!url.searchParams.get("sleeps")) return json(trace);
     const [sleeps, orders] = await Promise.all([vehicleSleeps(imei), workshopSource.orders()]);
-    return json({ ...trace, sleeps, workshop: trace.day ? ordersOfDay(orders.get(plateKey(trace.plate)) ?? [], trace.day) : [] });
+    return json({ ...trace, sleeps, workshop: trace.day ? ordersForDay(orders.get(plateKey(trace.plate)) ?? [], trace.day, trace.distanceKm) : [] });
   }
 
   // Ponto real da equipe, do Gerenciador de Equipes, e a SI de cada dia, do SGPO. As chaves ficam no servidor.

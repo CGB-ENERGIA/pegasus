@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { StopPoint, WorkshopOrder } from "../types";
-import { activeOrder, annotateStopsWithWorkshop, orderKeepingFromWork, ordersOfDay, workshopMinutes, workshopNotice } from "./workshop";
+import { activeOrder, annotateStopsWithWorkshop, orderKeepingFromWork, ordersForDay, ordersOfDay, workshopMinutes, workshopNotice } from "./workshop";
 
 const DAY = "2026-12-29";
 const at = (clock: string, day = DAY) => Date.parse(`${day}T${clock}:00-03:00`);
@@ -105,5 +105,31 @@ describe("tempo de oficina na jornada", () => {
     expect(workshopMinutes([order("06:00", "08:08")], { ...shift, end: at("17:00") }, [], [], at("20:00"))).toBe(60);
     expect(workshopMinutes(undefined, shift, [], [], NOW)).toBe(0);
     expect(workshopMinutes([order("09:04", null)], null, inWorkshop, [], NOW)).toBe(21);
+  });
+});
+
+describe("OS que ficou aberta com o carro já rodando", () => {
+  const old = order("08:07", null, { from: at("08:07", "2026-12-12"), forecast: at("10:44", "2026-12-12"), kind: "preventiva", reason: "REVISAO PREVENTIVA" });
+  const driving = (given: WorkshopOrder, km: number) => Boolean(ordersForDay([given], DAY, km)[0].driving);
+
+  test("aberta de outro dia: 20 km é serviço; com a previsão vencida, 5 km bastam", () => {
+    const inTime = { ...old, forecast: at("08:00", "2027-01-08") };
+    expect([driving(inTime, 19), driving(inTime, 20), driving(old, 4), driving(old, 5), driving({ ...old, forecast: null }, 19)]).toEqual([false, true, false, true, false]);
+  });
+  test("no dia em que saiu, rodou depois de sair: a OS não ficou esquecida", () => {
+    expect(driving({ ...old, to: at("07:40") }, 90)).toBe(false);
+    expect(driving({ ...old, to: at("07:40", "2026-12-31") }, 90)).toBe(true);
+  });
+  test("no dia da entrada o carro chegou rodando: não diz nada", () => expect(driving(order("09:04", null), 200)).toBe(false));
+  test("não marca parada, não cala alerta, não explica obra nem conta tempo", () => {
+    const orders = ordersForDay([old], DAY, 84);
+    const stops = [stop("09:30", 60)];
+    expect(annotateStopsWithWorkshop(stops, orders, NOW)).toEqual(stops);
+    expect(activeOrder(orders, NOW)).toBeNull();
+    expect(orderKeepingFromWork(orders, DAY, NOW)).toBeNull();
+    expect(workshopMinutes(orders, { start: at("07:00"), end: null }, stops, [], NOW)).toBe(0);
+  });
+  test("o cartão diz que a OS continua aberta", () => {
+    expect(workshopNotice(ordersForDay([old], DAY, 84), DAY, NOW)).toEqual({ title: "OS aberta desde 12/12 às 08:07", detail: "Preventiva · Revisao preventiva · mas o carro está rodando" });
   });
 });

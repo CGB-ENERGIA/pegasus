@@ -1,6 +1,6 @@
 import type { DashboardData, WorkshopOrder } from "../src/types";
 import { plateKey } from "../src/map/checklist";
-import { activeOrder, annotateStopsWithWorkshop, ordersOfDay } from "../src/map/workshop";
+import { activeOrder, annotateStopsWithWorkshop, ordersForDay } from "../src/map/workshop";
 import { createFleetReader, type Fetcher, type FleetSettings } from "./fleet-reader";
 
 /**
@@ -67,7 +67,7 @@ export function attachWorkshop(dashboard: DashboardData, orders: OrdersByPlate, 
   return {
     ...dashboard,
     vehicles: dashboard.vehicles.map((vehicle) => {
-      const own = ordersOfDay(orders.get(plateKey(vehicle.plate)) ?? [], day);
+      const own = ordersForDay(orders.get(plateKey(vehicle.plate)) ?? [], day, vehicle.distanceTodayKm);
       return own.length ? { ...vehicle, workshop: own } : vehicle;
     })
   };

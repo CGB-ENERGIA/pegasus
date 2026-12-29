@@ -77,7 +77,14 @@ export function careOf({ documents, preventive, schedule, km }: CareSource, toda
     const other = newest.get(item.type);
     if (!other || item.due > other.due! || (item.due === other.due && item.created > other.created)) newest.set(item.type, item);
   }
-  const current = documents.filter((item) => !item.due || !typeOf(item.type).renews || newest.get(item.type) === item);
+  const seen = new Set<string>();
+  const current = documents.filter((item) => {
+    if (item.due) return !typeOf(item.type).renews || newest.get(item.type) === item;
+    // Sem validade não há o que vencer: um por tipo basta, e nenhum quando já há um com validade.
+    if (newest.has(item.type) || seen.has(item.type)) return false;
+    seen.add(item.type);
+    return true;
+  });
   const remaining = preventive && km ? preventive.next - km.value : null;
   const byKm: PreventiveState = !preventive ? "unknown" : remaining === null ? "noKm" : remaining < 0 ? "overdue" : remaining <= NEAR_KM ? "near" : "ok";
   return {
@@ -101,6 +108,8 @@ export function careOf({ documents, preventive, schedule, km }: CareSource, toda
   };
 }
 
+/** O texto do CGB Frota costuma vir todo em maiúsculas. */
+export const sentence = (text: string) => (text === text.toLocaleUpperCase("pt-BR") ? text.charAt(0) + text.slice(1).toLocaleLowerCase("pt-BR") : text);
 const km = (value: number) => `${Math.abs(value).toLocaleString("pt-BR")} km`;
 const shortDay = (day: string) => `${day.slice(8, 10)}/${day.slice(5, 7)}`;
 
@@ -116,9 +125,9 @@ export function careNotices(care: VehicleCare, today: string): CareNotice[] {
   const notices: CareNotice[] = care.documents
     .filter((item) => item.due !== null && daysUntil(item.due, today) <= CARD_DAYS)
     .map((item) => ({ tone: item.state === "expired" ? "bad" : "warn", text: `${item.title && item.label === "Outros" ? item.title : item.label} ${dueText(item.due!, today)}` }));
-  const { state, remaining, scheduledFor, reason, placeholder } = care.preventive;
-  if (state === "scheduled" && scheduledFor) notices.push({ tone: scheduledFor < today ? "warn" : "info", text: `Preventiva agendada para ${shortDay(scheduledFor)}` });
-  if (state === "alert") notices.push({ tone: "warn", text: `Alerta na preventiva${reason ? `: ${reason}` : ""}` });
+  const { state, remaining, scheduledFor, placeholder } = care.preventive;
+  if (state === "scheduled" && scheduledFor) notices.push({ tone: scheduledFor < today ? "warn" : "info", text: `Preventiva ${scheduledFor < today ? "era" : "agendada"} para ${shortDay(scheduledFor)}` });
+  if (state === "alert") notices.push({ tone: "warn", text: "Preventiva em alerta" });
   if (state === "overdue" && !placeholder) notices.push({ tone: "bad", text: `Preventiva passou ${km(remaining!)}` });
   if (state === "near" && !placeholder) notices.push({ tone: "warn", text: `Preventiva em ${km(remaining!)}` });
   return notices;
@@ -130,7 +139,7 @@ export function preventiveText({ preventive }: VehicleCare): { title: string; de
   const last = lastDay ? `última em ${shortDay(lastDay)}/${lastDay.slice(0, 4)}` : null;
   const now = current !== null ? `está com ${km(current)}${currentDay ? ` no checklist de ${shortDay(currentDay)}` : ""}` : null;
   const plan = next !== null && !placeholder ? `próxima aos ${km(next)}` : placeholder ? "registro com km provisório no CGB Frota: conferir" : null;
-  const detail = [reason, base && state === "scheduled" ? `base ${base}` : null, plan, now, last].filter(Boolean).join(" · ");
+  const detail = [reason && sentence(reason), base && state === "scheduled" ? `base ${base}` : null, plan, now, last].filter(Boolean).join(" · ");
   const titles: Record<PreventiveState, string> = {
     scheduled: scheduledFor ? `Agendada para ${shortDay(scheduledFor)}` : "Agendada",
     alert: "Em alerta",

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { careNotices, careOf, dueText, type CareSource } from "./fleet-care";
+import { careNotices, careOf, dueText, preventiveText, type CareSource } from "./fleet-care";
 
 const TODAY = "2026-12-29";
 const none: CareSource = { documents: [], preventive: null, schedule: null, km: null };
@@ -16,6 +16,10 @@ describe("documentos, pela regra do CGB Frota", () => {
   });
   test("diz quais essenciais faltam", () => {
     expect(careOf({ ...none, documents: [doc("CRLV", null)] }, TODAY).missing).toEqual(["Seguro", "IPVA"]);
+  });
+  test("o mesmo tipo sem validade aparece uma vez, e some quando há um com validade", () => {
+    const labels = (documents: CareSource["documents"]) => careOf({ ...none, documents }, TODAY).documents.map((item) => `${item.label} ${item.due}`);
+    expect(labels([doc("IPVA", null), doc("IPVA", null, "2026-02-01"), doc("CRLV", null), doc("CRLV", "2027-01-31")])).toEqual(["CRLV 2027-01-31", "IPVA null"]);
   });
   test("texto do vencimento", () => {
     expect(["2026-12-25", "2026-12-28", "2026-12-29", "2026-12-30", "2027-01-05"].map((due) => dueText(due, TODAY))).toEqual(["vencido há 4 dias", "venceu ontem", "vence hoje", "vence amanhã", "vence em 7 dias"]);
@@ -48,6 +52,14 @@ test("o cartão só avisa o que pede ação: vencido, uma semana para vencer e p
     { tone: "bad", text: "Preventiva passou 15.530 km" }
   ]);
   expect(careNotices(careOf(none, TODAY), TODAY)).toEqual([]);
+});
+
+test("alerta e agendamento no cartão são curtos; o motivo fica na janela", () => {
+  const source = (type: string, day: string | null, reason: string | null) => careOf({ ...none, schedule: { type, day, base: "STI", reason } }, TODAY);
+  expect(careNotices(source("ALERTA", null, "ESTAMOS ACOMPANHANDO"), TODAY)).toEqual([{ tone: "warn", text: "Preventiva em alerta" }]);
+  expect(preventiveText(source("ALERTA", null, "ESTAMOS ACOMPANHANDO, FALTA POUCO")).detail).toBe("Estamos acompanhando, falta pouco");
+  expect(careNotices(source("AGENDADO", "2026-12-23", null), TODAY)).toEqual([{ tone: "warn", text: "Preventiva era para 23/12" }]);
+  expect(careNotices(source("AGENDADO", "2026-12-30", null), TODAY)).toEqual([{ tone: "info", text: "Preventiva agendada para 30/12" }]);
 });
 
 test("registro provisório (km 0 ou 111) não vira 'passou 27 mil km'", () => {

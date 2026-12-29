@@ -71,6 +71,8 @@ export interface WorkshopOrder {
   place: string | null;
   /** "Em Execução", "Aguar. Peças", "Em Serv. Externo"… */
   status: string | null;
+  /** Aberta desde outro dia, com o carro rodando neste: voltou ao serviço e ninguém encerrou a OS. */
+  driving?: boolean;
 }
 
 export interface FuelRefill {
