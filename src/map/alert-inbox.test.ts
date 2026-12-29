@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { OperationAlert, StopPoint, Vehicle } from "../types";
-import { alertText, attentionCount, buildInbox, countKinds, isSeen, readSeen, teamsFor, toggleSeen } from "./alert-inbox";
+import { alertText, attentionCount, buildInbox, countKinds, fieldOnly, isSeen, readSeen, readWholeFleet, teamsFor, toggleSeen, writeWholeFleet } from "./alert-inbox";
 
 const now = Date.parse("2026-12-22T16:45:00-03:00");
 const MIN = 60_000;
@@ -105,4 +105,35 @@ test("o alerta em palavras: o que foi e quando", () => {
   expect(alertText({ ...base, kind: "lost" }, now)).toEqual({ what: "Sem sinal há 3h09", when: "último às 13:36" });
   expect(alertText({ ...base, kind: "mute", minutes: 3 * 24 * 60, startedAt: now - 3 * 24 * 60 * MIN }, now)).toEqual({ what: "Sem sinal há 3 dias", when: "último em 19/12 às 16:45" });
   expect(alertText({ ...base, kind: "speeding", peakKmh: 110, count: 1, minutes: 34 }, now)).toEqual({ what: "Pico de 110 km/h", when: "1 trecho, 34 min no total" });
+});
+
+const team = (processo: string) => ({ prefix: "", name: "", responsavel: "", supervisor: "", coordenador: "", gerencia: "", base: "", processo });
+
+test("só operacionais: administração, frota, transporte e reserva saem, menos em velocidade e fora da programação", () => {
+  const vehicles = [
+    vehicle("CAMPO", { stoppedMinutes: 200, sector: "OPERACIONAL", team: team("CONSTRUÇÃO") }),
+    vehicle("ADM", { stoppedMinutes: 300, sector: "ADM", team: team("CONSTRUÇÃO") }),
+    vehicle("RESERVA", { stoppedMinutes: 200, sector: "RESERVA", team: team("GERE") }),
+    vehicle("FROTA", { stoppedMinutes: 200, sector: "OPERACIONAL", team: team("FROTA") }),
+    vehicle("SEMCADASTRO", { stoppedMinutes: 200 })
+  ];
+  const inbox = buildInbox(live(vehicles, [
+    ...vehicles.map(({ id }) => alert(id, "Parada acima do limite")),
+    alert("ADM", "Excesso de velocidade", { detail: "2 trechos · pico 120 km/h · 6 min" }),
+    alert("RESERVA", "Parada fora da programação")
+  ]));
+  const field = fieldOnly(inbox);
+  expect(field.map((item) => [item.vehicle.id, item.alerts.map((each) => each.kind)])).toEqual([
+    ["RESERVA", ["outside"]], ["ADM", ["speeding"]], ["CAMPO", ["long"]], ["SEMCADASTRO", ["long"]]
+  ]);
+  expect(field.every((item) => item.main === item.alerts[0])).toBe(true);
+  expect(attentionCount(inbox) - attentionCount(field)).toBe(1);
+});
+
+test("a escolha entre operacionais e toda a frota fica lembrada, e o padrão é só operacionais", () => {
+  const saved = new Map<string, string>();
+  const storage = { getItem: (key: string) => saved.get(key) ?? null, setItem: (key: string, value: string) => void saved.set(key, value) };
+  expect(readWholeFleet(storage)).toBe(false);
+  writeWholeFleet(storage, true);
+  expect(readWholeFleet(storage)).toBe(true);
 });

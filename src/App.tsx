@@ -42,7 +42,7 @@ import {
   refillInsightsByPlate
 } from "./map/fuel-refills";
 import { buildFuelAudit } from "./map/fuel-audit";
-import { SEEN_KEY, attentionCount, buildInbox, readSeen, type SeenAlert } from "./map/alert-inbox";
+import { ATTENTION_KINDS, KIND_TEXT, SEEN_KEY, attentionCount, buildInbox, countKinds, fieldOnly, readSeen, readWholeFleet, writeWholeFleet, type SeenAlert } from "./map/alert-inbox";
 import type { AnalysisViewId } from "./map/analysis-views";
 import { eventFromStop, mergeOutsideField, stayMinutes, totalsByPlate, type AnalyticsEventRow, type RangeAnalyticsPayload, type StopInsightRow, type StopInsights } from "./map/insights";
 import { formatDayLabel, formatDurationMinutes, formatMonthLabel, formatNumber } from "./format";
@@ -1395,17 +1395,15 @@ export default function App() {
       .filter((vehicle) => vehicleMoved(vehicle))
       .sort((a, b) => b.stoppedMinutes - a.stoppedMinutes)
       .slice(0, 8);
-    const alertBreakdown = {
-      critical: data.alerts.filter((alert) => alert.severity === "critical").length,
-      warning: data.alerts.filter((alert) => alert.severity === "warning").length,
-      info: data.alerts.filter((alert) => alert.severity === "info").length
-    };
-    return { byStatus, topDistance, topStops, alertBreakdown };
-  }, [data.alerts, data.vehicles]);
+    return { byStatus, topDistance, topStops };
+  }, [data.vehicles]);
 
   // As mesmas regras da página de Alertas dão o número do sino.
   const alertInbox = useMemo(() => buildInbox(data), [data]);
-  const alertsWaiting = useMemo(() => attentionCount(alertInbox, seenAlerts), [alertInbox, seenAlerts]);
+  const [alertsWholeFleet, setAlertsWholeFleet] = useState(() => readWholeFleet(window.localStorage));
+  const alertPool = useMemo(() => (alertsWholeFleet ? alertInbox : fieldOnly(alertInbox)), [alertInbox, alertsWholeFleet]);
+  const alertsWaiting = useMemo(() => attentionCount(alertPool, seenAlerts), [alertPool, seenAlerts]);
+  const alertKinds = useMemo(() => countKinds(alertPool), [alertPool]);
 
   const stopInsights = useMemo((): StopInsights => {
     const byTotal = (a: StopInsightRow, b: StopInsightRow) =>
@@ -2254,6 +2252,11 @@ export default function App() {
                 view={alertsView}
                 onView={setAlertsView}
                 inbox={alertInbox}
+                wholeFleet={alertsWholeFleet}
+                onWholeFleet={(whole) => {
+                  setAlertsWholeFleet(whole);
+                  writeWholeFleet(window.localStorage, whole);
+                }}
                 seen={seenAlerts}
                 onSeen={saveSeenAlerts}
                 now={data.generatedAt}
@@ -3021,8 +3024,8 @@ export default function App() {
             <b>{formatNumber(metrics.distance, 0)} km</b>
           </span>
           <span>
-            <small>Exceções</small>
-            <b>{data.alerts.length}</b>
+            <small>Pedem atenção</small>
+            <b>{attentionCount(alertPool)}</b>
           </span>
         </div>
 
@@ -3049,20 +3052,14 @@ export default function App() {
         </div>
 
         <div className="analytics-block">
-          <h3>Exceções por severidade</h3>
+          <h3>Equipes que pedem atenção</h3>
           <ul className="analytics-list">
-            <li>
-              <span>Críticas</span>
-              <strong>{analytics.alertBreakdown.critical}</strong>
-            </li>
-            <li>
-              <span>Alertas</span>
-              <strong>{analytics.alertBreakdown.warning}</strong>
-            </li>
-            <li>
-              <span>Informativos</span>
-              <strong>{analytics.alertBreakdown.info}</strong>
-            </li>
+            {ATTENTION_KINDS.map((kind) => (
+              <li key={kind}>
+                <span>{KIND_TEXT[kind].title}</span>
+                <strong>{alertKinds[kind]}</strong>
+              </li>
+            ))}
           </ul>
         </div>
 

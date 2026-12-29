@@ -42,6 +42,11 @@ const plural = (count: number, one: string, many: string) => `${formatNumber(cou
 interface Props {
   /** Já recortada pelas equipes escolhidas. */
   inbox: InboxTeam[];
+  /** Carros fora do campo que pediriam atenção e não estão na lista. */
+  leftOut: number;
+  /** Só operacionais ou toda a frota; null quando os grupos marcados já decidem. */
+  wholeFleet: boolean | null;
+  onWholeFleet: (whole: boolean) => void;
   /** As equipes escolhidas, em palavras; vazio = todas. */
   scopeText: string;
   onClearScope: () => void;
@@ -55,7 +60,7 @@ interface Props {
 }
 
 /** A lista de trabalho: uma linha por equipe, da mais importante à menos, com o detalhe ao lado. */
-export function AlertsInbox({ inbox, scopeText, onClearScope, seen, onSeen, live, dayLabel, now, onMap }: Props) {
+export function AlertsInbox({ inbox, leftOut, wholeFleet, onWholeFleet, scopeText, onClearScope, seen, onSeen, live, dayLabel, now, onMap }: Props) {
   const [choices, setChoices] = useState(readChoices);
   const [query, setQuery] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
@@ -121,6 +126,7 @@ export function AlertsInbox({ inbox, scopeText, onClearScope, seen, onSeen, live
         ) : (
           <><strong>Nenhuma equipe pede atenção</strong> {live ? "agora" : `em ${dayLabel}`}{scopeText ? <> em <b>{scopeText}</b></> : null}.</>
         )}
+        {leftOut ? <small>{leftOut === 1 ? "Mais 1 carro" : `Mais ${formatNumber(leftOut)} carros`} da administração, frota, transporte ou reserva {leftOut === 1 ? "aparece" : "aparecem"} em “Toda a frota”.</small> : null}
       </p>
 
       <div className="alerts-kinds" role="group" aria-label="Tipo de alerta">
@@ -155,6 +161,14 @@ export function AlertsInbox({ inbox, scopeText, onClearScope, seen, onSeen, live
           onChange={(value) => choose({ seen: value === "seen" })}
           options={[{ value: "pending", label: `Para ver ${pending.length}` }, { value: "seen", label: `Vistos ${done.length}` }]}
         />
+        {wholeFleet === null ? null : (
+          <Segmented
+            label="Carros"
+            value={wholeFleet ? "all" : "field"}
+            onChange={(value) => { setOpenId(null); onWholeFleet(value === "all"); }}
+            options={[{ value: "field", label: "Só operacionais" }, { value: "all", label: "Toda a frota" }]}
+          />
+        )}
         <label className="search-field alerts-find">
           <Search size={16} aria-hidden="true" />
           <input type="search" placeholder="Buscar equipe, placa, supervisor ou cidade" value={query} onChange={(event) => setQuery(event.target.value)} />
