@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { checklistAnswers, checklistBadge, checklistOfDay, type ChecklistMark } from "./checklist";
+import { checklistAnswers, checklistBadge, checklistOfDay, isPlate, type ChecklistMark } from "./checklist";
 
 const done = (status: "ok" | "nc" | "blocking", nc = 0): ChecklistMark => ({
   status, id: "x", at: Date.parse("2026-12-17T06:59:00-03:00"), firstAt: Date.parse("2026-12-17T06:59:00-03:00"), operator: "PAULO", nc, blocking: status === "blocking" ? 1 : 0, count: 1
@@ -77,4 +77,17 @@ test("checklist do dia: quem não fez não tem o que abrir", () => {
   expect(checklistOfDay(day, undefined, true)).toEqual({ look: "missing", text: "Rodou sem checklist", id: null });
   expect(checklistOfDay(day, undefined, false)).toEqual({ look: "none", text: "Sem checklist neste dia", id: null });
   expect(checklistOfDay(day, { status: "justified", reason: "OFICINA" }, true)).toEqual({ look: "justified", text: "Sem checklist. Justificativa: Oficina", id: null });
+});
+
+test("justificou que não rodou, mas rodou: não passa por justificado", () => {
+  const mark: ChecklistMark = { status: "justified", reason: "NÃO RODOU" };
+  expect(checklistOfDay(day, mark, true)).toEqual({ look: "missing", text: "Justificou “não rodou”, mas rodou", id: null });
+  expect(checklistOfDay(day, mark, false).look).toBe("justified");
+  expect(checklistBadge(mark, true)).toEqual({ tone: "missing", emoji: "❌", text: "Justificou “não rodou”, mas rodou" });
+  expect(checklistOfDay(day, { status: "justified", reason: "OFICINA" }, true).look).toBe("justified");
+});
+
+test("placa de verdade: antiga, Mercosul e com traço", () => {
+  expect(["ABC1234", "ABC1D23", "abc-1d23"].every(isPlate)).toBe(true);
+  expect(["CRX3N", "XXX", "GR411", "", null].some(isPlate)).toBe(false);
 });

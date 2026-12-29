@@ -58,6 +58,11 @@ export function groupIdOf(vehicle: WithTeam): GroupId {
   return PROCESS_TO_GROUP[processo] ?? "OUTROS";
 }
 
+/** Carros que não saem para serviço de campo. */
+const NOT_FIELD: ReadonlySet<GroupId> = new Set<GroupId>(["ADM", "FROTA", "TRANSPORTE", "RESERVA"]);
+/** Equipe operacional; sem cadastro, o carro conta como operacional para não sumir. */
+export const isFieldVehicle = (vehicle: WithTeam) => !NOT_FIELD.has(groupIdOf(vehicle));
+
 /** Distribui os veículos pelos grupos, na ordem da tela. */
 export function groupByProcess<T extends WithTeam>(vehicles: T[]): Array<VehicleGroup<T>> {
   const groups = new Map<GroupId, T[]>(GROUP_ORDER.map((id) => [id, []]));

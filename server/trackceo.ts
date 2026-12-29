@@ -1,3 +1,4 @@
+import { devicePlate } from "./import-shared";
 import { liveStopAlertable } from "./stop-alerts";
 import { routeKm } from "../src/map/travel";
 import { MANEUVER_MAX_M, SAME_SPOT_M } from "./split-stops";
@@ -271,13 +272,10 @@ async function discoverDevices(): Promise<DeviceConfig[]> {
       for (const device of records) {
         const existing = devices.get(device.imei);
         if (existing?.plate) continue;
-        const plateFromName = /^[A-Z]{3}\d[A-Z0-9]\d{2}(?![A-Z0-9])/.exec(
-          (device.devicename ?? "").trim().toUpperCase()
-        )?.[0];
         devices.set(device.imei, {
           imei: device.imei,
           name: device.devicename || existing?.name,
-          plate: device.platenumber || plateFromName || existing?.plate || undefined
+          plate: devicePlate(device.platenumber, device.devicename) ?? existing?.plate
         });
       }
       if (depth < MAX_ACCOUNT_DEPTH) next.push(...(await listSubAccounts(account)));

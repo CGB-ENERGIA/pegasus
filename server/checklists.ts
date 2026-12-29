@@ -97,6 +97,10 @@ export function createChecklistSource(
   }
 
   return {
+    configured() {
+      const { url, key, token } = settings();
+      return Boolean(url && key && token);
+    },
     async day(day: string): Promise<ChecklistDay> {
       const { url, key, token } = settings();
       if (!url || !key || !token) return { configured: false, day, plates: {} };

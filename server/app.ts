@@ -25,6 +25,7 @@ import { fetchFuelStations } from "./fuel-stations";
 import { pendingHistoryDays, speedingAlertsForDay, SPEED_LIMIT_KMH } from "./history";
 import { fetchEquipeDias, fetchPontoPessoas } from "./gerenciador";
 import { pontoDaEquipe } from "./ponto-equipe";
+import { checklistPeriod } from "./checklist-period";
 import { planVisits } from "./plan-visits";
 import { fetchSiEquipe } from "./sgpo-si";
 import { fetchHotels } from "./hotels";
@@ -351,6 +352,24 @@ export async function handle(request: Request): Promise<Response | null> {
       return json(await checklistSource.day(day));
     } catch (error) {
       return failure(error, "Não foi possível ler os checklists.");
+    }
+  }
+  // Checklists dos últimos dias, de cada carro que rodou: quem está sem hoje e quem mais repete.
+  if (pathname === "/api/checklists/periodo" && request.method === "GET") {
+    if (!checklistSource.configured()) return json({ configured: false, days: [], failed: [], rows: [] });
+    try {
+      const period = await checklistPeriod(Number(url.searchParams.get("days")) === 14 ? 14 : 7, {
+        days: getRouteAvailableDays,
+        history: async (day) => (await getPreferredDashboard(day)).vehicles,
+        live: async () => {
+          const dashboard = isTrackceoConfigured() ? await getPreferredDashboard() : null;
+          return dashboard?.source === "trackceo" ? dashboard.vehicles : null;
+        },
+        checklists: (day) => checklistSource.day(day)
+      });
+      return json({ configured: true, ...period });
+    } catch (error) {
+      return failure(error, "Não foi possível juntar os checklists do período.");
     }
   }
   if (pathname === "/api/checklists/detalhe" && request.method === "GET") {

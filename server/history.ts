@@ -1,3 +1,4 @@
+import { isPlate } from "../src/map/checklist";
 import type { OperationAlert } from "../src/types";
 import { parseVehicleLabel } from "./import-shared";
 import { getJson, onVercel, putJson, store } from "./storage";
@@ -484,6 +485,8 @@ async function buildHistoryReport(): Promise<HistoryReport | null> {
       const entry =
         byVehicle.get(vehicle.imei) ??
         { id: vehicle.id, code: vehicle.code, plate: vehicle.plate, name: vehicle.name, segments: [] };
+      // Dias guardados antes de a placa ser corrigida no rastreador seguem a placa certa dos dias novos.
+      if (!isPlate(entry.plate) && isPlate(vehicle.plate)) Object.assign(entry, { plate: vehicle.plate, name: vehicle.name });
       entry.segments.push(...vehicle.segments);
       byVehicle.set(vehicle.imei, entry);
       if (vehicle.speeding.length) {

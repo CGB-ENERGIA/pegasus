@@ -1,3 +1,5 @@
+import { isPlate } from "../src/map/checklist";
+
 export function parseCoordinate(value: string) {
   const match = value
     .trim()
@@ -15,6 +17,13 @@ export function parseDurationMinutes(label: string) {
   const minutes = Number(/(\d+)m/.exec(label)?.[1] ?? 0);
   const seconds = Number(/(\d+)s/.exec(label)?.[1] ?? 0);
   return days * 24 * 60 + hours * 60 + minutes + seconds / 60;
+}
+
+/** Placa do aparelho no rastreador. Quando o campo dela traz outra coisa (o modelo do carro), vale a que abre o nome. */
+export function devicePlate(field: string | undefined, name: string | undefined): string | undefined {
+  if (isPlate(field)) return field;
+  const fromName = /^[A-Z]{3}\d[A-Z0-9]\d{2}(?![A-Z0-9])/.exec((name ?? "").trim().toUpperCase())?.[0];
+  return fromName ?? (field || undefined);
 }
 
 export function parseVehicleLabel(raw: string) {

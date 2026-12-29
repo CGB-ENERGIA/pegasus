@@ -310,6 +310,12 @@ Two jobs, two tabs (`src/components/alerts/`). **Alertas do dia** is a worklist;
 - **Team filter**: the groups of the "Equipes e veículos" panel (group, GOMAN process, base) plus the base select, in the page header, for both tabs. Lists, index numbers, totals and exports all follow it (`src/map/team-scope.ts`); totals are redone from `perVehicle`, never from the fleet sum. Motos sit in their own group, so GERE here counts the same vehicles as in the panel. The bell ignores the team filter.
 - **Loading, failed and empty are three different states.** Never show zeros while the day is still loading, nor live zeros for what only exists when the day closes.
 
+## Checklists
+
+- **Page** (`ChecklistsPage`, `src/map/checklist-page.ts`, `server/checklist-period.ts`): it opens on who is running today without a checklist; "Quem repete" is a grid of teams by day, worst first, with the same button of "Comparar dias" in each cell. Structure and marks come from `plan-visits.css`: the two pages must read alike.
+- **Only who ran 1 km or more is charged.** A justification of "não rodou" that the GPS denies counts as missing, here, on the card and in "Comparar dias" (`deniesRunning`).
+- **Never accuse without an answer:** a day in which the fleet system failed leaves the page and is named; a vehicle with no real plate in the tracker (`isPlate`) is listed apart. A car with nothing in the whole period says to check its registration in CGB Frota.
+
 ## Programado x Realizado
 
 - **Page** (`PlanVisits`, `src/map/plan-visit.ts`, `server/plan-visits.ts`): each work of the SGPO against the path of the vehicle, for 7 or 14 days and today. A visit is a stop of 15 min or more inside the same region the map draws; sleeping, the base and the support point do not count, lunch at the work does.
