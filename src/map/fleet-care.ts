@@ -2,8 +2,16 @@
  * Documentos e preventiva de um carro, com as mesmas regras do CGB Frota (documentTypes.ts e preventiva/calculo.ts):
  * se a regra mudar lá, muda aqui, senão os dois sistemas dizem coisas diferentes do mesmo carro.
  */
+export interface DocumentFile {
+  id: string;
+  name: string;
+  size: number;
+  /** Como o navegador mostra; null = só dá para baixar. */
+  view: "pdf" | "image" | null;
+}
+
 export interface CareSource {
-  documents: Array<{ type: string; title: string; due: string | null; created: string }>;
+  documents: Array<{ type: string; title: string; due: string | null; created: string; file?: DocumentFile }>;
   /** Última preventiva registrada. */
   preventive: { day: string; km: number; next: number } | null;
   schedule: { type: string; day: string | null; base: string; reason: string | null } | null;
@@ -16,7 +24,7 @@ export type PreventiveState = "scheduled" | "alert" | "overdue" | "near" | "ok" 
 
 export interface VehicleCare {
   /** Só os que valem hoje, do que vence primeiro ao que não vence. */
-  documents: Array<{ label: string; title: string; due: string | null; state: DocumentState }>;
+  documents: Array<{ label: string; title: string; due: string | null; state: DocumentState; file?: DocumentFile }>;
   /** Essenciais (CRLV, seguro e IPVA) sem documento enviado. */
   missing: string[];
   preventive: {
@@ -48,6 +56,9 @@ const TYPES: Record<string, { label: string; renews: boolean }> = {
   OUTROS: { label: "Outros", renews: false }
 };
 const typeOf = (id: string) => TYPES[id] ?? TYPES.OUTROS;
+const shownName = (label: string, title: string) => (label === TYPES.OUTROS.label && title ? title : label);
+/** "Outros" não diz nada: nesse tipo, o nome é o título que deram a ele. */
+export const documentName = (type: string, title: string) => shownName(typeOf(type).label, title.trim());
 const ESSENTIAL = ["CRLV", "SEGURO", "IPVA"];
 const SOON_DAYS = 30;
 const NEAR_KM = 500;
@@ -78,7 +89,7 @@ export function careOf({ documents, preventive, schedule, km }: CareSource, toda
     if (!other || item.due > other.due! || (item.due === other.due && item.created > other.created)) newest.set(item.type, item);
   }
   const seen = new Set<string>();
-  const current = documents.filter((item) => {
+  const current = [...documents].sort((a, b) => b.created.localeCompare(a.created)).filter((item) => {
     if (item.due) return !typeOf(item.type).renews || newest.get(item.type) === item;
     // Sem validade não há o que vencer: um por tipo basta, e nenhum quando já há um com validade.
     if (newest.has(item.type) || seen.has(item.type)) return false;
@@ -89,7 +100,7 @@ export function careOf({ documents, preventive, schedule, km }: CareSource, toda
   const byKm: PreventiveState = !preventive ? "unknown" : remaining === null ? "noKm" : remaining < 0 ? "overdue" : remaining <= NEAR_KM ? "near" : "ok";
   return {
     documents: current
-      .map((item) => ({ label: typeOf(item.type).label, title: item.title.trim(), due: item.due, state: stateOf(item.due, today) }))
+      .map((item) => ({ label: typeOf(item.type).label, title: item.title.trim(), due: item.due, state: stateOf(item.due, today), ...(item.file && { file: item.file }) }))
       .sort((a, b) => (a.due ?? "9999").localeCompare(b.due ?? "9999") || a.label.localeCompare(b.label)),
     missing: ESSENTIAL.filter((type) => !documents.some((item) => item.type === type)).map((type) => typeOf(type).label),
     preventive: {
@@ -108,6 +119,22 @@ export function careOf({ documents, preventive, schedule, km }: CareSource, toda
   };
 }
 
+export const labelOf = ({ label, title }: { label: string; title: string }) => shownName(label, title);
+
+/** O que o botão dos documentos diz sem precisar abrir: quantos são e o que pede atenção. */
+export function documentsSummary({ documents }: Pick<VehicleCare, "documents">, today: string): { tone: "bad" | "warn" | "ok" | "none"; text: string } {
+  if (!documents.length) return { tone: "none", text: "Nenhum documento enviado" };
+  const expired = documents.filter((item) => item.state === "expired");
+  const soon = documents.filter((item) => item.state === "soon");
+  const total = `${documents.length} ${documents.length === 1 ? "documento" : "documentos"}`;
+  const parts = [
+    expired.length ? `${expired.length} ${expired.length === 1 ? "vencido" : "vencidos"}` : "",
+    soon.length === 1 ? `1 ${dueText(soon[0].due!, today)}` : soon.length ? `${soon.length} vencem em até ${SOON_DAYS} dias` : ""
+  ].filter(Boolean);
+  if (parts.length) return { tone: expired.length ? "bad" : "warn", text: `${total}, ${parts.join(" e ")}` };
+  return { tone: "ok", text: `${total}, ${documents.length === 1 ? "em dia" : "todos em dia"}` };
+}
+
 /** O texto do CGB Frota costuma vir todo em maiúsculas. */
 export const sentence = (text: string) => (text === text.toLocaleUpperCase("pt-BR") ? text.charAt(0) + text.slice(1).toLocaleLowerCase("pt-BR") : text);
 const km = (value: number) => `${Math.abs(value).toLocaleString("pt-BR")} km`;
@@ -124,7 +151,7 @@ const CARD_DAYS = 7;
 export function careNotices(care: VehicleCare, today: string): CareNotice[] {
   const notices: CareNotice[] = care.documents
     .filter((item) => item.due !== null && daysUntil(item.due, today) <= CARD_DAYS)
-    .map((item) => ({ tone: item.state === "expired" ? "bad" : "warn", text: `${item.title && item.label === "Outros" ? item.title : item.label} ${dueText(item.due!, today)}` }));
+    .map((item) => ({ tone: item.state === "expired" ? "bad" : "warn", text: `${labelOf(item)} ${dueText(item.due!, today)}` }));
   const { state, remaining, scheduledFor, placeholder } = care.preventive;
   if (state === "scheduled" && scheduledFor) notices.push({ tone: scheduledFor < today ? "warn" : "info", text: `Preventiva ${scheduledFor < today ? "era" : "agendada"} para ${shortDay(scheduledFor)}` });
   if (state === "alert") notices.push({ tone: "warn", text: "Preventiva em alerta" });

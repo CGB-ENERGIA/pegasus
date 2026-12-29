@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { careNotices, careOf, dueText, preventiveText, type CareSource } from "./fleet-care";
+import { careNotices, careOf, documentsSummary, dueText, preventiveText, type CareSource } from "./fleet-care";
 
 const TODAY = "2026-12-29";
 const none: CareSource = { documents: [], preventive: null, schedule: null, km: null };
@@ -20,6 +20,20 @@ describe("documentos, pela regra do CGB Frota", () => {
   test("o mesmo tipo sem validade aparece uma vez, e some quando há um com validade", () => {
     const labels = (documents: CareSource["documents"]) => careOf({ ...none, documents }, TODAY).documents.map((item) => `${item.label} ${item.due}`);
     expect(labels([doc("IPVA", null), doc("IPVA", null, "2026-02-01"), doc("CRLV", null), doc("CRLV", "2027-01-31")])).toEqual(["CRLV 2027-01-31", "IPVA null"]);
+  });
+  test("do mesmo tipo sem validade vale o enviado por último, e o arquivo segue junto", () => {
+    const file = (id: string) => ({ id, name: `${id}.pdf`, size: 1, view: "pdf" as const });
+    const documents = [{ ...doc("CRLV", null, "2025-01-01"), file: file("velho") }, { ...doc("CRLV", null, "2026-06-01"), file: file("novo") }];
+    expect(careOf({ ...none, documents }, TODAY).documents.map((item) => item.file?.id)).toEqual(["novo"]);
+  });
+  test("o botão resume o que pede atenção, do pior ao melhor", () => {
+    const summary = (...dues: Array<string | null>) => documentsSummary(careOf({ ...none, documents: dues.map((due) => doc("OUTROS", due)) }, TODAY), TODAY);
+    expect(summary("2027-08-03", "2028-07-21")).toEqual({ tone: "ok", text: "2 documentos, todos em dia" });
+    expect(summary("2027-08-03")).toEqual({ tone: "ok", text: "1 documento, em dia" });
+    expect(summary("2026-12-25", "2027-08-03")).toEqual({ tone: "bad", text: "2 documentos, 1 vencido" });
+    expect(summary("2026-12-20", "2026-12-25", "2027-01-05")).toEqual({ tone: "bad", text: "3 documentos, 2 vencidos e 1 vence em 7 dias" });
+    expect(summary("2027-01-05", "2027-01-10")).toEqual({ tone: "warn", text: "2 documentos, 2 vencem em até 30 dias" });
+    expect(summary()).toEqual({ tone: "none", text: "Nenhum documento enviado" });
   });
   test("texto do vencimento", () => {
     expect(["2026-12-25", "2026-12-28", "2026-12-29", "2026-12-30", "2027-01-05"].map((due) => dueText(due, TODAY))).toEqual(["vencido há 4 dias", "venceu ontem", "vence hoje", "vence amanhã", "vence em 7 dias"]);

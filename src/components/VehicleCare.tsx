@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
-import { FileWarning, Gauge } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { ChevronRight, FileText, Gauge } from "lucide-react";
 import { plateKey } from "../map/checklist";
-import { careNotices, dueText, preventiveText, type VehicleCare } from "../map/fleet-care";
+import { careNotices, documentsSummary, preventiveText, type VehicleCare } from "../map/fleet-care";
+import { DocumentsModal } from "./DocumentsModal";
 import "./vehicle-care.css";
 
 const FRESH_MS = 10 * 60_000;
@@ -47,9 +48,6 @@ export function CareNotices({ plate }: { plate: string }) {
   );
 }
 
-const STATE_TEXT = { expired: "is-bad", soon: "is-warn", valid: "is-ok", noDue: "is-ok" } as const;
-const fullDay = (day: string) => day.split("-").reverse().join("/");
-
 /** A seção da janela "Resumo da operação". */
 export function CareSection({ plate }: { plate: string }) {
   const care = useVehicleCare(plate);
@@ -61,33 +59,33 @@ export function CareSection({ plate }: { plate: string }) {
       ) : !care ? (
         <p className="insights-aside">O CGB Frota não respondeu agora.</p>
       ) : (
-        <CareDetail care={care} today={brToday()} />
+        <CareDetail plate={plateKey(plate)} care={care} today={brToday()} />
       )}
     </section>
   );
 }
 
-export function CareDetail({ care, today }: { care: VehicleCare; today: string }) {
+export function CareDetail({ plate, care, today }: { plate: string; care: VehicleCare; today: string }) {
+  const [open, setOpen] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
+  const summary = documentsSummary(care, today);
   const preventive = preventiveText(care);
   const tone = { overdue: "is-bad", alert: "is-warn", near: "is-warn", scheduled: "is-info", ok: "is-ok", noKm: "is-none", unknown: "is-none" }[care.preventive.state];
   return (
     <div className="care__grid">
       <div>
-        <h4><FileWarning size={15} aria-hidden="true" />Documentos</h4>
+        <h4><FileText size={15} aria-hidden="true" />Documentos</h4>
         {care.documents.length ? (
-          <ul>
-            {care.documents.map((item, index) => (
-              <li key={`${item.label}-${item.due}-${index}`} className={STATE_TEXT[item.state]}>
-                <i aria-hidden="true" />
-                <span>{item.label === "Outros" && item.title ? item.title : item.label}</span>
-                <small>{item.due ? (item.state === "valid" ? `válido até ${fullDay(item.due)}` : `${dueText(item.due, today)}, ${fullDay(item.due)}`) : "sem validade"}</small>
-              </li>
-            ))}
-          </ul>
+          <button type="button" className={`documents-button is-${summary.tone}`} aria-haspopup="dialog" onClick={() => setOpen(true)}>
+            <i aria-hidden="true" />
+            <span>{summary.text}</span>
+            <ChevronRight size={16} aria-hidden="true" />
+          </button>
         ) : (
-          <p>Nenhum documento enviado.</p>
+          <p>{summary.text}.</p>
         )}
         {care.missing.length ? <p>Falta enviar: {care.missing.join(", ")}.</p> : null}
+        {open ? <DocumentsModal plate={plate} care={care} today={today} onClose={close} /> : null}
       </div>
       <div>
         <h4><Gauge size={15} aria-hidden="true" />Preventiva</h4>
