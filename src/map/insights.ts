@@ -174,7 +174,6 @@ export function insightVehicleLabel(plate: string, name: string) {
 
 export type OrientationNote = {
   id: string;
-  vehicleId: string;
   plate: string;
   /** Onde foi registrada: a lista de alertas ("todos") ou uma das análises. */
   slice: string;
@@ -182,6 +181,7 @@ export type OrientationNote = {
   createdAt: number;
 };
 
+/** Onde as notas ficavam antes de irem para o servidor: só o navegador de quem escreveu as via. */
 export const ORIENTATION_KEY = "pegasus-orientations";
 
 export function loadOrientations(): OrientationNote[] {

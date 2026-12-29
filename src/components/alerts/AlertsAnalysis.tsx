@@ -219,7 +219,7 @@ function Ranking({ active, insights, vehicles, onMap, onTrace }: Props & { activ
         ) : (
           <p className="alerts-none">Não há horários detalhados desta equipe neste recorte.</p>
         )}
-        <Orientation vehicleId={open.vehicleId} plate={open.plate} slice={active.id} />
+        <Orientation plate={open.plate} slice={active.id} />
       </section>
     );
   }

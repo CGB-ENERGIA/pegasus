@@ -26,6 +26,7 @@ import { pendingHistoryDays, speedingAlertsForDay, SPEED_LIMIT_KMH } from "./his
 import { fetchEquipeDias, fetchPontoPessoas } from "./gerenciador";
 import { pontoDaEquipe } from "./ponto-equipe";
 import { checklistPeriod } from "./checklist-period";
+import { InvalidOrientation, addOrientation, importOrientations, listOrientations, removeOrientation } from "./orientations";
 import { loadPlannedWithoutVehicle } from "./plan-pending";
 import { planVisits } from "./plan-visits";
 import { fetchSiEquipe } from "./sgpo-si";
@@ -426,6 +427,37 @@ export async function handle(request: Request): Promise<Response | null> {
       return json({ rows, planned });
     } catch (error) {
       return failure(error, "Não foi possível ler o cadastro das equipes.");
+    }
+  }
+
+  // Orientações escritas nos alertas, por carro: todos que entram no Pegasus veem as mesmas.
+  if (pathname === "/api/orientacoes") {
+    if (request.method === "POST") {
+      let body: Record<string, unknown>;
+      try {
+        body = ((await request.json()) ?? {}) as Record<string, unknown>;
+      } catch {
+        return json({ error: "Envie a placa e a orientação." }, 400);
+      }
+      try {
+        if (body.importar) return json({ saved: await importOrientations(body.importar) });
+        // A listagem do armazenamento pode demorar a refletir o que acabou de mudar: a resposta já conta com a mudança.
+        if (body.apagar) {
+          await removeOrientation(body.placa, body.apagar);
+          return json({ notes: (await listOrientations(body.placa)).filter((note) => note.id !== body.apagar) });
+        }
+        const saved = await addOrientation({ plate: body.placa, note: body.nota, slice: body.origem });
+        return json({ notes: [saved, ...(await listOrientations(body.placa)).filter((note) => note.id !== saved.id)] });
+      } catch (error) {
+        if (error instanceof InvalidOrientation) return json({ error: error.message }, 400);
+        return failure(error, "Não foi possível salvar agora. Tente de novo.");
+      }
+    }
+    try {
+      return json({ notes: await listOrientations(url.searchParams.get("placa")) });
+    } catch (error) {
+      if (error instanceof InvalidOrientation) return json({ error: error.message }, 400);
+      return failure(error, "Não foi possível ler as orientações.");
     }
   }
 

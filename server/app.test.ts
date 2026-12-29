@@ -164,3 +164,27 @@ test("tablet: a chave dele não abre o painel", async () => {
     expect(await situacao("http://x/api/dashboard", comChave())).toBe(401);
   });
 });
+
+test("orientação do alerta: a resposta já traz a nota nova; pedido errado e armazenamento fora do ar dizem coisas diferentes", async () => {
+  const saved: string[] = [];
+  const put = spyOn(store, "putBytes").mockImplementation(async (key) => void saved.push(key));
+  // A listagem ainda não reflete o que acabou de ser gravado.
+  const list = spyOn(store, "list").mockResolvedValue([]);
+  const send = async (body: unknown) => {
+    const response = await handle(new Request("http://x/api/orientacoes", { method: "POST", headers: { cookie: `pegasus_session=${await createSessionToken()}` }, body: JSON.stringify(body) }));
+    return { status: response!.status, data: (await response!.json()) as { notes?: Array<{ note: string }>; error?: string } };
+  };
+  try {
+    const good = await send({ placa: "UHY-2C41", nota: "Falei com o supervisor", origem: "todos" });
+    expect([good.status, good.data.notes?.map((item) => item.note)]).toEqual([200, ["Falei com o supervisor"]]);
+    expect(saved).toHaveLength(1);
+    expect(saved[0]).toStartWith("orientacoes/UHY2C41/");
+    expect(await send({ placa: "UHY2C41", nota: " " })).toEqual({ status: 400, data: { error: "Escreva a orientação." } });
+    put.mockRejectedValue(new Error("Vercel Blob: detalhe interno"));
+    const down = await send({ placa: "UHY2C41", nota: "oi" });
+    expect([down.status, down.data.error]).toEqual([502, "Não foi possível salvar agora. Tente de novo."]);
+  } finally {
+    put.mockRestore();
+    list.mockRestore();
+  }
+});

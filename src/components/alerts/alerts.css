@@ -648,10 +648,45 @@ span.team-filter__expand {
   list-style: none;
 }
 
-.alerts-note time {
-  display: block;
+.alerts-note li > span {
+  display: flex;
+  gap: 4px 10px;
+  align-items: baseline;
   color: var(--chalk-muted);
   font-size: 12px;
+}
+
+.alerts-note li p {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.alerts-note li button {
+  padding: 4px 0;
+  color: var(--chalk-muted);
+  font: inherit;
+  font-size: 12px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.alerts-note li button:hover,
+.alerts-note li button.is-sure {
+  color: var(--accent-text);
+}
+
+.alerts-note__state {
+  margin: 0;
+  color: var(--chalk-muted);
+  font-size: 12px;
+}
+
+.alerts-note__state[role="alert"] {
+  color: var(--works-red);
 }
 
 .alerts-none {

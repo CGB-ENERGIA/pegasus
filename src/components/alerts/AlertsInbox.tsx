@@ -268,7 +268,7 @@ function TeamDetail({ team, seen, chosen, now, live, onMap, onSeen, onClose }: {
         <button type="button" className="alerts-primary" onClick={() => onMap(vehicle.id)}><MapPin size={16} aria-hidden="true" />Ver no mapa</button>
         <button type="button" className="compact-button" onClick={onSeen}>{seen ? <Undo2 size={15} aria-hidden="true" /> : <Check size={15} aria-hidden="true" />}{seen ? "Voltar para a lista" : "Marcar como visto"}</button>
       </div>
-      <Orientation vehicleId={vehicle.id} plate={vehicle.plate} slice="todos" />
+      <Orientation plate={vehicle.plate} slice="todos" />
     </aside>
   );
 }
