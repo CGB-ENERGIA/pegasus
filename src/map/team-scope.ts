@@ -84,6 +84,7 @@ export function scopeInsights(insights: StopInsights, keep: (plate: string) => b
   return {
     ...insights,
     deslocamento: rows(insights.deslocamento),
+    primeiroServico: rows(insights.primeiroServico),
     postos,
     hoteis,
     paradas: rows(insights.paradas),

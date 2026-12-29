@@ -7,6 +7,8 @@ import { annotateStopsWithFuel } from "../src/map/fuel";
 import { annotateStopsWithHotels } from "../src/map/hotels";
 import type { FuelStation, FuelRefill, Hotel, StopPoint, Vehicle } from "../src/types";
 import { buildFuelAudit, type FuelAudit } from "../src/map/fuel-audit";
+import { firstServiceEvent, firstServiceRows, type FirstServiceEvent } from "../src/map/first-service";
+import { annotateStopsWithWorkshop } from "../src/map/workshop";
 import { totalsByPlate, type VehicleTotals } from "../src/map/insights";
 import { vehicleMoved } from "../src/map/movement";
 import { fuelRefillsStamp, getFuelRefillsForRange } from "./fuel-refills";
@@ -14,6 +16,7 @@ import { fetchFuelStations, peekFuelStations } from "./fuel-stations";
 import { fetchHotels, peekHotels } from "./hotels";
 import { placesRevision } from "./poi-cache";
 import { loadRouteDashboard } from "./route-report";
+import { attachWorkshop, workshopSource } from "./workshop";
 
 export type AnalyticsEvent = {
   day: string;
@@ -25,7 +28,10 @@ export type AnalyticsEvent = {
   liters?: number;
   latitude?: number;
   longitude?: number;
-  kind?: "stop" | "refill" | "moving-day" | "shift" | "odometer";
+  kind?: "stop" | "refill" | "moving-day" | "shift" | "odometer" | "first";
+  /** Só no primeiro serviço: a distância em linha reta e o tempo de estrada dela. */
+  straightKm?: number;
+  roadMinutes?: number;
 };
 
 export type AnalyticsInsight = {
@@ -67,6 +73,8 @@ export type RangeAnalytics = {
     hotelTeams: number;
   };
   deslocamento: AnalyticsInsight[];
+  /** De toda a frota: a tela, que conhece o cadastro, tira quem não é operacional. */
+  primeiroServico: AnalyticsInsight[];
   postos: AnalyticsInsight[];
   hoteis: AnalyticsInsight[];
   paradas: AnalyticsInsight[];
@@ -269,6 +277,7 @@ function emptyPayload(from: string, to: string): RangeAnalytics {
       hotelTeams: 0
     },
     deslocamento: [],
+    primeiroServico: [],
     postos: [],
     hoteis: [],
     paradas: [],
@@ -303,7 +312,7 @@ export async function buildRangeAnalytics(
 
   const days = daysBetween(from, to, probe.availableDays);
   const fuelStamp = await fuelRefillsStamp();
-  const cacheKey = `v12:${days[0] ?? from}:${days[days.length - 1] ?? to}:${days.length}:${fuelStamp}:${placesRevision()}`;
+  const cacheKey = `v13:${days[0] ?? from}:${days[days.length - 1] ?? to}:${days.length}:${fuelStamp}:${placesRevision()}`;
   const cached = analyticsCache.get(cacheKey);
   if (cached && Date.now() - cached.builtAt < ANALYTICS_CACHE_MS) {
     return cached.payload;
@@ -313,10 +322,11 @@ export async function buildRangeAnalytics(
     return emptyPayload(from, to);
   }
 
-  const dashboards = await mapPool(days, 4, async (day) => ({
-    day,
-    dashboard: await loadRouteDashboard(day)
-  }));
+  const orders = await workshopSource.orders();
+  const dashboards = await mapPool(days, 4, async (day) => {
+    const dashboard = await loadRouteDashboard(day);
+    return { day, dashboard: dashboard && attachWorkshop(dashboard, orders) };
+  });
 
   const bounds = boundsFromDashboards(dashboards);
   let fuelStations = await loadFuelSeed();
@@ -357,6 +367,7 @@ export async function buildRangeAnalytics(
   let alertInfo = 0;
   const teamIds = new Set<string>();
   const perVehicle = totalsByPlate();
+  const firstService = new Map<string, { vehicle: Vehicle; events: FirstServiceEvent[] }>();
 
   const movingRows = new Map<string, AnalyticsInsight>();
   const fuelRows = new Map<string, AnalyticsInsight>();
@@ -421,9 +432,10 @@ export async function buildRangeAnalytics(
       // Pernoite e o que vem antes da saída não entram nas horas do dia.
       const withBases = annotateStopsWithBases(withPlaces, vehicle.team?.base);
       // Tempo na base não é campo.
-      const workStops = markWorkday(withBases, { day, now: Date.now(), moved: true, route: vehicle.route }).stops.filter(
-        (stop) => !stop.rest && !stop.meal && !stop.support && !stop.baseName
-      );
+      const { workday, stops: dayStops } = markWorkday(withBases, { day, now: Date.now(), moved: true, route: vehicle.route });
+      const workStops = dayStops.filter((stop) => !stop.rest && !stop.meal && !stop.support && !stop.baseName);
+      const firstEvent = firstServiceEvent(day, workday, annotateStopsWithWorkshop(dayStops, vehicle.workshop, Date.now()), vehicle.silences);
+      if (firstEvent) firstService.set(vehicle.id, { vehicle, events: [...(firstService.get(vehicle.id)?.events ?? []), firstEvent] });
       const fuelStops = workStops.filter((stop) => stop.isFuelStop && stop.durationMinutes > 0);
       const hotelStops = workStops.filter((stop) => stop.isHotelStop && stop.durationMinutes > 0);
       const allStops = workStops.filter(
@@ -622,6 +634,7 @@ export async function buildRangeAnalytics(
       hotelTeams: hotelRows.size
     },
     deslocamento: [...movingRows.values()].map(sortEvents).sort(byTotal),
+    primeiroServico: firstServiceRows([...firstService.values()], days.length),
     postos: [...fuelRows.values()].map(sortEvents).sort(byTotal),
     hoteis: [...hotelRows.values()].map(sortEvents).sort(byTotal),
     paradas: [...fieldRows.values()].map(sortEvents).sort(byTotal),

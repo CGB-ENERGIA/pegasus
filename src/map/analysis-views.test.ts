@@ -4,7 +4,7 @@ import type { AnalyticsEventRow, StopInsightRow, StopInsights } from "./insights
 
 const row = (plate: string, extra: Partial<StopInsightRow> = {}): StopInsightRow => ({ vehicleId: plate, plate, name: plate, placeName: "Posto X", durationMinutes: 30, totalMinutes: 60, stopCount: 2, timestamp: 0, events: [], ...extra });
 const insights = {
-  deslocamento: [], postos: [row("A"), row("B")], hoteis: [], paradas: [], foraDoCampo: [],
+  deslocamento: [], primeiroServico: [], postos: [row("A"), row("B")], hoteis: [], paradas: [], foraDoCampo: [],
   menosProdutivas: [row("P", { metricLabel: "Não trabalhou" }), row("Q", { metricLabel: "2.0 h" })],
   audit: { semParada: [], postoSemCartao: [], consumo: [], hodometro: [], jornada: [], unmatchedCount: 7, stationOnlyCount: 0, fleetKmPerLiter: 0, cardDays: 0, gpsUntil: 0 },
   perVehicle: [],
@@ -24,6 +24,7 @@ test("cada análise tem nome, grupo, como é feita e o número do índice", () =
   expect(viewOf("semParada")!.headline(insights)).toBe("7");
   expect(viewOf("menosProdutivas")!.headline(insights)).toBe("1 sem rodar");
   expect(viewOf("consumo")!.headline(insights)).toBe("—");
+  expect(viewOf("primeiroServico")!.headline(insights)).toBe("—");
   expect(viewOf("resumo")).toBeUndefined();
 });
 
@@ -51,6 +52,7 @@ test("cada tipo de evento diz o que tem: entrada e saída, cartão, saída e che
   expect(labels(event("stop"))).toEqual(["Entrou", "Saiu", "Duração"]);
   expect(labels(event("stop", { countedMinutes: 40 }))).toEqual(["Entrou", "Saiu", "Duração", "No recorte"]);
   expect(labels(event("refill", { liters: 40 }))).toEqual(["Cartão", "Litros"]);
+  expect(labels(event("first", { roadMinutes: 40 }))).toEqual(["Saiu", "Começou", "Levou", "Estrada"]);
   expect(labels(event("shift"))).toEqual(["Saída", "Chegada"]);
   expect(eventFields(event("odometer", { placeName: "Posto X · hodômetro 120.500" }))[1]).toEqual(["Hodômetro", "120.500"]);
   expect(labels(event("moving-day"))).toEqual(["Tempo"]);

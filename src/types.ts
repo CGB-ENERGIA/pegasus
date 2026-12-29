@@ -133,6 +133,8 @@ export interface Vehicle {
   trail?: TrailPoint[];
   route: Coordinate[];
   stops: StopPoint[];
+  /** Períodos sem nenhum sinal no dia do histórico, vistos no percurso completo: [começo, fim]. */
+  silences?: Array<[from: number, to: number]>;
   repeatedSegments: number;
   /** Deslocamento entre 11h e 14h (trechos ≥ 2 km); ausente quando não houve. */
   lunch?: { km: number; trips: Array<Array<[number, number]>> };

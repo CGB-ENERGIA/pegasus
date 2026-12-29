@@ -13,7 +13,10 @@ export type AnalyticsEventRow = {
   liters?: number;
   latitude?: number;
   longitude?: number;
-  kind?: "stop" | "refill" | "moving-day" | "shift" | "odometer";
+  kind?: "stop" | "refill" | "moving-day" | "shift" | "odometer" | "first";
+  /** Só no primeiro serviço: a distância em linha reta e o tempo de estrada dela. */
+  straightKm?: number;
+  roadMinutes?: number;
 };
 
 export type StopInsightRow = {
@@ -85,6 +88,7 @@ export type RangeAnalyticsPayload = {
     hotelTeams: number;
   };
   deslocamento?: StopInsightRow[];
+  primeiroServico?: StopInsightRow[];
   postos: StopInsightRow[];
   hoteis: StopInsightRow[];
   paradas: StopInsightRow[];
@@ -104,6 +108,8 @@ export type RangeAnalyticsPayload = {
 /** Tudo o que a página Análises mostra, de um dia ou de um período. */
 export type StopInsights = {
   deslocamento: StopInsightRow[];
+  /** Da saída à primeira parada de serviço, um dia típico por carro. */
+  primeiroServico: StopInsightRow[];
   postos: StopInsightRow[];
   hoteis: StopInsightRow[];
   paradas: StopInsightRow[];
