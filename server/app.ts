@@ -22,7 +22,7 @@ import {
   getFuelRefillsForRange
 } from "./fuel-refills";
 import { fetchFuelStations } from "./fuel-stations";
-import { pendingHistoryDays, speedingAlertsForDay, SPEED_LIMIT_KMH } from "./history";
+import { loadAvailableDays, pendingHistoryDays, speedingAlertsForDay, SPEED_LIMIT_KMH } from "./history";
 import { fetchEquipeDias, fetchPontoPessoas } from "./gerenciador";
 import { pontoDaEquipe } from "./ponto-equipe";
 import { checklistPeriod } from "./checklist-period";
@@ -132,7 +132,7 @@ async function getRawDashboard(selectedDay: string | null = null): Promise<Dashb
     try {
       const [live, availableDays] = await Promise.all([
         getLiveDashboard(),
-        getRouteAvailableDays().catch(() => [] as string[])
+        loadAvailableDays().catch(() => [] as string[])
       ]);
       // Dias do histórico continuam disponíveis para consulta e análises.
       return { ...live, availableDays, selectedDay: null };
@@ -416,7 +416,7 @@ export async function handle(request: Request): Promise<Response | null> {
     try {
       return json(
         await checklistRepairs(Number(url.searchParams.get("days")) === 14 ? 14 : 7, {
-          days: getRouteAvailableDays,
+          days: loadAvailableDays,
           fleet: () => getPreferredDashboard().then((dashboard) => dashboard.vehicles, () => []),
           orders: () => workshopSource.orders(),
           checklists: (day) => checklistSource.day(day),

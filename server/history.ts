@@ -1,5 +1,6 @@
 import { isPlate } from "../src/map/checklist";
 import type { OperationAlert } from "../src/types";
+import { createDayFiles } from "./day-files";
 import { parseVehicleLabel } from "./import-shared";
 import { getJson, onVercel, putJson, store } from "./storage";
 import {
@@ -454,6 +455,33 @@ function mergeAcrossDays(segments: HistorySegment[]) {
   return merged;
 }
 
+const loadDayFiles = createDayFiles<HistoryDayFile>(async (key) => {
+  const bytes = await store.getBytes(key);
+  if (!bytes) throw new Error(`Não foi possível ler ${key}.`);
+  const parsed = JSON.parse(new TextDecoder().decode(bytes)) as HistoryDayFile;
+  return parsed.version === FILE_VERSION ? parsed : null;
+});
+
+export const closedDays = (manifest: Manifest | null) =>
+  Object.keys(manifest ?? {}).filter((day) => manifest![day].complete).sort();
+
+let daysCache: { checkedAt: number; days: Promise<string[]> } | null = null;
+
+/** Só a lista dos dias completos, de um arquivo pequeno: quem não precisa dos percursos não espera por eles. */
+export async function loadAvailableDays(): Promise<string[]> {
+  const now = Date.now();
+  if (reportCache?.report && now - reportCache.checkedAt < SIGNATURE_TTL_MS) return reportCache.report.availableDays;
+  if (!daysCache || now - daysCache.checkedAt >= SIGNATURE_TTL_MS) {
+    const days = getJson<Manifest>(MANIFEST_KEY).then(async (manifest) => {
+      const listed = closedDays(manifest);
+      return listed.length ? listed : ((await loadHistoryReport())?.availableDays ?? []);
+    });
+    daysCache = { checkedAt: now, days };
+    days.catch(() => (daysCache = null));
+  }
+  return daysCache.days;
+}
+
 /** Relatório consolidado dos dias completos (com cache por assinatura dos arquivos). */
 export async function loadHistoryReport(): Promise<HistoryReport | null> {
   if (reportCache && Date.now() - reportCache.checkedAt < SIGNATURE_TTL_MS) return reportCache.report;
@@ -476,8 +504,9 @@ async function buildHistoryReport(): Promise<HistoryReport | null> {
   const byVehicle = new Map<string, HistoryReport["vehicles"][number]>();
   const speedingByDay = new Map<string, HistoryReport["speedingByDay"] extends Map<string, infer V> ? V : never>();
 
-  for (const day of infos.map((info) => info.key.replace(DAY_KEY_PATTERN, "$1"))) {
-    const file = await readDay(day);
+  const { files, missing } = await loadDayFiles(infos);
+  for (const [index, file] of files.entries()) {
+    const day = infos[index].key.replace(DAY_KEY_PATTERN, "$1");
     if (!file?.complete || !file.vehicles.length) continue;
     days.push(day);
     const speedingRows: Array<Pick<HistoryVehicle, "id" | "code" | "plate" | "name" | "speeding">> = [];
@@ -514,7 +543,8 @@ async function buildHistoryReport(): Promise<HistoryReport | null> {
 
   const report: HistoryReport | null = days.length
     ? {
-        signature,
+        // Faltou baixar algum dia: a assinatura não bate, e a próxima conferência tenta só ele de novo.
+        signature: missing.length ? `${signature}|falta:${missing.join(",")}` : signature,
         availableDays: days,
         vehicles: [...byVehicle.values()].map((entry) => ({
           ...entry,
