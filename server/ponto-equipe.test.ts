@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { SiResultado } from "../src/map/si-rule";
 import type { PessoaDia, PontoPessoas } from "./gerenciador";
-import { pontoDaEquipe } from "./ponto-equipe";
+import { pontoDaEquipe, siDaEquipe } from "./ponto-equipe";
 
 const dia = (data: string, extra: number, intervalo: number, more: Partial<PessoaDia> = {}): PessoaDia => ({
   data, entrada: "07:00", saida: "19:00", vira_a_noite: false, completo: true, trabalhado_min: 480 + extra, extra_min: extra, intervalo_min: intervalo, almoco_batido: true, base_min: 480, alertas: [], ...more
@@ -39,4 +39,16 @@ test("período maior que 31 dias pergunta a SI em partes, sem repetir dia", asyn
 test("falha do Gerenciador passa adiante", async () => {
   const falha = { ok: false as const, motivo: "indisponivel" as const };
   expect(await pontoDaEquipe("X", "2026-12-17", "2026-12-18", { pessoas: async () => falha, si: siDe({}) })).toEqual(falha);
+});
+
+test("a SI de um período longo é pedida em partes de até 31 dias, e uma falha vale para o todo", async () => {
+  const asked: string[] = [];
+  const read = async (_: string, from: string, to: string): Promise<SiResultado> => {
+    asked.push(`${from} ${to}`);
+    return { ok: true, dias: { [from]: { kind: "normal" } } };
+  };
+  expect(await siDaEquipe("X", "2026-11-05", "2026-12-20", read)).toEqual({ ok: true, dias: { "2026-11-05": { kind: "normal" }, "2026-12-06": { kind: "normal" } } });
+  expect(asked).toEqual(["2026-11-05 2026-12-05", "2026-12-06 2026-12-20"]);
+  const half = async (prefix: string, from: string, to: string): Promise<SiResultado> => (from === "2026-11-05" ? read(prefix, from, to) : { ok: false, motivo: "indisponivel" });
+  expect(await siDaEquipe("X", "2026-11-05", "2026-12-20", half)).toEqual({ ok: false, motivo: "indisponivel" });
 });

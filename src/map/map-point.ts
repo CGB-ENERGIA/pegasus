@@ -55,6 +55,7 @@ export function pointCard(stop: StopPoint, route: readonly Coordinate[], options
     lines.push(stopPeriod(stop, timeZone) ?? `${day.format(stop.timestamp)} · ${clock.format(stop.timestamp)}`);
     const minutes = stop.rest ? (stop.stayMinutes ?? stop.durationMinutes) : stop.durationMinutes;
     if (stop.kind === "stop" && !stop.anchor && minutes > 0) lines.push(`Ficou ${duration(minutes)}${stop.rest ? ", fora da jornada" : stop.meal ? ", descontado da jornada" : ""}`);
+    if (stop.lunchInside) lines.push(`Almoço estimado de ${duration(stop.lunchInside)}, descontado da jornada`);
     if (stop.workshop && !stop.meal) {
       lines.push(workshopReason(stop.workshop));
       const where = [stop.workshop.base ?? stop.workshop.place, stop.workshop.os && `OS ${stop.workshop.os}`].filter(Boolean).join(" · ");

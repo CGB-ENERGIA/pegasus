@@ -10,6 +10,7 @@ import { annotateStopsWithFuel } from "../map/fuel";
 import { annotateStopsWithHotels } from "../map/hotels";
 import { nameStops, type TeamPlace } from "../map/team-places";
 import { ruleTrace, type RawDay } from "../map/rule-trace";
+import { estimateLunch, needsSi } from "../map/estimated-lunch";
 import { formatWorkdayDuration, markWorkday } from "../map/workday";
 import { annotateStopsWithWorkshop } from "../map/workshop";
 import { plateKey } from "../map/checklist";
@@ -17,7 +18,7 @@ import { CHOICES_KEY, MIN_KM_OPTIONS, hours, readChoices, type RepetitionChoices
 import { DayChecklistButton, useChecklistDays } from "./Checklist";
 import { DayInsightsModal } from "./DayInsightsModal";
 import { extraDoDia, extraNoTotal } from "../map/ponto-real";
-import { today, usePonto } from "./usePonto";
+import { today, usePonto, useSiEquipe } from "./usePonto";
 import type { CompareLayer } from "./OperationsMap";
 import "./day-compare.css";
 
@@ -87,16 +88,27 @@ export function useDayCompare(selection: CompareSelection | null, hotels: Hotel[
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
-  return useMemo(() => {
-    if (!selection || !loaded || loaded.key !== key) return { loading: Boolean(selection), traces: [] as DayTrace[], missing: [] as string[], days: [] as ComparedDay[], pairs: [] as PairSummary[] };
+  /** Cada dia só com o que o GPS mostra. */
+  const seen = useMemo(() => {
+    if (!selection || !loaded || loaded.key !== key) return null;
     const traces: DayTrace[] = [];
-    const missing: string[] = [];
     for (const raw of loaded.days) {
       if (!raw) continue;
       const annotated = annotateStopsWithBases(annotateStopsWithHotels(annotateStopsWithFuel(raw.stops, stations), hotels), selection.base);
       const { workday, stops } = markWorkday(annotated, { day: raw.day, now: Date.now(), moved: raw.route.length > 1, route: raw.route });
       traces.push({ day: raw.day, route: raw.route, stops: nameStops(annotateStopsWithWorkshop(stops, raw.workshop, Date.now()), places), workday, distanceKm: raw.distanceKm, workshop: raw.workshop });
     }
+    return traces;
+  }, [selection, loaded, key, hotels, stations, places]);
+
+  // O almoço dentro de uma parada longa depende de o dia ter SI: o SGPO só é consultado quando faz diferença.
+  const doubtful = useMemo(() => (seen ?? []).filter((trace) => needsSi(trace, { day: trace.day, now: Date.now() })).map((trace) => trace.day).sort(), [seen]);
+  const { si } = useSiEquipe(selection && doubtful.length ? selection.prefix : "", doubtful[0], doubtful[doubtful.length - 1]);
+
+  return useMemo(() => {
+    if (!selection || !loaded || !seen) return { loading: Boolean(selection), traces: [] as DayTrace[], missing: [] as string[], days: [] as ComparedDay[], pairs: [] as PairSummary[] };
+    const missing: string[] = [];
+    const traces = seen.map((trace) => estimateLunch(trace, si?.ok ? (si.dias[trace.day] ?? null) : null, { day: trace.day, now: Date.now() }));
     for (const day of selection.days) if (!traces.some((trace) => trace.day === day) || !traces.find((trace) => trace.day === day)!.route.length) missing.push(day);
     const moved = loaded.days.filter((raw): raw is LoadedDay => raw !== null && raw.route.length > 1);
     const { days, pairs } = compareDays(
@@ -106,7 +118,7 @@ export function useDayCompare(selection: CompareSelection | null, hotels: Hotel[
       moved.map((raw) => ruleTrace(raw))
     );
     return { loading: false, traces, missing, days, pairs };
-  }, [selection, loaded, key, hotels, stations, places]);
+  }, [selection, loaded, seen, si, hotels]);
 }
 
 /** O que o mapa desenha: um traçado por dia, com onde acordou, onde dormiu e as paradas de trabalho. */

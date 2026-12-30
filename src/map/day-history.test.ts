@@ -200,3 +200,28 @@ test("na barra, a parada curta sai do tempo rodando e a jornada continua fechand
   expect(bar.slice(0, 4)).toEqual([{ tone: "moving", minutes: 14 }, { tone: "brief", minutes: 10 }, { tone: "moving", minutes: 14 }, { tone: "offPlan", minutes: 16 }]);
   expect(bar.reduce((sum, part) => sum + part.minutes, 0)).toBe(618);
 });
+
+test("almoço estimado: a parada continua inteira na linha, mas as 2h saem do total parado", () => {
+  const withLunch = entries.map((entry) =>
+    entry.kind === "event" && entry.item.number === 2 ? event("stop", { ...entry.item.point, lunchInside: 120 }, 2) : entry
+  );
+  const day = build({ entries: withLunch });
+  expect(day.parked).toEqual({ minutes: 344, count: 3 });
+  // Na barra, o almoço divide a parada: campo e jornada fecham com os totais.
+  expect(day.bar.slice(3, 6)).toEqual([{ tone: "onPlan", minutes: 138 }, { tone: "meal", minutes: 120 }, { tone: "onPlan", minutes: 138 }]);
+  const row = places(day.rows).find((item) => item.stop.lunchInside)!;
+  expect(row.note).toBe("Ponto 2 · Na programação, a 350 m da obra, almoço estimado de 2h00");
+  expect(row.duration).toBe("6h36");
+});
+
+test("ainda parado depois do almoço estimado: o tempo a mais entra uma vez só", () => {
+  const live: TimelineEntry[] = [
+    event("start", point("start", "07:00")),
+    leg("07:00", "08:00", 20),
+    event("stop", point("stop", "08:00", 360, { lunchInside: 120 }), 1),
+    { kind: "signal", signal: { latitude: -4.3, longitude: -45, timestamp: at("14:30"), speed: 0, silent: false } as Extract<TimelineEntry, { kind: "signal" }>["signal"] }
+  ];
+  const day = build({ entries: live, workday: { start: at("07:00"), end: null, minutes: 330, lunchMinutes: 120, lunchEstimated: true }, now: at("14:31") });
+  expect(day.parked).toEqual({ minutes: 270, count: 1 });
+  expect(day.bar.map((part) => [part.tone, part.minutes])).toEqual([["moving", 60], ["field", 120], ["meal", 120], ["field", 150]]);
+});

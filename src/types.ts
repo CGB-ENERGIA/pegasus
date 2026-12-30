@@ -51,6 +51,8 @@ export interface StopPoint {
   lastSignal?: boolean;
   /** A parada de almoço do dia: no meio da jornada e descontada dela. */
   meal?: boolean;
+  /** Minutos de almoço estimados dentro desta parada longa: o GPS não os vê, a regra das 2 horas sim. */
+  lunchInside?: number;
   /** Parada no meio do turno no lugar onde a equipe descansa: ponto de apoio, não serviço de campo. */
   support?: boolean;
   /** Parada curta (5 a 14 min) no meio de um trecho: não é um ponto do dia nem entra nas contas de parada. */

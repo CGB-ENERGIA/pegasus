@@ -1,4 +1,5 @@
 import type { Coordinate, StopPoint, WorkshopOrder } from "../types";
+import { workedMinutes } from "./estimated-lunch";
 import type { Workday } from "./workday";
 import { workshopMinutes } from "./workshop";
 
@@ -89,13 +90,15 @@ export interface DayInsight {
   /** Parado em serviço: o que não é posto, hotel, base nem apoio. */
   fieldMinutes: number;
   lunchMinutes: number;
+  /** O almoço é o da regra das 2 horas, dentro de uma parada longa. */
+  lunchEstimated: boolean;
   scheduledMinutes: number;
   /** null quando não dá para afirmar (sem jornada ou dia ainda em andamento). */
   overtimeMinutes: number | null;
   inProgress: boolean;
 }
 
-const sum = (stops: StopPoint[]) => stops.reduce((total, stop) => total + Math.max(0, stop.durationMinutes), 0);
+const sum = (stops: StopPoint[]) => stops.reduce((total, stop) => total + workedMinutes(stop), 0);
 
 export function insightOfDay(trace: InsightInput): DayInsight {
   const { workday } = trace;
@@ -127,6 +130,7 @@ export function insightOfDay(trace: InsightInput): DayInsight {
     workshopMinutes: workshop,
     fieldMinutes: sum(field),
     lunchMinutes: workday?.lunchMinutes ?? 0,
+    lunchEstimated: workday?.lunchEstimated ?? false,
     scheduledMinutes: scheduledMinutes(trace.day),
     overtimeMinutes: workday && !inProgress ? overtimeMinutes(trace.day, workday.minutes) : null,
     inProgress
@@ -154,6 +158,8 @@ export interface PeriodInsight {
   workshopMinutes: number;
   fieldMinutes: number;
   lunchMinutes: number;
+  /** Parte do almoço que foi estimada. */
+  estimatedLunchMinutes: number;
   /** Soma só dos dias fechados. */
   overtimeMinutes: number;
   overtimeDays: number;
@@ -162,7 +168,7 @@ export interface PeriodInsight {
 export function totalInsights(days: DayInsight[]): PeriodInsight {
   const total: PeriodInsight = {
     days: days.length, daysWithWorkday: 0, inProgressDays: 0, km: 0, workedMinutes: 0, movingMinutes: 0, movingShare: null,
-    fuelStops: 0, fuelMinutes: 0, hotelMinutes: 0, baseMinutes: 0, supportMinutes: 0, workshopMinutes: 0, fieldMinutes: 0, lunchMinutes: 0,
+    fuelStops: 0, fuelMinutes: 0, hotelMinutes: 0, baseMinutes: 0, supportMinutes: 0, workshopMinutes: 0, fieldMinutes: 0, lunchMinutes: 0, estimatedLunchMinutes: 0,
     overtimeMinutes: 0, overtimeDays: 0
   };
   for (const day of days) {
@@ -175,6 +181,7 @@ export function totalInsights(days: DayInsight[]): PeriodInsight {
     total.workshopMinutes += day.workshopMinutes;
     total.fieldMinutes += day.fieldMinutes;
     total.lunchMinutes += day.lunchMinutes;
+    if (day.lunchEstimated) total.estimatedLunchMinutes += day.lunchMinutes;
     if (day.workedMinutes !== null) {
       total.daysWithWorkday += 1;
       total.workedMinutes += day.workedMinutes;

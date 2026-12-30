@@ -2,6 +2,7 @@ import type { Coordinate, StopPoint } from "../types";
 import { distanceMeters } from "./fuel";
 import { stopPeriod, type TimelineItem } from "./history-timeline";
 import { SAME_STOP_M, STOPPED_KMH, type LastSignal, type TimelineEntry } from "./last-signal";
+import { workedMinutes } from "./estimated-lunch";
 import { formatWorkdayDuration, type Workday } from "./workday";
 import { workshopReason } from "./workshop";
 
@@ -154,7 +155,7 @@ export function dayHistory({ entries, workday, idle, now, names, route = [], bri
     if (idle) return "Sem movimentação no dia";
     if (role === "start") return workday?.carried ? "Já estava rodando na virada do dia" : workday?.arrived ? "Primeiro sinal do dia" : workday ? "Saiu para o trabalho" : "Início do percurso";
     if (role === "end") return workday?.continues ? "O turno segue no dia seguinte" : workday ? "Chegou" : "Fim do percurso";
-    const what = whatOf(stop);
+    const what = [whatOf(stop), stop.lunchInside ? `almoço estimado de ${historyDuration(stop.lunchInside)}` : null].filter(Boolean).join(", ") || null;
     return number === null ? (what ?? "Parada") : what ? `Ponto ${number} · ${what}` : `Ponto ${number}`;
   };
   const signalNote = (signal: LastSignal) => {
@@ -225,10 +226,10 @@ export function dayHistory({ entries, workday, idle, now, names, route = [], bri
       if (parking && still) {
         // O trajeto registrado termina antes da última posição: o veículo continuou no mesmo lugar.
         const minutes = Math.round((signal.timestamp - parking.stop.timestamp) / MIN);
-        const more = minutes - bar[bar.length - 1].minutes;
+        const more = minutes - parking.stop.durationMinutes;
         parking.duration = historyDuration(minutes);
         parking.stay = `ainda parado às ${clock.format(signal.timestamp)}`;
-        bar[bar.length - 1].minutes = minutes;
+        bar[bar.length - 1].minutes += more;
         parked = { ...parked, minutes: parked.minutes + more };
         if (!signal.silent) {
           left = null;
@@ -273,8 +274,12 @@ export function dayHistory({ entries, workday, idle, now, names, route = [], bri
       duration: minutes > 0 && !idle ? historyDuration(minutes) : null, stay: minutes > 0 && !idle ? `parado até ${clock.format(point.timestamp + minutes * MIN)}` : null, tone, silent: false, stop: point
     });
     if (minutes > 0) {
-      bar.push({ tone, minutes });
-      if (tone !== "rest" && tone !== "meal") parked = { minutes: parked.minutes + minutes, count: parked.count + 1 };
+      // O almoço estimado divide a parada na barra; a hora certa dele não se sabe, então vai no meio.
+      const lunch = minutes - workedMinutes(point);
+      const half = Math.floor((minutes - lunch) / 2);
+      if (lunch > 0) bar.push({ tone, minutes: half }, { tone: "meal", minutes: lunch }, { tone, minutes: minutes - lunch - half });
+      else bar.push({ tone, minutes });
+      if (tone !== "rest" && tone !== "meal") parked = { minutes: parked.minutes + minutes - lunch, count: parked.count + 1 };
     }
     left = role === "end" ? null : leftAt(point);
     if (role === "end") ended = true;

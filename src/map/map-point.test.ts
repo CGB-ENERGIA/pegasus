@@ -80,3 +80,9 @@ test("almoço e descanso dizem o nome do lugar quando ele é conhecido", () => {
   expect(title({ meal: true, place: "Restaurante A" })).toBe("Almoço · Restaurante A");
   expect(title({ rest: true, place: "Hotel A" })).toBe("Descanso · Hotel A");
 });
+
+test("almoço estimado dentro da parada: diz quanto saiu da jornada", () => {
+  const { title, lines } = card(stop("09:10", { durationMinutes: 400, lunchInside: 120 }));
+  expect(title).toBe("Parada");
+  expect(lines.slice(1, 3)).toEqual(["Ficou 6h40", "Almoço estimado de 2h00, descontado da jornada"]);
+});
