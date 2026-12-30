@@ -64,3 +64,8 @@ test("combustível só entra no índice quando há abastecimento no recorte", ()
   expect(groups(0)).toEqual(["tempo"]);
   expect(groups(3)).toEqual(["tempo", "combustivel"]);
 });
+
+test("quem não dorme na base aparece pelo lugar onde o carro dorme, não por hotel do mapa", () => {
+  expect(viewOf("hoteis")!.label).toBe("Onde o carro dorme");
+  expect(ANALYSIS_VIEWS.some((view) => /hote/i.test(`${view.label} ${view.how} ${view.empty}`))).toBe(false);
+});

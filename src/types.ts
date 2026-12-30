@@ -35,6 +35,8 @@ export interface StopPoint {
   fuelRefillId?: string | null;
   isHotelStop?: boolean;
   hotelName?: string | null;
+  /** Parada no lugar onde o carro costuma dormir, fora da base: o nome do hotel ou da cidade. */
+  bed?: string;
   /** Fora da jornada (antes de sair de onde dormiu ou depois de chegar para dormir): não é parada de trabalho. */
   rest?: boolean;
   /** Parada feita numa base da empresa (ex.: "Base Santa Inês"). */

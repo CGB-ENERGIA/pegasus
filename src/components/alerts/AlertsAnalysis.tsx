@@ -75,7 +75,7 @@ export function AlertsAnalysis(props: Props) {
         {scopeText ? (
           <p className="analysis__scope">Só <b>{scopeText}</b>: {plural(insights.meta.teamCount, "veículo", "veículos")}. <button type="button" onClick={onClearScope}>Ver toda a frota</button></p>
         ) : null}
-        {!loading && !placesReady ? <p className="analysis__notice" role="status">Atualizando postos e hotéis. Os números ainda podem mudar.</p> : null}
+        {!loading && !placesReady ? <p className="analysis__notice" role="status">Atualizando os postos. Os números ainda podem mudar.</p> : null}
         {failed ? (
           <p className="alerts-error" role="alert">Não foi possível somar este período. <button type="button" onClick={onRetry}>Tentar de novo</button></p>
         ) : loading ? (
@@ -83,7 +83,7 @@ export function AlertsAnalysis(props: Props) {
         ) : blocked ? (
           <div className="analysis__live">
             <strong>As paradas de hoje ainda não foram calculadas</strong>
-            <p>O tempo em campo, em postos e em hotéis sai quando o dia fecha. Ao vivo só há o deslocamento: {formatDurationMinutes(insights.totals.movingMinutes)} e {formatNumber(insights.totals.distanceKm)} km até agora.</p>
+            <p>O tempo em campo, em postos e onde o carro dorme sai quando o dia fecha. Ao vivo só há o deslocamento: {formatDurationMinutes(insights.totals.movingMinutes)} e {formatNumber(insights.totals.distanceKm)} km até agora.</p>
             {lastDay ? <button type="button" className="alerts-primary" onClick={() => onDay(lastDay)}>Ver {formatDayLabel(lastDay)}</button> : null}
           </div>
         ) : active ? (
@@ -108,7 +108,7 @@ function Overview({ insights, onView }: { insights: StopInsights; onView: Props[
     ...(audit.unmatchedCount ? [{ view: "semParada" as const, text: plural(audit.unmatchedCount, "abastecimento sem parada no GPS", "abastecimentos sem parada no GPS"), detail: `${plural(audit.semParada.length, "equipe", "equipes")}${lateGps ? `. O GPS vai até ${formatEventTime(audit.gpsUntil)}; os de depois entram aqui` : ""}` }] : []),
     ...(audit.stationOnlyCount ? [{ view: "postoSemCartao" as const, text: plural(audit.stationOnlyCount, "parada em posto sem cartão", "paradas em posto sem cartão"), detail: plural(audit.postoSemCartao.length, "equipe", "equipes") }] : []),
     ...(idle ? [{ view: "menosProdutivas" as const, text: plural(idle, "equipe não rodou", "equipes não rodaram"), detail: insights.meta.dayCount > 1 ? "Em pelo menos um dia do período" : "O dia inteiro sem movimento" }] : []),
-    ...(outside ? [{ view: "foraDoCampo" as const, text: `${outside.name || outside.plate} ficou ${formatDurationMinutes(outside.totalMinutes)} em posto e hotel`, detail: "O maior tempo parado fora do campo" }] : [])
+    ...(outside ? [{ view: "foraDoCampo" as const, text: `${outside.name || outside.plate} ficou ${formatDurationMinutes(outside.totalMinutes)} em posto e onde dorme`, detail: "O maior tempo parado fora do campo" }] : [])
   ];
   const numbers: Array<[string, string]> = [
     [audit.cardDays ? "Distância" : "Total rodado", `${formatNumber(totals.distanceKm)} km`],

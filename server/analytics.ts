@@ -1,11 +1,10 @@
 import { annotateStopsWithBases } from "../src/map/bases";
 import { markWorkday } from "../src/map/workday";
 import fuelSeedData from "../data/pois/fuel-seed.json";
-import hotelSeedData from "../data/pois/hotels-seed.json";
 import { annotateStopsWithRefills, refillInsightsByPlate } from "../src/map/fuel-refills";
 import { annotateStopsWithFuel } from "../src/map/fuel";
-import { annotateStopsWithHotels } from "../src/map/hotels";
-import type { FuelStation, FuelRefill, Hotel, StopPoint, Vehicle } from "../src/types";
+import { annotateStopsWithBeds } from "../src/map/bed-stops";
+import type { FuelStation, FuelRefill, StopPoint, Vehicle } from "../src/types";
 import { buildFuelAudit, type FuelAudit } from "../src/map/fuel-audit";
 import { firstServiceEvent, firstServiceRows, type FirstServiceEvent } from "../src/map/first-service";
 import { annotateStopsWithWorkshop } from "../src/map/workshop";
@@ -13,7 +12,6 @@ import { totalsByPlate, type VehicleTotals } from "../src/map/insights";
 import { vehicleMoved } from "../src/map/movement";
 import { fuelRefillsStamp, getFuelRefillsForRange } from "./fuel-refills";
 import { fetchFuelStations, peekFuelStations } from "./fuel-stations";
-import { fetchHotels, peekHotels } from "./hotels";
 import { placesRevision } from "./poi-cache";
 import { mapPool } from "./pool";
 import { loadRouteDashboard } from "./route-report";
@@ -124,10 +122,6 @@ async function loadFuelSeed(): Promise<FuelStation[]> {
   return Array.isArray(fuelSeedData) ? (fuelSeedData as FuelStation[]) : [];
 }
 
-async function loadHotelSeed(): Promise<Hotel[]> {
-  return Array.isArray(hotelSeedData) ? (hotelSeedData as Hotel[]) : [];
-}
-
 function estimateMoving(vehicle: Vehicle) {
   if (typeof vehicle.movingMinutes === "number" && vehicle.movingMinutes > 0) {
     return vehicle.movingMinutes;
@@ -236,7 +230,7 @@ function mergeInsight(
 
 const analyticsCache = new Map<string, { builtAt: number; payload: RangeAnalytics }>();
 const ANALYTICS_CACHE_MS = 10 * 60_000;
-/** Faltando postos e hotéis: quando eles chegam a chave muda; até lá não se refaz a conta inteira a cada pedido. */
+/** Faltando os postos: quando eles chegam a chave muda; até lá não se refaz a conta inteira a cada pedido. */
 const PENDING_CACHE_MS = 30_000;
 
 
@@ -300,7 +294,7 @@ export async function buildRangeAnalytics(
 
   const days = daysBetween(from, to, probe.availableDays);
   const fuelStamp = await fuelRefillsStamp();
-  const cacheKey = `v13:${days[0] ?? from}:${days[days.length - 1] ?? to}:${days.length}:${fuelStamp}:${placesRevision()}`;
+  const cacheKey = `v14:${days[0] ?? from}:${days[days.length - 1] ?? to}:${days.length}:${fuelStamp}:${placesRevision()}`;
   const cached = analyticsCache.get(cacheKey);
   if (cached && Date.now() - cached.builtAt < (cached.payload.placesReady ? ANALYTICS_CACHE_MS : PENDING_CACHE_MS)) {
     return cached.payload;
@@ -318,19 +312,13 @@ export async function buildRangeAnalytics(
 
   const bounds = boundsFromDashboards(dashboards);
   let fuelStations = await loadFuelSeed();
-  let hotels = await loadHotelSeed();
   let placesReady = true;
   if (bounds) {
     const cachedStations = await peekFuelStations(bounds);
-    const cachedHotels = await peekHotels(bounds);
     if (cachedStations?.length) fuelStations = cachedStations;
-    if (cachedHotels?.length) hotels = cachedHotels;
-    if (!cachedStations || !cachedHotels) {
+    if (!cachedStations) {
       placesReady = false;
-      void Promise.all([
-        cachedStations ? Promise.resolve(cachedStations) : fetchFuelStations(bounds),
-        cachedHotels ? Promise.resolve(cachedHotels) : fetchHotels(bounds)
-      ]).catch(() => {
+      void fetchFuelStations(bounds).catch(() => {
         // A próxima leitura usa o seed até o cache existir.
       });
     }
@@ -415,7 +403,7 @@ export async function buildRangeAnalytics(
       const plateRefills = refillsByPlate.get(plate) ?? [];
       const withCard = annotateStopsWithRefills(vehicle.stops ?? [], plateRefills);
       const withFuel = annotateStopsWithFuel(withCard, fuelStations);
-      const withPlaces = annotateStopsWithHotels(withFuel, hotels);
+      const withPlaces = annotateStopsWithBeds(withFuel);
 
       // Pernoite e o que vem antes da saída não entram nas horas do dia.
       const withBases = annotateStopsWithBases(withPlaces, vehicle.team?.base);
@@ -512,13 +500,13 @@ export async function buildRangeAnalytics(
             vehicleId: vehicle.id,
             plate: vehicle.plate,
             name: vehicle.name,
-            placeName: longest.hotelName ?? "Hotel",
+            placeName: longest.hotelName ?? "Onde o carro dorme",
             durationMinutes: stayMinutes(longest),
             totalMinutes: vehicleHotelMinutes,
             stopCount: hotelStops.length,
             timestamp: longest.timestamp,
             events: hotelStops.map((stop) =>
-              eventFromStop(stop, day, stop.hotelName ?? "Hotel")
+              eventFromStop(stop, day, stop.hotelName ?? "Onde o carro dorme")
             )
           },
           hotelDays,
