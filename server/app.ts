@@ -21,6 +21,7 @@ import {
   getFuelRefillsForPlateDay,
   getFuelRefillsForRange
 } from "./fuel-refills";
+import { syncFuelApi, type FuelSyncResult } from "./fuel-api";
 import { fetchFuelStations } from "./fuel-stations";
 import { loadAvailableDays, pendingHistoryDays, speedingAlertsForDay, SPEED_LIMIT_KMH } from "./history";
 import { fetchEquipeDias, fetchPontoPessoas } from "./gerenciador";
@@ -312,15 +313,13 @@ async function route(request: Request): Promise<Response | null> {
     const secret = process.env.CRON_SECRET;
     if (!secret) return json({ error: "CRON_SECRET não configurado." }, 503);
     if (request.headers.get("authorization") !== `Bearer ${secret}`) return json({ error: "Não autorizado." }, 401);
-    // Programações do SGPO: leve e independente da TrackCEO; uma falha aqui não derruba a rodada.
-    let sgpo: { skipped?: string; fetched?: number; error?: string } = {};
+    // SGPO e Ticket Log: leves e independentes da TrackCEO; uma falha aqui não derruba a rodada.
+    const [sgpo, fuel] = await Promise.all([
+      syncSgpo().catch((error): { skipped?: string; fetched?: number; error?: string } => ({ error: error instanceof Error ? error.message : "Falha ao consultar o SGPO." })),
+      syncFuelApi().catch((error): FuelSyncResult => ({ error: error instanceof Error ? error.message : "Falha ao consultar a Ticket Log." }))
+    ]);
     try {
-      sgpo = await syncSgpo();
-    } catch (error) {
-      sgpo = { error: error instanceof Error ? error.message : "Falha ao consultar o SGPO." };
-    }
-    try {
-      return json({ ...(await runSyncSlice(Number(process.env.CRON_BUDGET_MS) || 240_000)), sgpo });
+      return json({ ...(await runSyncSlice(Number(process.env.CRON_BUDGET_MS) || 240_000)), sgpo, fuel });
     } catch (error) {
       return failure(error, "A rodada de sincronização falhou.", 500);
     }

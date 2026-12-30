@@ -1,4 +1,6 @@
 import { resolve } from "node:path";
+import { fuelApiConfig, readFuelIndex, readFuelState, syncFuelApi, type FuelApiIndex, type FuelApiState } from "./fuel-api";
+import { forgetFuelVersions } from "./fuel-refills";
 import { onVercel } from "./storage";
 
 export interface TicketlogSyncStatus {
@@ -17,6 +19,34 @@ export interface TicketlogSyncStatus {
   error: string | null;
   /** Sem o robô (ex.: Vercel): os abastecimentos entram por envio de arquivo. */
   manualUpload?: boolean;
+  /** Muda quando algum abastecimento guardado muda. */
+  revision?: string;
+}
+
+/** Falha mais curta que isto não vira aviso: a próxima rodada costuma resolver. */
+const API_GRACE_MS = 30 * 60_000;
+const apiClock = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+
+/** O estado da leitura pela API da Ticket Log, no formato que a tela já conhece. */
+export function apiStatus(state: FuelApiState | null, index: FuelApiIndex | null, now = Date.now()): TicketlogSyncStatus {
+  const days = Object.values(index?.days ?? {});
+  const failing = state?.error && now - (state.okAt ?? 0) > API_GRACE_MS ? state.error : null;
+  return {
+    configured: true,
+    needsAccess: false,
+    needsOtp: false,
+    running: false,
+    state: failing ? "error" : state?.okAt ? "ok" : "idle",
+    message: failing ?? (state?.okAt ? "Abastecimentos em dia." : "Aguardando a primeira leitura da Ticket Log."),
+    startedAt: state?.ranAt || null,
+    finishedAt: state?.okAt ?? null,
+    updatedAt: state?.okAt ?? null,
+    finishedLabel: state?.okAt ? apiClock.format(state.okAt).replace(",", "") : null,
+    transactions: days.reduce((sum, { count }) => sum + count, 0),
+    lastStamp: null,
+    error: failing,
+    revision: String(Math.max(0, ...days.map(({ rev }) => rev)))
+  };
 }
 
 function unavailableStatus(): TicketlogSyncStatus {
@@ -109,6 +139,7 @@ async function idleStatus(): Promise<TicketlogSyncStatus> {
 }
 
 export async function readTicketlogSyncStatus(): Promise<TicketlogSyncStatus> {
+  if (fuelApiConfig()) return apiStatus(await readFuelState().catch(() => null), await readFuelIndex().catch(() => null));
   if (onVercel) return unavailableStatus();
   const file = Bun.file(statusPath);
   const base = await idleStatus();
@@ -156,6 +187,11 @@ export async function submitTicketlogOtp(code: string) {
 }
 
 export async function startTicketlogSync(reason: "boot" | "interval" | "manual" = "manual") {
+  if (fuelApiConfig()) {
+    await syncFuelApi({ force: reason === "manual" }).catch((error) => console.warn(`Ticket Log: ${error instanceof Error ? error.message : "falha na consulta"}`));
+    forgetFuelVersions();
+    return readTicketlogSyncStatus();
+  }
   if (onVercel) return unavailableStatus();
   if (!(await configured())) return readTicketlogSyncStatus();
   if (running) return readTicketlogSyncStatus();
@@ -232,9 +268,11 @@ export function startTicketlogScheduler() {
   if (schedulerStarted || onVercel) return;
   schedulerStarted = true;
   void (async () => {
-    if (await configured()) void startTicketlogSync("boot");
+    // Pela API é uma consulta leve; o robô abre um navegador e roda menos.
+    const api = fuelApiConfig() !== null;
+    if (api || (await configured())) void startTicketlogSync("boot");
     setInterval(() => {
       void startTicketlogSync("interval");
-    }, SYNC_INTERVAL_MS);
+    }, api ? 10 * 60_000 : SYNC_INTERVAL_MS);
   })();
 }

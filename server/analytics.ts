@@ -293,7 +293,7 @@ export async function buildRangeAnalytics(
   if (!probe?.availableDays?.length) return null;
 
   const days = daysBetween(from, to, probe.availableDays);
-  const fuelStamp = await fuelRefillsStamp();
+  const fuelStamp = days.length ? await fuelRefillsStamp(days[0], days[days.length - 1]) : "";
   const cacheKey = `v14:${days[0] ?? from}:${days[days.length - 1] ?? to}:${days.length}:${fuelStamp}:${placesRevision()}`;
   const cached = analyticsCache.get(cacheKey);
   if (cached && Date.now() - cached.builtAt < (cached.payload.placesReady ? ANALYTICS_CACHE_MS : PENDING_CACHE_MS)) {

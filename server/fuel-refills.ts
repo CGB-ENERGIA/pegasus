@@ -1,4 +1,6 @@
 import * as XLSX from "xlsx";
+import { createFuelMonths, readFuelIndex } from "./fuel-api";
+import { createSharedRead } from "./shared-read";
 import { store } from "./storage";
 
 export const FUEL_REFILLS_KEY = "imports/fuel-refills.xlsx";
@@ -84,33 +86,28 @@ function normalizePlate(value: unknown) {
     .replace(/[^A-Z0-9]/g, "");
 }
 
-let statCheckedAt = 0;
-let lastEtag = "";
+/** Conferir o armazenamento a cada chamada custa idas à rede; 10 s bastam. */
+const CHECK_MS = 10_000;
+const apiMonths = createFuelMonths(store);
+const versions = createSharedRead(async () => {
+  const [sheet, index] = await Promise.all([store.stat(FUEL_REFILLS_KEY), readFuelIndex(store)]);
+  return { sheet: sheet?.etag ?? "", index };
+}, CHECK_MS);
 
-/** Identificador da versão atual do arquivo de abastecimentos (vazio se não houver). */
-export async function fuelRefillsStamp() {
-  const info = await store.stat(FUEL_REFILLS_KEY);
-  return info ? info.etag : "";
+/** Depois de gravar, para a próxima leitura já trazer o novo. */
+export const forgetFuelVersions = () => versions.clear();
+
+function stampOf({ sheet, index }: Awaited<ReturnType<typeof versions.get>>, from = "", to = "9999") {
+  const revs = Object.entries(index?.days ?? {}).filter(([day]) => day >= from && day <= to).map(([day, { rev }]) => `${day}:${rev}`).sort();
+  return [sheet, ...revs].join("|");
 }
 
-export async function loadFuelRefills() {
-  // Conferir o armazenamento a cada chamada custa uma ida à rede; 10 s bastam.
-  if (cache && Date.now() - statCheckedAt < 10_000) return cache.refills;
-  const info = await store.stat(FUEL_REFILLS_KEY);
-  statCheckedAt = Date.now();
-  if (!info) {
-    cache = null;
-    return [] as FuelRefill[];
-  }
-  if (cache && cache.etag === info.etag) return cache.refills;
-  const bytes = await store.getBytes(FUEL_REFILLS_KEY);
-  if (!bytes) return [] as FuelRefill[];
-  lastEtag = info.etag;
+/** Identificador do que está guardado; com período, só muda quando algo desse período muda. */
+export const fuelRefillsStamp = async (from?: string, to?: string) => stampOf(await versions.get(""), from, to);
 
-  const workbook = XLSX.read(Buffer.from(bytes), {
-    type: "buffer",
-    cellDates: true
-  });
+/** Horário escrito na planilha, sem passar pelo fuso do computador: lê o número do Excel, não a data já convertida. */
+export function parseFuelWorkbook(bytes: Uint8Array): FuelRefill[] {
+  const workbook = XLSX.read(Buffer.from(bytes), { type: "buffer" });
   const sheetName = workbook.SheetNames.find((name) => /transa/i.test(name)) ?? workbook.SheetNames[0];
   const sheet = workbook.Sheets[sheetName];
   const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: null });
@@ -147,7 +144,38 @@ export async function loadFuelRefills() {
     });
   }
 
-  refills.sort((a, b) => a.timestamp - b.timestamp);
+  return refills;
+}
+
+/** O dia que veio da API vale inteiro no lugar do da planilha: o que foi cancelado na Ticket Log também sai daqui. */
+export function joinRefills(sheet: readonly FuelRefill[], api: ReadonlyMap<string, FuelRefill[]>): FuelRefill[] {
+  return [...sheet.filter((refill) => !api.has(refill.day)), ...[...api.values()].flat()].sort((a, b) => a.timestamp - b.timestamp);
+}
+
+let sheetCache: { etag: string; refills: FuelRefill[] } | null = null;
+async function sheetRefills(etag: string) {
+  if (!etag) return [];
+  if (sheetCache?.etag === etag) return sheetCache.refills;
+  const bytes = await store.getBytes(FUEL_REFILLS_KEY);
+  if (!bytes) throw new Error("Não foi possível ler a planilha de abastecimentos.");
+  sheetCache = { etag, refills: parseFuelWorkbook(bytes) };
+  return sheetCache.refills;
+}
+
+export async function loadFuelRefills() {
+  let refills: FuelRefill[];
+  let etag: string;
+  try {
+    const version = await versions.get("");
+    etag = stampOf(version);
+    if (cache?.etag === etag) return cache.refills;
+    const [fromSheet, fromApi] = await Promise.all([sheetRefills(version.sheet), apiMonths(version.index)]);
+    refills = joinRefills(fromSheet, fromApi);
+  } catch (error) {
+    // Uma leitura que falhou não apaga o que já estava na tela.
+    if (cache) return cache.refills;
+    throw error;
+  }
 
   const byDay = new Map<string, FuelRefill[]>();
   const byPlateDay = new Map<string, FuelRefill[]>();
@@ -162,7 +190,7 @@ export async function loadFuelRefills() {
     byPlateDay.set(plateKey, plateList);
   }
 
-  cache = { etag: lastEtag, refills, byDay, byPlateDay };
+  cache = { etag, refills, byDay, byPlateDay };
   return refills;
 }
 
