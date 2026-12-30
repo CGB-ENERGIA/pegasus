@@ -53,23 +53,13 @@ type DaySlice = {
   stations: FuelStation[];
 };
 
-function clock(timestamp: number) {
-  return new Intl.DateTimeFormat("pt-BR", {
-    timeZone: "America/Sao_Paulo",
-    hour: "2-digit",
-    minute: "2-digit"
-  }).format(timestamp);
-}
-
-function stamp(timestamp: number) {
-  return new Intl.DateTimeFormat("pt-BR", {
-    timeZone: "America/Sao_Paulo",
-    day: "2-digit",
-    month: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit"
-  }).format(timestamp);
-}
+// Criar um formatador custa muito mais que usar, e a conta de um mês passa por aqui dezenas de milhares de vezes.
+const CLOCK = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
+const STAMP = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+const DAY_STAMP = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" });
+const CLOCK_PARTS = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+const clock = (timestamp: number) => CLOCK.format(timestamp);
+const stamp = (timestamp: number) => STAMP.format(timestamp);
 
 function formatKm(value: number) {
   return `${value.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} km`;
@@ -404,22 +394,10 @@ export function buildFuelAudit(slices: DaySlice[]): FuelAudit {
   };
 }
 
-function dayStamp(timestamp: number) {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Sao_Paulo",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit"
-  }).format(timestamp);
-}
+const dayStamp = (timestamp: number) => DAY_STAMP.format(timestamp);
 
 function clockMinutes(timestamp: number) {
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "America/Sao_Paulo",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23"
-  }).formatToParts(timestamp);
+  const parts = CLOCK_PARTS.formatToParts(timestamp);
   const hour = Number(parts.find((part) => part.type === "hour")?.value ?? 0);
   const minute = Number(parts.find((part) => part.type === "minute")?.value ?? 0);
   return hour * 60 + minute;
