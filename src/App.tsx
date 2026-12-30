@@ -185,6 +185,7 @@ interface TicketlogSyncStatus {
   finishedLabel: string | null;
   transactions: number | null;
   manualUpload?: boolean;
+  revision?: string;
 }
 
 const EMPTY_DATA: DashboardData = {
@@ -386,6 +387,7 @@ export default function App() {
   /** Percursos já carregados nesta sessão, por aparelho e dia. */
   const knownTraces = useRef(new globalThis.Map<string, DayTrace>());
   const previousFuelRunning = useRef(false);
+  const fuelRevision = useRef<string | null>(null);
   const previousRunning = useRef(false);
   const [syncRound, setSyncRound] = useState(0);
   const otpPrompted = useRef(false);
@@ -619,6 +621,10 @@ export default function App() {
           setFuelSyncTick((value) => value + 1);
           void loadDashboard(true);
         }
+        // Chegou abastecimento novo pela API: as telas de combustível releem sozinhas.
+        const revision = fuelStatus?.revision ?? null;
+        if (revision && fuelRevision.current && revision !== fuelRevision.current) setFuelSyncTick((value) => value + 1);
+        if (revision) fuelRevision.current = revision;
         if (fuelStatus?.needsOtp && !otpPrompted.current) {
           otpPrompted.current = true;
           setSettingsOpen(true);

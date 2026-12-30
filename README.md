@@ -39,7 +39,7 @@ Sem credenciais da TrackCEO o sistema abre em modo demonstrativo.
   fechado por vez, em `data/history/` (14 dias; a primeira montagem leva de 2 a 3 horas).
 - **Quilometragem:** o hodômetro da TrackCEO (`/api/device/mileage`; hoje, `todaymileage`), conferido com o GPS.
   Quando vem zerado ou bem abaixo do percurso, vale o GPS (`src/map/travel.ts`).
-- **Combustível:** Ticket Log (Sou Log), por importação.
+- **Combustível:** Ticket Log (Sou Log), pela API ou por importação.
 - **Programação das equipes:** SGPO (somente leitura), a cada 2 minutos; ver [docs/integracao-sgpo-localizacoes.md](docs/integracao-sgpo-localizacoes.md). Variáveis `SGPO_URL` e `SGPO_TOKEN`.
 
 A API da TrackCEO sustenta cerca de 1 chamada por segundo; o código já respeita esse limite.
@@ -82,7 +82,10 @@ Como funciona lá:
   Sem `APP_PASSWORD` no Vercel, o sistema recusa todo acesso.
 - **Dados:** histórico, caches e planilhas ficam no Blob privado (`server/storage.ts`). Localmente a
   mesma camada usa a pasta `data/`.
-- **Sou Log:** o robô automático não roda no Vercel. Os abastecimentos entram por envio da planilha
+- **Ticket Log:** com `TICKETLOG_API_TOKEN` e `TICKETLOG_API_CLIENT`, a rotina agendada lê os abastecimentos de
+  hoje e de ontem a cada 10 minutos, os dias que faltam desde 14/12/2026 e, uma vez por dia, os da última semana
+  (cancelamentos). A API só aceita um dia por consulta. O que ela traz fica em `fuel/` e vale no lugar da planilha.
+- **Sem a API:** o robô automático não roda no Vercel. Os abastecimentos entram por envio da planilha
   `.xlsx` em Configurações (em partes de 3 MB, por causa do limite de 4,5 MB por requisição).
 - O runtime Bun das funções do Vercel está em beta.
 
