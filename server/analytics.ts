@@ -1,7 +1,7 @@
 import { annotateStopsWithBases } from "../src/map/bases";
 import { markWorkday } from "../src/map/workday";
 import fuelSeedData from "../data/pois/fuel-seed.json";
-import { annotateStopsWithRefills, refillInsightsByPlate } from "../src/map/fuel-refills";
+import { annotateStopsWithRefills, fuelingPlace, fuelings, fuelLiters, refillInsightsByPlate } from "../src/map/fuel-refills";
 import { annotateStopsWithFuel } from "../src/map/fuel";
 import { annotateStopsWithBeds } from "../src/map/bed-stops";
 import type { FuelStation, FuelRefill, StopPoint, Vehicle } from "../src/types";
@@ -294,7 +294,7 @@ export async function buildRangeAnalytics(
 
   const days = daysBetween(from, to, probe.availableDays);
   const fuelStamp = days.length ? await fuelRefillsStamp(days[0], days[days.length - 1]) : "";
-  const cacheKey = `v14:${days[0] ?? from}:${days[days.length - 1] ?? to}:${days.length}:${fuelStamp}:${placesRevision()}`;
+  const cacheKey = `v15:${days[0] ?? from}:${days[days.length - 1] ?? to}:${days.length}:${fuelStamp}:${placesRevision()}`;
   const cached = analyticsCache.get(cacheKey);
   if (cached && Date.now() - cached.builtAt < (cached.payload.placesReady ? ANALYTICS_CACHE_MS : PENDING_CACHE_MS)) {
     return cached.payload;
@@ -540,15 +540,14 @@ export async function buildRangeAnalytics(
     for (const insight of refillInsightsByPlate(dayRefills, [...vehiclesForRefill.values()])) {
       const current = fuelRows.get(insight.vehicleId);
       const plateKey = insight.plate.toUpperCase().replace(/[^A-Z0-9]/g, "");
-      const refillEvents: AnalyticsEvent[] = dayRefills
-        .filter((refill) => refill.plate === plateKey)
+      const refillEvents: AnalyticsEvent[] = fuelings(dayRefills.filter((refill) => refill.plate === plateKey))
         .map((refill) => ({
           day,
-          placeName: refill.stationName || "Abastecimento (cartão)",
+          placeName: fuelingPlace(refill),
           arrivedAt: refill.timestamp,
           departedAt: refill.timestamp,
           durationMinutes: 0,
-          liters: refill.liters,
+          liters: refill.liters || refill.arlaLiters,
           kind: "refill" as const
         }));
 
@@ -574,8 +573,8 @@ export async function buildRangeAnalytics(
     }
   }
 
-  const liters = rangeRefills.reduce((sum, refill) => sum + (refill.liters || 0), 0);
-  for (const refill of rangeRefills) perVehicle.add(refill.plate, { liters: refill.liters, spend: refill.totalValue ?? 0, refills: 1 });
+  const liters = rangeRefills.reduce((sum, refill) => sum + fuelLiters(refill), 0);
+  for (const refill of rangeRefills) perVehicle.add(refill.plate, { liters: fuelLiters(refill), spend: refill.totalValue ?? 0, refills: 1 });
   const spend = rangeRefills.reduce((sum, refill) => sum + (refill.totalValue || 0), 0);
   const totalMinutes = movingMinutes + fuelMinutes + hotelMinutes + fieldMinutes;
   const byTotal = (a: AnalyticsInsight, b: AnalyticsInsight) =>
