@@ -2,6 +2,7 @@ import { devicePlate } from "./import-shared";
 import { liveStopAlertable } from "./stop-alerts";
 import { routeKm } from "../src/map/travel";
 import { MANEUVER_MAX_M, SAME_SPOT_M } from "./split-stops";
+import { createSharedRead } from "./shared-read";
 import { getJson, onVercel, putJson } from "./storage";
 import type { Coordinate, DashboardData, StopPoint, Vehicle } from "../src/types";
 import type { GeofenceRecord } from "./geofence";
@@ -100,14 +101,13 @@ const DEVICE_STALE_MS = 24 * 60 * 60_000;
 const DEVICES_KEY = "cache/trackceo-devices.json";
 const READER_REFRESH_MS = 60_000;
 let deviceCache: { devices: DeviceConfig[]; savedAt: number } | null = null;
-let deviceCacheCheckedAt = 0;
 let deviceRefresh: Promise<DeviceConfig[]> | null = null;
 
-/** Lê a lista de aparelhos guardada (e relê de tempos em tempos quando só lemos). */
-async function loadDeviceCache() {
-  const due = Date.now() - deviceCacheCheckedAt >= (isApiOwner() ? Infinity : READER_REFRESH_MS);
-  if (deviceCacheCheckedAt && !due) return;
-  deviceCacheCheckedAt = Date.now();
+/** Quem só lê relê de tempos em tempos. Quem chega durante a leitura espera por ela: seguir sem o dado daria outra conta. */
+const readerTtl = () => (isApiOwner() ? Infinity : READER_REFRESH_MS);
+const deviceReads = createSharedRead(readDeviceCache, readerTtl);
+const loadDeviceCache = () => deviceReads.get("");
+async function readDeviceCache() {
   const raw = await getJson<{ devices: DeviceConfig[]; savedAt: number }>(DEVICES_KEY);
   if (raw && Array.isArray(raw.devices) && Date.now() - raw.savedAt < DEVICE_STALE_MS) {
     if (!deviceCache || raw.savedAt >= deviceCache.savedAt) deviceCache = raw;
@@ -631,13 +631,12 @@ const MILEAGE_KEY = "cache/trackceo-mileage.json";
 const MILEAGE_KEEP_DAYS = 45;
 type MileageByDay = Record<string, Record<string, number>>;
 let mileageCache: MileageByDay = {};
-let mileageCheckedAt = 0;
 let mileageQueue: Promise<void> = Promise.resolve();
 
-/** Lê a quilometragem guardada; quem só lê relê de tempos em tempos para ver dias novos. */
-async function loadMileageCache() {
-  if (mileageCheckedAt && (isApiOwner() || Date.now() - mileageCheckedAt < READER_REFRESH_MS)) return;
-  mileageCheckedAt = Date.now();
+/** A quilometragem guardada. Sem esperar por ela, o dia sairia com o km do GPS no lugar do hodômetro. */
+const mileageReads = createSharedRead(readMileageCache, readerTtl);
+const loadMileageCache = () => mileageReads.get("");
+async function readMileageCache() {
   const stored = await getJson<MileageByDay>(MILEAGE_KEY);
   if (stored) mileageCache = { ...stored, ...mileageCache };
 }

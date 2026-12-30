@@ -25,3 +25,13 @@ test("depois de gravar, a leitura guardada é descartada", async () => {
   read.clear();
   expect(await read.get("a")).toBe(2);
 });
+
+test("o prazo pode depender de quem lê, e é visto na hora do pedido", async () => {
+  let calls = 0, clock = 1_000, ttl = Infinity;
+  const read = createSharedRead(async () => ++calls, () => ttl, () => clock);
+  await read.get("a");
+  clock += 1_000_000;
+  expect(await read.get("a")).toBe(1);
+  ttl = 100;
+  expect(await read.get("a")).toBe(2);
+});

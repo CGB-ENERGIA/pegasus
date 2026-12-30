@@ -64,14 +64,8 @@ export function excelLocalToEpoch(value: unknown) {
   return NaN;
 }
 
-function dayFromEpoch(timestamp: number) {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "America/Sao_Paulo",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit"
-  }).format(timestamp);
-}
+const DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" });
+const dayFromEpoch = (timestamp: number) => DAY.format(timestamp);
 
 function cleanText(value: unknown) {
   if (value == null) return null;

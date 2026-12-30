@@ -25,26 +25,59 @@ export function distanceMeters(
   return 2 * EARTH_RADIUS_M * Math.asin(Math.min(1, Math.sqrt(a)));
 }
 
+/** Lado da região, em graus: pouco mais de 1 km. */
+const CELL_DEGREES = 0.01;
+/** Menor que o real, para a região nunca ficar curta. */
+const METERS_PER_DEGREE = 110_000;
+const cellOf = (degrees: number) => Math.floor(degrees / CELL_DEGREES);
+
+type StationGrid = Map<number, Map<number, Array<{ station: FuelStation; order: number }>>>;
+/** A lista vale enquanto for a mesma: quem a atualiza cria outra. */
+const grids = new WeakMap<readonly FuelStation[], StationGrid>();
+
+/** Os postos separados por região: comparar cada parada com a lista inteira levava meio minuto num mês. */
+function gridOf(stations: readonly FuelStation[]): StationGrid {
+  const known = grids.get(stations);
+  if (known) return known;
+  const grid: StationGrid = new Map();
+  stations.forEach((station, order) => {
+    const [row, column] = [cellOf(station.latitude), cellOf(station.longitude)];
+    if (!Number.isFinite(row) || !Number.isFinite(column)) return;
+    const cells = grid.get(row) ?? new Map<number, Array<{ station: FuelStation; order: number }>>();
+    const cell = cells.get(column);
+    if (cell) cell.push({ station, order });
+    else cells.set(column, [{ station, order }]);
+    grid.set(row, cells);
+  });
+  grids.set(stations, grid);
+  return grid;
+}
+
 export function nearestFuelStation(
   latitude: number,
   longitude: number,
   stations: FuelStation[],
   radiusMeters = FUEL_MATCH_RADIUS_M
 ) {
-  let best: { station: FuelStation; distance: number } | null = null;
-  for (const station of stations) {
-    const distance = distanceMeters(
-      latitude,
-      longitude,
-      station.latitude,
-      station.longitude
-    );
-    if (distance > radiusMeters) continue;
-    if (!best || distance < best.distance) {
-      best = { station, distance };
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
+  const grid = gridOf(stations);
+  const reach = radiusMeters / METERS_PER_DEGREE;
+  // Longe do equador, um grau de longitude tem menos metros.
+  const reachAcross = reach / Math.max(0.01, Math.cos(toRadians(Math.min(89, Math.abs(latitude) + reach))));
+  let best: { station: FuelStation; distance: number; order: number } | null = null;
+  for (let row = cellOf(latitude - reach); row <= cellOf(latitude + reach); row += 1) {
+    const cells = grid.get(row);
+    if (!cells) continue;
+    for (let column = cellOf(longitude - reachAcross); column <= cellOf(longitude + reachAcross); column += 1) {
+      for (const { station, order } of cells.get(column) ?? []) {
+        const distance = distanceMeters(latitude, longitude, station.latitude, station.longitude);
+        if (distance > radiusMeters) continue;
+        // No empate vale o primeiro da lista, qualquer que seja a região dele.
+        if (!best || distance < best.distance || (distance === best.distance && order < best.order)) best = { station, distance, order };
+      }
     }
   }
-  return best;
+  return best && { station: best.station, distance: best.distance };
 }
 
 export function annotateStopsWithFuel(stops: StopPoint[], stations: FuelStation[]): StopPoint[] {
