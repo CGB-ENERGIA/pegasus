@@ -40,7 +40,7 @@ export const ANALYSIS_VIEWS = [
   },
   {
     id: "paradas", label: "Atividade em campo", group: "tempo", needsStops: true,
-    how: "Paradas da jornada fora de posto, hotel e base, sem o almoço.", empty: "Nenhuma atividade em campo neste recorte",
+    how: "Paradas da jornada fora de posto, da base e de onde o carro dorme, sem o almoço.", empty: "Nenhuma atividade em campo neste recorte",
     headline: ({ totals }) => formatDurationMinutes(totals.fieldMinutes), rows: (i) => i.paradas, total: ({ totals }) => totals.fieldMinutes
   },
   {
@@ -55,7 +55,7 @@ export const ANALYSIS_VIEWS = [
   },
   {
     id: "foraDoCampo", label: "Parado fora do campo", group: "tempo", needsStops: true,
-    how: "Tempo parado em posto e em hotel, somados.", empty: "Nenhuma parada em posto ou hotel neste recorte",
+    how: "Tempo parado em posto e onde o carro dorme, somados.", empty: "Nenhuma parada em posto ou onde o carro dorme neste recorte",
     headline: ({ totals }) => formatDurationMinutes(totals.fuelMinutes + totals.hotelMinutes), rows: (i) => i.foraDoCampo, total: ({ totals }) => totals.fuelMinutes + totals.hotelMinutes
   },
   {
@@ -64,8 +64,8 @@ export const ANALYSIS_VIEWS = [
     headline: ({ totals }) => formatDurationMinutes(totals.fuelMinutes), rows: (i) => i.postos, total: ({ totals }) => totals.fuelMinutes
   },
   {
-    id: "hoteis", label: "Paradas em hotéis", group: "tempo", needsStops: true,
-    how: "Paradas da jornada perto de um hotel do mapa.", empty: "Nenhuma parada em hotel neste recorte",
+    id: "hoteis", label: "Onde o carro dorme", group: "tempo", needsStops: true,
+    how: "Paradas da jornada a até 150 m de onde o carro passou mais de uma noite, fora da base. Uma obra ao lado também entra.", empty: "Nenhuma parada onde o carro dorme neste recorte",
     headline: ({ totals }) => formatDurationMinutes(totals.hotelMinutes), rows: (i) => i.hoteis, total: ({ totals }) => totals.hotelMinutes
   },
   {
@@ -116,7 +116,7 @@ export function timeShares({ totals }: Pick<StopInsights, "totals">): TimePart[]
     { id: "moving", label: "Deslocamento", minutes: totals.movingMinutes, view: "deslocamento" },
     { id: "field", label: "Em campo", minutes: totals.fieldMinutes, view: "paradas" },
     { id: "fuel", label: "Em postos", minutes: totals.fuelMinutes, view: "postos" },
-    { id: "hotel", label: "Em hotéis", minutes: totals.hotelMinutes, view: "hoteis" }
+    { id: "hotel", label: "Onde o carro dorme", minutes: totals.hotelMinutes, view: "hoteis" }
   ];
   return parts.filter((part) => part.minutes > 0).map((part) => ({ ...part, share: part.minutes / totals.totalMinutes })).sort((a, b) => b.minutes - a.minutes);
 }

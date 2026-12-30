@@ -104,6 +104,7 @@ import { MapLegend } from "./components/operation/MapLegend";
 import { countStates } from "./map/vehicle-groups";
 import { SideMenu, type RankingSection } from "./components/operation/SideMenu";
 import { pointAtPlayback, progressAtStop, readableRoute } from "./map/playback";
+import { annotateStopsWithBeds } from "./map/bed-stops";
 import { annotateStopsWithHotels } from "./map/hotels";
 import type { BasemapId } from "./map/basemaps";
 import {
@@ -1298,7 +1299,7 @@ export default function App() {
         if (controller.signal.aborted) return;
         setRangeAnalytics(payload);
 
-        // Postos e hotéis vêm de um serviço lento: tenta por uns 3 minutos, cada vez mais espaçado.
+        // Os postos vêm de um serviço lento: tenta por uns 3 minutos, cada vez mais espaçado.
         for (let attempt = 0; attempt < 6 && payload.placesReady === false; attempt += 1) {
           await new Promise((resolve) => window.setTimeout(resolve, 3_000 * 2 ** attempt));
           if (controller.signal.aborted) return;
@@ -1556,7 +1557,7 @@ export default function App() {
       const plateRefills = refillsByPlate.get(normalizePlate(vehicle.plate)) ?? [];
       const withCard = annotateStopsWithRefills(baseStops, plateRefills);
       const withFuel = annotateStopsWithFuel(withCard, fuelStations);
-      const withPlaces = annotateStopsWithHotels(withFuel, hotels);
+      const withPlaces = annotateStopsWithBeds(withFuel);
       // Pernoite e o que vem antes da saída não entram nas horas do dia; tempo na base não é campo.
       const marked = markWorkday(annotateStopsWithBases(withPlaces, vehicle.team?.base), {
         day: dayKey || planDayKey,
@@ -1645,13 +1646,13 @@ export default function App() {
           vehicleId: vehicle.id,
           plate: vehicle.plate,
           name: vehicle.name,
-          placeName: longest.hotelName ?? "Hotel",
+          placeName: longest.hotelName ?? "Onde o carro dorme",
           durationMinutes: stayMinutes(longest),
           totalMinutes: vehicleHotelMinutes,
           stopCount: hotelStops.length,
           timestamp: longest.timestamp,
           events: hotelStops.map((stop) =>
-            eventFromStop(stop, dayKey, stop.hotelName ?? "Hotel")
+            eventFromStop(stop, dayKey, stop.hotelName ?? "Onde o carro dorme")
           )
         });
       }
@@ -1776,7 +1777,6 @@ export default function App() {
     data.vehicles,
     fuelRefills,
     fuelStations,
-    hotels,
     rangeAnalytics,
     selectedDay
   ]);
@@ -1791,13 +1791,7 @@ export default function App() {
 
     const rows: DayRankRow[] = data.vehicles.map((vehicle) => {
       const plateRefills = refillsByPlate.get(normalizePlate(vehicle.plate)) ?? [];
-      const withPlaces = annotateStopsWithHotels(
-        annotateStopsWithFuel(
-          annotateStopsWithRefills(vehicle.stops ?? [], plateRefills),
-          fuelStations
-        ),
-        hotels
-      );
+      const withPlaces = annotateStopsWithBeds(annotateStopsWithFuel(annotateStopsWithRefills(vehicle.stops ?? [], plateRefills), fuelStations));
       const workStops = annotateStopsWithWorkshop(markWorkday(annotateStopsWithBases(withPlaces, vehicle.team?.base), {
         day: planDayKey,
         now: Date.now(),
@@ -1820,7 +1814,7 @@ export default function App() {
       bases: rows.filter((row) => row.baseMinutes > 0).sort((a, b) => b.baseMinutes - a.baseMinutes),
       deslocamento: rows.filter((row) => row.distanceKm > 0).sort((a, b) => b.distanceKm - a.distanceKm)
     };
-  }, [data.vehicles, fuelRefills, fuelStations, hotels]);
+  }, [data.vehicles, fuelRefills, fuelStations]);
 
   // Desvio da programação: calculado no servidor com o trajeto completo do dia; só as equipes filtradas aparecem.
   const planDeviationRows = useMemo(

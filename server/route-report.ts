@@ -11,6 +11,7 @@ import { historyStopAlerts } from "./stop-alerts";
 import { lastKnownBefore, markMorningArrival } from "./morning-arrival";
 import { loadHistoryReport } from "./history";
 import { segmentKm } from "./segment-km";
+import { bedsOf, markBeds, type Bed } from "../src/map/bed-stops";
 import { silentSpans } from "../src/map/silence";
 import { chooseKm } from "../src/map/travel";
 import { ensureMileageDays, makeMileageLookup, plateKey } from "./trackceo";
@@ -419,6 +420,21 @@ function longestStopMinutes(stops: StopPoint[]) {
   return stops.reduce((max, stop) => Math.max(max, stop.durationMinutes), 0);
 }
 
+/** As noites do carro no histórico inteiro: o lugar vale para qualquer dia aberto. */
+const bedsByVehicle = new WeakMap<ParsedVehicle, Bed[]>();
+function vehicleBeds(item: ParsedVehicle): Bed[] {
+  const known = bedsByVehicle.get(item);
+  if (known) return known;
+  const beds = bedsOf(
+    item.segments.flatMap((segment) => {
+      const [from, to] = [parseDateTime(segment.startTime), parseDateTime(segment.endTime)];
+      return segment.state === "park" && segment.start && Number.isFinite(from) && Number.isFinite(to) ? [{ ...segment.start, from, to }] : [];
+    })
+  );
+  bedsByVehicle.set(item, beds);
+  return beds;
+}
+
 export function routeReportToDashboard(
   parsed: ParsedRouteReport,
   selectedDay: string | null = null
@@ -447,7 +463,7 @@ export function routeReportToDashboard(
     const status = last.state === "drive" ? ("moving" as const) : ("stopped" as const);
     const builtStops = buildStops(daySegments, day, 40);
     // Onde o carro estava na noite anterior decide se a parada da manhã é descanso ou trabalho.
-    const stops = day ? markMorningArrival(builtStops, day, lastKnownBefore(item.segments, day)) : builtStops;
+    const stops = markBeds(day ? markMorningArrival(builtStops, day, lastKnownBefore(item.segments, day)) : builtStops, vehicleBeds(item));
     const fullRoute = day ? buildRoute(daySegments, day, true) : [];
     const lunch = day ? lunchTrips(fullRoute, day) : [];
     const silences = silentSpans(fullRoute, stops);
