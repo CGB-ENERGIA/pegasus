@@ -1,5 +1,5 @@
 import { countWithLunch } from "../src/map/lunch-rule";
-import type { SiDays } from "../src/map/si-rule";
+import type { SiDays, SiResultado } from "../src/map/si-rule";
 import { fetchPontoPessoas, type PontoDia, type PontoPessoas, type PontoResultado } from "./gerenciador";
 import { fetchSiEquipe } from "./sgpo-si";
 
@@ -31,19 +31,24 @@ const DAY_MS = 86_400_000;
 /** O SGPO aceita até 31 dias por consulta. */
 const SI_MAX_DAYS = 31;
 
-/** A SI do período inteiro; null se uma parte não respondeu: metade dos dias com a regra e metade sem confundiria. */
-async function siDoPeriodo(prefixo: string, from: string, to: string, read: typeof fetchSiEquipe): Promise<SiDays | null> {
-  const partes: Array<Promise<Awaited<ReturnType<typeof fetchSiEquipe>>>> = [];
+/** A SI do período inteiro. Se uma parte não respondeu, vale a falha: metade dos dias com a regra e metade sem confundiria. */
+export async function siDaEquipe(prefixo: string, from: string, to: string, read: typeof fetchSiEquipe = fetchSiEquipe): Promise<SiResultado> {
+  const partes: Array<Promise<SiResultado>> = [];
   for (let start = Date.parse(`${from}T12:00:00Z`); start <= Date.parse(`${to}T12:00:00Z`); start += SI_MAX_DAYS * DAY_MS) {
     const end = new Date(start + (SI_MAX_DAYS - 1) * DAY_MS).toISOString().slice(0, 10);
     partes.push(read(prefixo, new Date(start).toISOString().slice(0, 10), end < to ? end : to));
   }
   const respostas = await Promise.all(partes);
-  return respostas.every((resposta) => resposta.ok) ? Object.assign({}, ...respostas.map((resposta) => (resposta.ok ? resposta.dias : {}))) : null;
+  const dias: SiDays = {};
+  for (const resposta of respostas) {
+    if (!resposta.ok) return resposta;
+    Object.assign(dias, resposta.dias);
+  }
+  return { ok: true, dias };
 }
 
 export async function pontoDaEquipe(prefixo: string, from: string, to: string, deps: { pessoas?: typeof fetchPontoPessoas; si?: typeof fetchSiEquipe } = {}): Promise<PontoResultado> {
-  const [ponto, si] = await Promise.all([(deps.pessoas ?? fetchPontoPessoas)(prefixo, from, to), siDoPeriodo(prefixo, from, to, deps.si ?? fetchSiEquipe)]);
+  const [ponto, si] = await Promise.all([(deps.pessoas ?? fetchPontoPessoas)(prefixo, from, to), siDaEquipe(prefixo, from, to, deps.si)]);
   if (!ponto.ok) return ponto;
-  return { ok: true, ponto: { equipe: { prefixo, pessoas: ponto.ponto.pessoas.length }, ponto_ate: ponto.ponto.ponto_ate, dias: totaisDaEquipe(ponto.ponto, si) } };
+  return { ok: true, ponto: { equipe: { prefixo, pessoas: ponto.ponto.pessoas.length }, ponto_ate: ponto.ponto.ponto_ate, dias: totaisDaEquipe(ponto.ponto, si.ok ? si.dias : null) } };
 }

@@ -244,7 +244,7 @@ export function DayInsightsModal({ plate, prefix, ponto, pontoLoading, label, so
                         </div>
                         <small>
                           {workday ? `${clock.format(workday.start)} → ${workday.end ? clock.format(workday.end) : "agora"}` : ""}
-                          {insight.lunchMinutes ? ` · almoço ${hm(insight.lunchMinutes)}` : ""}
+                          {insight.lunchMinutes ? ` · almoço ${insight.lunchEstimated ? "estimado " : ""}${hm(insight.lunchMinutes)}` : ""}
                           {load > 0 ? ` · carga ${hm(load)}` : " · sem carga: tudo é extra"}
                         </small>
                         {(() => {
@@ -295,7 +295,7 @@ export function DayInsightsModal({ plate, prefix, ponto, pontoLoading, label, so
                       </li>
                     ))}
                 </ul>
-                {total.lunchMinutes > 0 ? <p className="insights-aside">Almoço fora da jornada: {hm(total.lunchMinutes)}.</p> : null}
+                {total.lunchMinutes > 0 ? <p className="insights-aside">Almoço fora da jornada: {hm(total.lunchMinutes)}{total.estimatedLunchMinutes === 0 ? "" : total.estimatedLunchMinutes === total.lunchMinutes ? ", estimado" : `, ${hm(total.estimatedLunchMinutes)} estimadas`}.</p> : null}
               </section>
 
               <CareSection plate={plate} />
@@ -316,6 +316,9 @@ export function DayInsightsModal({ plate, prefix, ponto, pontoLoading, label, so
                 <ul className="insights-notes">
                   <li>
                     <strong>Jornada</strong> é o tempo da equipe em atividade, da saída de onde dormiu até a chegada, sem o almoço e sem o descanso.
+                  </li>
+                  <li>
+                    <strong>Almoço estimado:</strong> quando o carro fica parado do fim da manhã até a tarde, o GPS não mostra o almoço. Se o dia não tinha SI no SGPO, saem as 2 horas da regra.
                   </li>
                   <li>
                     <strong>Hora extra</strong> é o que a jornada passa da carga do dia. Até {OVERTIME_TOLERANCE_MIN} minutos por dia não contam; passando disso, conta tudo.

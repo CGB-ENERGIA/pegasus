@@ -55,6 +55,7 @@ import { lunchKm, lunchTrips as computeLunchTrips } from "./map/lunch";
 import { annotateStopsWithBases, BASES } from "./map/bases";
 import { hasPosition } from "./map/position";
 import { formatWorkdayDuration, markWorkday } from "./map/workday";
+import { estimateLunch, needsSi, workedMinutes } from "./map/estimated-lunch";
 import { GateLoader } from "./components/GateLoader";
 import { SidebarCity } from "./components/SidebarCity";
 import { ThemeToggle } from "./components/ThemeToggle";
@@ -70,7 +71,7 @@ import { historyTimeline, numberStops, type TimelineItem } from "./map/history-t
 import { shortStops } from "./map/short-stops";
 import { useTodayStops } from "./components/useTodayStops";
 import { TeamDays } from "./components/TeamDays";
-import { today as brToday, useEquipeDias } from "./components/usePonto";
+import { today as brToday, useEquipeDias, useSiEquipe } from "./components/usePonto";
 import { teamDays } from "./map/team-days";
 import { estimateLocations, isLostEme, needsEstimate } from "./map/plan-estimate";
 import { lastSignal, markLastSignal, splitSilence, timelineEntries, untilSignal } from "./map/last-signal";
@@ -920,7 +921,7 @@ export default function App() {
     return fuelRefills.filter((refill) => refill.plate === plate);
   }, [fuelRefills, selectedVehicle]);
 
-  const { workday, stops: journeyPoints } = useMemo(() => {
+  const seenDay = useMemo(() => {
     const works = planDay?.day === planDayKey ? (planDay.teams.find((team) => team.vehicleId !== null && team.vehicleId === selectedId)?.works ?? null) : null;
     const numbered = (result: ReturnType<typeof markWorkday>) => ({ ...result, stops: markLastSignal(numberStops(nameStops(annotateStopsWithWorkshop(annotateStopsWithPlan(result.stops, works), selectedVehicle?.workshop, Date.now()), teamPlaces)), result.workday) });
     const base = playbackStops.length ? playbackStops : selectedVehicle?.stops ?? [];
@@ -936,6 +937,13 @@ export default function App() {
       route: playbackRoute.length >= 2 ? playbackRoute : selectedVehicle?.route ?? []
     }));
   }, [fuelStations, hotels, planDay, planDayKey, playbackRoute, playbackStops, selectedId, selectedIdle, selectedPlateRefills, selectedVehicle, teamPlaces]);
+  // O almoço que ficou dentro de uma parada longa: depende de o dia ter SI, e só então o SGPO é consultado.
+  const siPrefix = /\d/.test(selectedVehicle?.team?.prefix ?? "") && needsSi(seenDay, { day: planDayKey, now: Date.now() }) ? (selectedVehicle?.team?.prefix ?? "") : "";
+  const { si: siDays } = useSiEquipe(siPrefix, planDayKey, planDayKey);
+  const { workday, stops: journeyPoints } = useMemo(
+    () => estimateLunch(seenDay, siDays?.ok ? (siDays.dias[planDayKey] ?? null) : null, { day: planDayKey, now: Date.now() }),
+    [planDayKey, seenDay, siDays]
+  );
 
   /** Ao vivo, os veículos com EME sem local, cujas paradas de hoje o painel não traz. */
   const emeVehicles = useMemo(
@@ -978,12 +986,12 @@ export default function App() {
   );
 
   const totalHotelMinutes = useMemo(
-    () => hotelStops.reduce((sum, stop) => sum + stop.durationMinutes, 0),
+    () => hotelStops.reduce((sum, stop) => sum + workedMinutes(stop), 0),
     [hotelStops]
   );
 
   const totalBaseMinutes = useMemo(
-    () => journeyPoints.filter((point) => point.baseName && !point.rest && !point.meal).reduce((sum, stop) => sum + stop.durationMinutes, 0),
+    () => journeyPoints.filter((point) => point.baseName && !point.rest && !point.meal).reduce((sum, stop) => sum + workedMinutes(stop), 0),
     [journeyPoints]
   );
 
@@ -1019,7 +1027,7 @@ export default function App() {
   }, [shownStops]);
 
   const totalFuelMinutes = useMemo(
-    () => fuelStops.reduce((sum, stop) => sum + stop.durationMinutes, 0),
+    () => fuelStops.reduce((sum, stop) => sum + workedMinutes(stop), 0),
     [fuelStops]
   );
 
@@ -1043,14 +1051,14 @@ export default function App() {
     }
     const parked = journeyPoints
       .filter((point) => point.kind === "stop" && !point.rest && !point.meal)
-      .reduce((sum, point) => sum + Math.max(0, point.durationMinutes), 0);
+      .reduce((sum, point) => sum + workedMinutes(point), 0);
     const planMinutes = (inside: boolean) =>
-      journeyPoints.filter((point) => point.plan?.inside === inside).reduce((sum, point) => sum + point.durationMinutes, 0);
+      journeyPoints.filter((point) => point.plan?.inside === inside).reduce((sum, point) => sum + workedMinutes(point), 0);
     const onPlanMinutes = planMinutes(true);
     const offPlanMinutes = planMinutes(false);
     const supportMinutes = journeyPoints
       .filter((point) => point.kind === "stop" && point.support && !point.rest)
-      .reduce((sum, point) => sum + Math.max(0, point.durationMinutes), 0);
+      .reduce((sum, point) => sum + workedMinutes(point), 0);
     const workshopStops = journeyPoints
       .filter((point) => point.workshop && !point.rest && !point.meal)
       .reduce((sum, point) => sum + Math.max(0, point.durationMinutes), 0);
@@ -2666,7 +2674,7 @@ export default function App() {
                         Jornada {formatClock(workday.start)}
                         {workday.end === null ? " · em andamento" : ` às ${formatClock(workday.end)}`}
                         {` · ${formatWorkdayDuration(workday.minutes)}`}
-                        {workday.lunchMinutes ? ` · almoço ${formatWorkdayDuration(workday.lunchMinutes)}` : ""}
+                        {workday.lunchMinutes ? ` · almoço ${workday.lunchEstimated ? "estimado " : ""}${formatWorkdayDuration(workday.lunchMinutes)}` : ""}
                       </small>
                     ) : null}
                     {selectedSignal?.silent ? (

@@ -14,6 +14,8 @@ export interface Workday {
   minutes: number;
   /** Almoço descontado da jornada, em minutos; ausente quando nenhuma parada foi reconhecida. */
   lunchMinutes?: number;
+  /** O almoço não foi visto: são as 2 horas da regra, dentro de uma parada longa. */
+  lunchEstimated?: boolean;
   /** A jornada começa no primeiro sinal do dia, com o veículo chegando a um lugar onde não dormiu. */
   arrived?: boolean;
   /** O veículo já estava rodando na virada do dia: é a continuação do turno de ontem. */
