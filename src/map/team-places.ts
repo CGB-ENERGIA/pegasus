@@ -25,6 +25,9 @@ function closest(at: { latitude: number; longitude: number }, places: readonly T
   return best?.name;
 }
 
+/** O restaurante da lista em que a parada foi feita. */
+export const foodAt = (at: { latitude: number; longitude: number }, places: readonly TeamPlace[]) => closest(at, places, ({ kind }) => (kind === "food" ? FOOD_M : -1));
+
 /** Dá nome ao almoço e ao descanso. A parada de serviço ao lado de um restaurante continua sendo serviço. */
 export function nameStops(stops: StopPoint[], places: readonly TeamPlace[]): StopPoint[] {
   if (!places.length) return stops;

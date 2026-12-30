@@ -149,3 +149,11 @@ test("a prova sai dos dias marcados pela regra, e não das marcas da tela", () =
   expect(compareDays(screen, []).pairs[0].verdict).toBe("unknown");
   expect(compareDays(screen, [], undefined, days).pairs[0].verdict).toBe("returned");
 });
+
+test("a linha do dia e a lista de paradas contam o mesmo serviço, mesmo quando a regra não conhece o restaurante", () => {
+  const rule = { ...day(D15, BASE, AREA, BASE), stops: [stop(AREA, at(D15, "08:00"), at(D15, "11:00")), stop(OUTRA_AREA, at(D15, "12:00"), at(D15, "12:30"))] };
+  const screen = { ...rule, stops: [rule.stops[0], { ...rule.stops[1], meal: true }] };
+  const [only] = compareDays([screen], [], undefined, [rule]).days;
+  expect(only.moments.find((item) => item.mark === "site")!.text).toBe("1 parada de serviço, 3h00 no total");
+  expect(only.stops.map((item) => item.kind)).toEqual(["service", "meal"]);
+});

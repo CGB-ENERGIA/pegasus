@@ -59,6 +59,7 @@ import { annotateStopsWithBases, BASES } from "./map/bases";
 import { hasPosition } from "./map/position";
 import { formatWorkdayDuration, markWorkday } from "./map/workday";
 import { estimateLunch, needsSi, workedMinutes } from "./map/estimated-lunch";
+import { fillRestaurantLunch, joinRestaurantLunch } from "./map/restaurant-lunch";
 import { GateLoader } from "./components/GateLoader";
 import { SidebarCity } from "./components/SidebarCity";
 import { ThemeToggle } from "./components/ThemeToggle";
@@ -932,7 +933,10 @@ export default function App() {
 
   const seenDay = useMemo(() => {
     const works = planDay?.day === planDayKey ? (planDay.teams.find((team) => team.vehicleId !== null && team.vehicleId === selectedId)?.works ?? null) : null;
-    const numbered = (result: ReturnType<typeof markWorkday>) => ({ ...result, stops: markLastSignal(numberStops(nameStops(annotateStopsWithWorkshop(annotateStopsWithPlan(result.stops, works), selectedVehicle?.workshop, Date.now()), teamPlaces)), result.workday) });
+    const numbered = (result: ReturnType<typeof markWorkday>) => {
+      const marked = joinRestaurantLunch({ ...result, stops: annotateStopsWithWorkshop(annotateStopsWithPlan(result.stops, works), selectedVehicle?.workshop, Date.now()) }, teamPlaces);
+      return { ...marked, stops: markLastSignal(numberStops(nameStops(marked.stops, teamPlaces)), marked.workday) };
+    };
     const base = playbackStops.length ? playbackStops : selectedVehicle?.stops ?? [];
     const withCard = annotateStopsWithRefills(base, selectedPlateRefills);
     const withPlaces = annotateStopsWithBases(
@@ -950,8 +954,8 @@ export default function App() {
   const siPrefix = /\d/.test(selectedVehicle?.team?.prefix ?? "") && needsSi(seenDay, { day: planDayKey, now: Date.now() }) ? (selectedVehicle?.team?.prefix ?? "") : "";
   const { si: siDays } = useSiEquipe(siPrefix, planDayKey, planDayKey);
   const { workday, stops: journeyPoints } = useMemo(
-    () => estimateLunch(seenDay, siDays?.ok ? (siDays.dias[planDayKey] ?? null) : null, { day: planDayKey, now: Date.now() }),
-    [planDayKey, seenDay, siDays]
+    () => fillRestaurantLunch(estimateLunch(seenDay, siDays?.ok ? (siDays.dias[planDayKey] ?? null) : null, { day: planDayKey, now: Date.now() }), teamPlaces, { day: planDayKey }),
+    [planDayKey, seenDay, siDays, teamPlaces]
   );
 
   /** Ao vivo, os veículos com EME sem local, cujas paradas de hoje o painel não traz. */
@@ -1586,9 +1590,14 @@ export default function App() {
         moved: vehicleMoved(vehicle),
         route: vehicle.route
       });
-      const dayStops = annotateStopsWithWorkshop(marked.stops, vehicle.workshop, Date.now());
+      const lunched = fillRestaurantLunch(
+        joinRestaurantLunch({ ...marked, stops: annotateStopsWithWorkshop(marked.stops, vehicle.workshop, Date.now()) }, teamPlaces),
+        teamPlaces,
+        { day: dayKey || planDayKey }
+      );
+      const dayStops = lunched.stops;
       const workStops = dayStops.filter((stop) => !stop.workshop && !stop.rest && !stop.meal && !stop.support && !stop.baseName);
-      const firstEvent = office.has(normalizePlate(vehicle.plate)) ? null : firstServiceEvent(dayKey, marked.workday, dayStops, vehicle.silences);
+      const firstEvent = office.has(normalizePlate(vehicle.plate)) ? null : firstServiceEvent(dayKey, lunched.workday, dayStops, vehicle.silences);
       if (firstEvent) firstService.push({ vehicle, events: [firstEvent] });
 
       const fuelStops = workStops.filter((stop) => stop.isFuelStop && stop.durationMinutes > 0);
@@ -1798,7 +1807,8 @@ export default function App() {
     fuelRefills,
     fuelStations,
     rangeAnalytics,
-    selectedDay
+    selectedDay,
+    teamPlaces
   ]);
 
   const dayRankings = useMemo(() => {
