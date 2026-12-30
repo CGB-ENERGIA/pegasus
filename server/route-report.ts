@@ -12,6 +12,9 @@ import { lastKnownBefore, markMorningArrival } from "./morning-arrival";
 import { loadHistoryReport } from "./history";
 import { segmentKm } from "./segment-km";
 import { bedsOf, markBeds, type Bed } from "../src/map/bed-stops";
+import { RULE_HOTELS } from "../src/map/rule-trace";
+import { mergeHotels, type TeamPlace } from "../src/map/team-places";
+import { teamPlaces } from "./team-places";
 import { silentSpans } from "../src/map/silence";
 import { chooseKm } from "../src/map/travel";
 import { ensureMileageDays, makeMileageLookup, plateKey } from "./trackceo";
@@ -421,23 +424,27 @@ function longestStopMinutes(stops: StopPoint[]) {
 }
 
 /** As noites do carro no histórico inteiro: o lugar vale para qualquer dia aberto. */
-const bedsByVehicle = new WeakMap<ParsedVehicle, Bed[]>();
-function vehicleBeds(item: ParsedVehicle): Bed[] {
+const bedsByVehicle = new WeakMap<ParsedVehicle, { places: readonly TeamPlace[]; beds: Bed[] }>();
+function vehicleBeds(item: ParsedVehicle, places: readonly TeamPlace[]): Bed[] {
   const known = bedsByVehicle.get(item);
-  if (known) return known;
+  if (known?.places === places) return known.beds;
   const beds = bedsOf(
     item.segments.flatMap((segment) => {
       const [from, to] = [parseDateTime(segment.startTime), parseDateTime(segment.endTime)];
       return segment.state === "park" && segment.start && Number.isFinite(from) && Number.isFinite(to) ? [{ ...segment.start, from, to }] : [];
-    })
+    }),
+    mergeHotels(RULE_HOTELS, places)
   );
-  bedsByVehicle.set(item, beds);
+  bedsByVehicle.set(item, { places, beds });
   return beds;
 }
 
+const NO_PLACES: readonly TeamPlace[] = [];
+
 export function routeReportToDashboard(
   parsed: ParsedRouteReport,
-  selectedDay: string | null = null
+  selectedDay: string | null = null,
+  places: readonly TeamPlace[] = NO_PLACES
 ): DashboardData {
   const day =
     selectedDay && parsed.availableDays.includes(selectedDay)
@@ -463,7 +470,7 @@ export function routeReportToDashboard(
     const status = last.state === "drive" ? ("moving" as const) : ("stopped" as const);
     const builtStops = buildStops(daySegments, day, 40);
     // Onde o carro estava na noite anterior decide se a parada da manhã é descanso ou trabalho.
-    const stops = markBeds(day ? markMorningArrival(builtStops, day, lastKnownBefore(item.segments, day)) : builtStops, vehicleBeds(item));
+    const stops = markBeds(day ? markMorningArrival(builtStops, day, lastKnownBefore(item.segments, day)) : builtStops, vehicleBeds(item, places));
     const fullRoute = day ? buildRoute(daySegments, day, true) : [];
     const lunch = day ? lunchTrips(fullRoute, day) : [];
     const silences = silentSpans(fullRoute, stops);
@@ -509,6 +516,7 @@ let cached:
       signature: string;
       parsed: ParsedRouteReport;
       byDay: Map<string, DashboardData>;
+      places?: readonly TeamPlace[];
     }
   | null = null;
 
@@ -551,10 +559,16 @@ export async function loadRouteDashboard(selectedDay: string | null = null) {
       ? selectedDay
       : parsed.availableDays[parsed.availableDays.length - 1] ?? "all";
 
+  // Lista de lugares nova: os dias já montados ficaram com os nomes velhos.
+  const places = await teamPlaces();
+  if (cached && cached.places !== places) {
+    cached.byDay.clear();
+    cached.places = places;
+  }
   const hit = cached?.byDay.get(day);
   if (hit) return hit;
 
-  const dashboard = routeReportToDashboard(parsed, selectedDay);
+  const dashboard = routeReportToDashboard(parsed, selectedDay, places);
   // Distância pelo hodômetro da Open API, conferido com o GPS; sem hodômetro, fica o GPS.
   const covered = await applyApiMileage(dashboard, day);
   // Resultado parcial (API fora do ar) não vai para o cache: a próxima chamada tenta de novo.

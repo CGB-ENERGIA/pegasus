@@ -37,6 +37,8 @@ export interface StopPoint {
   hotelName?: string | null;
   /** Parada no lugar onde o carro costuma dormir, fora da base: o nome do hotel ou da cidade. */
   bed?: string;
+  /** Nome do restaurante, no almoço, ou do hotel, no descanso, quando está na lista das equipes. */
+  place?: string;
   /** Fora da jornada (antes de sair de onde dormiu ou depois de chegar para dormir): não é parada de trabalho. */
   rest?: boolean;
   /** Parada feita numa base da empresa (ex.: "Base Santa Inês"). */
@@ -107,6 +109,8 @@ export interface Hotel {
   id: string;
   name: string;
   brand: string | null;
+  /** Da lista das equipes, com o ponto conferido: só vale de perto. */
+  team?: true;
   latitude: number;
   longitude: number;
 }

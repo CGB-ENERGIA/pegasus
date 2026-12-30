@@ -1,6 +1,8 @@
 import type { Hotel, StopPoint } from "../types";
 import { distanceMeters } from "./fuel";
 
+/** Hotel da lista das equipes: o ponto é conferido, não precisa de folga. */
+export const TEAM_HOTEL_M = 120;
 const HOTEL_MATCH_RADIUS_M = 280;
 /** Paradas longas (pernoite) aceitam GPS mais frouxo perto do hotel. */
 const HOTEL_LONG_STAY_RADIUS_M = 700;
@@ -20,7 +22,7 @@ export function nearestHotel(
       hotel.latitude,
       hotel.longitude
     );
-    if (distance > radiusMeters) continue;
+    if (distance > (hotel.team ? Math.min(radiusMeters, TEAM_HOTEL_M) : radiusMeters)) continue;
     if (!best || distance < best.distance) {
       best = { hotel, distance };
     }

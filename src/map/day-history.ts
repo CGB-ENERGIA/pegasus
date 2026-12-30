@@ -145,6 +145,7 @@ export function dayHistory({ entries, workday, idle, now, names, route = [], bri
     if (role === "start" || role === "end") return names.base(stop) ?? names.hotel(stop) ?? whereOf(stop);
     const base = stop.workshop?.base ?? stop.baseName;
     if (base) return base;
+    if (stop.place) return stop.place;
     if (stop.isFuelStop && stop.fuelStationName) return /^posto\b/i.test(stop.fuelStationName) ? stop.fuelStationName : `Posto ${stop.fuelStationName}`;
     if (stop.isHotelStop && stop.hotelName) return stop.hotelName;
     return whereOf(stop);

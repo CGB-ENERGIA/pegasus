@@ -8,6 +8,7 @@ import { stopsTitle, type MomentPoint } from "../map/day-moments";
 import type { Place } from "../map/day-trace";
 import { annotateStopsWithFuel } from "../map/fuel";
 import { annotateStopsWithHotels } from "../map/hotels";
+import { nameStops, type TeamPlace } from "../map/team-places";
 import { ruleTrace, type RawDay } from "../map/rule-trace";
 import { formatWorkdayDuration, markWorkday } from "../map/workday";
 import { annotateStopsWithWorkshop } from "../map/workshop";
@@ -52,7 +53,7 @@ const km = (value: number) => `${value.toLocaleString("pt-BR", { maximumFraction
 type LoadedDay = RawDay & { sleeps?: Place[]; workshop?: WorkshopOrder[] };
 
 /** Carrega os dias escolhidos da mesma equipe e confere, pela regra da Repetição de região, se voltou à base e ao mesmo local. */
-export function useDayCompare(selection: CompareSelection | null, hotels: Hotel[], stations: FuelStation[]) {
+export function useDayCompare(selection: CompareSelection | null, hotels: Hotel[], stations: FuelStation[], places: readonly TeamPlace[]) {
   const [loaded, setLoaded] = useState<{ key: string; days: Array<LoadedDay | null> } | null>(null);
   const key = selection ? `${selection.plate}|${selection.days.join(",")}` : null;
 
@@ -94,7 +95,7 @@ export function useDayCompare(selection: CompareSelection | null, hotels: Hotel[
       if (!raw) continue;
       const annotated = annotateStopsWithBases(annotateStopsWithHotels(annotateStopsWithFuel(raw.stops, stations), hotels), selection.base);
       const { workday, stops } = markWorkday(annotated, { day: raw.day, now: Date.now(), moved: raw.route.length > 1, route: raw.route });
-      traces.push({ day: raw.day, route: raw.route, stops: annotateStopsWithWorkshop(stops, raw.workshop, Date.now()), workday, distanceKm: raw.distanceKm, workshop: raw.workshop });
+      traces.push({ day: raw.day, route: raw.route, stops: nameStops(annotateStopsWithWorkshop(stops, raw.workshop, Date.now()), places), workday, distanceKm: raw.distanceKm, workshop: raw.workshop });
     }
     for (const day of selection.days) if (!traces.some((trace) => trace.day === day) || !traces.find((trace) => trace.day === day)!.route.length) missing.push(day);
     const moved = loaded.days.filter((raw): raw is LoadedDay => raw !== null && raw.route.length > 1);
@@ -105,7 +106,7 @@ export function useDayCompare(selection: CompareSelection | null, hotels: Hotel[
       moved.map((raw) => ruleTrace(raw))
     );
     return { loading: false, traces, missing, days, pairs };
-  }, [selection, loaded, key, hotels, stations]);
+  }, [selection, loaded, key, hotels, stations, places]);
 }
 
 /** O que o mapa desenha: um traçado por dia, com onde acordou, onde dormiu e as paradas de trabalho. */
@@ -121,7 +122,7 @@ export function compareLayers(selectionDays: string[], traces: DayTrace[], days:
       kind: stop.kind === "meal" ? "meal" : "stop",
       label: "",
       at: stop.at,
-      title: stop.kind === "meal" ? "Almoço" : "Parada de serviço",
+      title: stop.kind === "meal" ? (stop.place ? `Almoço · ${stop.place}` : "Almoço") : "Parada de serviço",
       detail: `${shortDay(day)}, ${stop.time} às ${stop.until}, ficou ${hours(stop.minutes)}`
     }));
     if (summary?.wake) points.push({ ...summary.wake, kind: "wake", label: "" });

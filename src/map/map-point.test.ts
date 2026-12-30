@@ -74,3 +74,9 @@ test("parada curta diz que é curta, sem número", () => {
   expect(card(stop("09:10", { durationMinutes: 10, brief: true }))).toMatchObject({ title: "Parada curta", lines: ["23/12 · 09:10 às 09:20", "Ficou 10 min", "A 7 km de Peritoró", "-4.12000, -44.12000"] });
   expect(card(stop("09:10", { durationMinutes: 10, brief: true, isFuelStop: true, fuelStationName: "Ipiranga" })).title).toBe("Posto Ipiranga");
 });
+
+test("almoço e descanso dizem o nome do lugar quando ele é conhecido", () => {
+  const title = (extra: Partial<StopPoint>) => card(stop("12:00", extra)).title;
+  expect(title({ meal: true, place: "Restaurante A" })).toBe("Almoço · Restaurante A");
+  expect(title({ rest: true, place: "Hotel A" })).toBe("Descanso · Hotel A");
+});

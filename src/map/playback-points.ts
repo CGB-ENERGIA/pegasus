@@ -21,6 +21,7 @@ export const resumeFrom = (replaying: boolean, progress: number) => (replaying &
 function placeOf(point: StopPoint, number: number | null) {
   if (point.workshop) return point.workshop.base ? `Oficina · ${point.workshop.base}` : "Oficina";
   if (point.baseName) return point.baseName;
+  if (point.place) return `${point.meal ? "Almoço" : "Descanso"} · ${point.place}`;
   if (point.isFuelStop) return `Posto${point.fuelStationName ? ` · ${point.fuelStationName}` : ""}`;
   if (point.isHotelStop) return `Hotel${point.hotelName ? ` · ${point.hotelName}` : ""}`;
   return number === null ? "Parada" : `Ponto ${number}`;

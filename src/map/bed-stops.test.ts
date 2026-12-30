@@ -44,3 +44,7 @@ test("em Análises ela conta como parada onde dorme, e o cartão de combustível
   expect(annotate({ bed: undefined }).isHotelStop).toBeFalsy();
   expect(annotate({ anchor: true }).isHotelStop).toBeFalsy();
 });
+
+test("o hotel da equipe dá nome ao lugar onde o carro dorme", () => {
+  expect(bedsOf([night(CASA, 10), night(CASA, 11)], [{ id: "x", name: "Hotel A", brand: null, team: true, ...CASA }])[0].label).toBe("Hotel A");
+});

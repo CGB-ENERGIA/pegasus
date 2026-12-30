@@ -1,4 +1,4 @@
-import type { StopPoint } from "../types";
+import type { Hotel, StopPoint } from "../types";
 import { nearestBase } from "./bases";
 import { distanceMeters } from "./fuel";
 import { nearestHotel } from "./hotels";
@@ -48,7 +48,7 @@ function nightsIn({ from, to }: Parked): Array<[night: number, ms: number]> {
 }
 
 /** Os lugares onde o carro dormiu mais de uma noite, fora da base. */
-export function bedsOf(stays: readonly Parked[]): Bed[] {
+export function bedsOf(stays: readonly Parked[], hotels: Hotel[] = RULE_HOTELS): Bed[] {
   const places: Array<{ latitude: number; longitude: number; nights: Map<number, number> }> = [];
   for (const stay of stays) {
     const nights = nightsIn(stay);
@@ -60,7 +60,7 @@ export function bedsOf(stays: readonly Parked[]): Bed[] {
   return places.flatMap(({ latitude, longitude, nights }) => {
     const slept = [...nights.values()].filter((ms) => ms >= SLEPT_MS).length;
     if (slept < LEAST_NIGHTS) return [];
-    const label = nearestHotel(latitude, longitude, RULE_HOTELS, BED_M)?.hotel.name ?? placeName({ latitude, longitude }) ?? "Lugar sem cidade por perto";
+    const label = nearestHotel(latitude, longitude, hotels, BED_M)?.hotel.name ?? placeName({ latitude, longitude }) ?? "Lugar sem cidade por perto";
     return [{ latitude, longitude, nights: slept, label }];
   });
 }
