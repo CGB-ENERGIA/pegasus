@@ -40,6 +40,9 @@ import {
 } from "./map/fuel";
 import {
   annotateStopsWithRefills,
+  fuelingPlace,
+  fuelings,
+  fuelLiters,
   normalizePlate,
   refillInsightsByPlate
 } from "./map/fuel-refills";
@@ -1696,15 +1699,14 @@ export default function App() {
     for (const insight of refillInsightsByPlate(fuelRefills, data.vehicles)) {
       const current = fuelRows.get(insight.vehicleId);
       const plateKey = normalizePlate(insight.plate);
-      const refillEvents: AnalyticsEventRow[] = fuelRefills
-        .filter((refill) => refill.plate === plateKey)
+      const refillEvents: AnalyticsEventRow[] = fuelings(fuelRefills.filter((refill) => refill.plate === plateKey))
         .map((refill) => ({
           day: dayKey,
-          placeName: refill.stationName || "Abastecimento (cartão)",
+          placeName: fuelingPlace(refill),
           arrivedAt: refill.timestamp,
           departedAt: refill.timestamp,
           durationMinutes: 0,
-          liters: refill.liters,
+          liters: refill.liters || refill.arlaLiters,
           kind: "refill" as const
         }));
       if (!current) {
@@ -1720,8 +1722,8 @@ export default function App() {
       });
     }
 
-    const liters = fuelRefills.reduce((sum, refill) => sum + (refill.liters || 0), 0);
-    for (const refill of fuelRefills) perVehicle.add(refill.plate, { liters: refill.liters, spend: refill.totalValue ?? 0, refills: 1 });
+    const liters = fuelRefills.reduce((sum, refill) => sum + fuelLiters(refill), 0);
+    for (const refill of fuelRefills) perVehicle.add(refill.plate, { liters: fuelLiters(refill), spend: refill.totalValue ?? 0, refills: 1 });
     const spend = fuelRefills.reduce((sum, refill) => sum + (refill.totalValue || 0), 0);
     const totalMinutes = movingMinutes + fuelMinutes + hotelMinutes + fieldMinutes;
 

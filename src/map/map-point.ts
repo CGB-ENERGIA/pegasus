@@ -1,4 +1,5 @@
 import type { Coordinate, StopPoint } from "../types";
+import { refillText } from "./fuel-refills";
 import { stopPeriod } from "./history-timeline";
 import { placeName } from "./place-name";
 import { formatWorkdayDuration } from "./workday";
@@ -61,7 +62,8 @@ export function pointCard(stop: StopPoint, route: readonly Coordinate[], options
       const where = [stop.workshop.base ?? stop.workshop.place, stop.workshop.os && `OS ${stop.workshop.os}`].filter(Boolean).join(" · ");
       if (where) lines.push(where);
     }
-    if (stop.isFuelStop && stop.fuelLiters && stop.fuelLiters > 0) lines.push(`Abasteceu ${stop.fuelLiters.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} L`);
+    const refilled = stop.isFuelStop ? refillText(stop) : null;
+    if (refilled) lines.push(refilled);
     if (stop.plan && !stop.meal && !stop.rest) lines.push(`A ${distance(stop.plan.distanceM)} da obra${stop.plan.inside ? "" : " mais próxima"}`);
   }
   const near = place(stop);

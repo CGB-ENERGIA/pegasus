@@ -1,5 +1,6 @@
 import type { Coordinate, StopPoint } from "../types";
 import { distanceMeters } from "./fuel";
+import { refillText } from "./fuel-refills";
 import { stopPeriod, type TimelineItem } from "./history-timeline";
 import { SAME_STOP_M, STOPPED_KMH, type LastSignal, type TimelineEntry } from "./last-signal";
 import { workedMinutes } from "./estimated-lunch";
@@ -119,7 +120,7 @@ function whatOf(stop: StopPoint): string | null {
   if (stop.support) return "Ponto de apoio";
   if (stop.plan) return stop.plan.inside ? `Na programação, a ${distance(stop.plan.distanceM)} da obra` : `Fora da programação, a ${distance(stop.plan.distanceM)} da obra mais próxima`;
   if (stop.baseName) return "Na base";
-  if (stop.isFuelStop) return stop.fuelLiters && stop.fuelLiters > 0 ? `Abasteceu ${stop.fuelLiters.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} L` : "No posto";
+  if (stop.isFuelStop) return refillText(stop) ?? "No posto";
   if (stop.isHotelStop) return "No hotel";
   return null;
 }

@@ -1,5 +1,5 @@
 import { annotateStopsWithFuel } from "./fuel";
-import { annotateStopsWithRefills, normalizePlate } from "./fuel-refills";
+import { annotateStopsWithRefills, fuelingPlace, fuelings, fuelLiters, normalizePlate, type Fueling } from "./fuel-refills";
 import { vehicleMoved } from "./movement";
 import type { FuelRefill, FuelStation, Vehicle } from "../types";
 
@@ -24,6 +24,8 @@ export type AuditRow = {
   stopCount: number;
   timestamp: number;
   liters?: number;
+  /** Fora de `liters`: não é combustível. */
+  arlaLiters?: number;
   days?: number;
   metricLabel: string;
   sortValue: number;
@@ -95,6 +97,24 @@ function emptyRow(vehicle: { id: string; plate: string; name: string }): AuditRo
 
 const MATCH_PAD_MS = 45 * 60_000;
 
+function addFueling(row: AuditRow, fueling: Fueling, day: string, reason: string) {
+  const placeName = `${fuelingPlace(fueling)} · ${reason}`;
+  row.stopCount += 1;
+  row.liters = (row.liters ?? 0) + fueling.liters;
+  row.arlaLiters = (row.arlaLiters ?? 0) + fueling.arlaLiters;
+  row.timestamp = Math.max(row.timestamp, fueling.timestamp);
+  row.placeName = placeName;
+  row.events.push({
+    day,
+    placeName,
+    arrivedAt: fueling.timestamp,
+    departedAt: fueling.timestamp,
+    durationMinutes: 0,
+    liters: fueling.liters || fueling.arlaLiters,
+    kind: "refill"
+  });
+}
+
 function shiftOf(vehicle: Vehicle, day: string): AuditEvent | null {
   const route = [...(vehicle.route ?? [])]
     .filter((point) => Number.isFinite(point.timestamp))
@@ -154,7 +174,7 @@ export function buildFuelAudit(slices: DaySlice[]): FuelAudit {
       const withCard = annotateStopsWithRefills(vehicle.stops ?? [], plateRefills);
       const withFuel = annotateStopsWithFuel(withCard, slice.stations);
       const matchedIds = new Set(
-        withFuel.map((stop) => stop.fuelRefillId).filter((id): id is string => Boolean(id))
+        withFuel.flatMap((stop) => stop.fuelRefillIds ?? [])
       );
       const route = [...(vehicle.route ?? [])].sort((a, b) => a.timestamp - b.timestamp);
       const hasRoute = route.length > 0;
@@ -169,7 +189,7 @@ export function buildFuelAudit(slices: DaySlice[]): FuelAudit {
       gpsByVehicleDay.set(vehicle.id, dayDistances);
 
       for (const refill of plateRefills) {
-        litersByVehicle.set(vehicle.id, (litersByVehicle.get(vehicle.id) ?? 0) + (refill.liters || 0));
+        litersByVehicle.set(vehicle.id, (litersByVehicle.get(vehicle.id) ?? 0) + fuelLiters(refill));
         spendByVehicle.set(vehicle.id, (spendByVehicle.get(vehicle.id) ?? 0) + (refill.totalValue || 0));
         if (refill.odometer && refill.odometer > 0) {
           const readings = odometers.get(vehicle.id) ?? [];
@@ -181,7 +201,10 @@ export function buildFuelAudit(slices: DaySlice[]): FuelAudit {
           });
           odometers.set(vehicle.id, readings);
         }
-        if (matchedIds.has(refill.id)) continue;
+      }
+
+      for (const refill of fuelings(plateRefills)) {
+        if (matchedIds.has(refill.ids[0])) continue;
 
         const reason = !moved
           ? "equipe não trabalhou · sem movimentação no dia"
@@ -193,19 +216,7 @@ export function buildFuelAudit(slices: DaySlice[]): FuelAudit {
               ? `GPS começou às ${clock(routeStart)}`
               : "sem parada no horário";
         const row = unmatched.get(vehicle.id) ?? emptyRow(vehicle);
-        row.stopCount += 1;
-        row.liters = (row.liters ?? 0) + (refill.liters || 0);
-        row.timestamp = Math.max(row.timestamp, refill.timestamp);
-        row.placeName = `${refill.stationName} · ${reason}`;
-        row.events.push({
-          day: slice.day,
-          placeName: `${refill.stationName} · ${reason}`,
-          arrivedAt: refill.timestamp,
-          departedAt: refill.timestamp,
-          durationMinutes: 0,
-          liters: refill.liters,
-          kind: "refill"
-        });
+        addFueling(row, refill, slice.day, reason);
         unmatched.set(vehicle.id, row);
       }
 
@@ -244,25 +255,13 @@ export function buildFuelAudit(slices: DaySlice[]): FuelAudit {
       }
     }
 
-    for (const refill of slice.refills) {
+    for (const refill of fuelings(slice.refills)) {
       if (seenPlates.has(refill.plate)) continue;
       const vehicle = { id: refill.plate, plate: refill.plate, name: refill.plate };
       vehicles.set(vehicle.id, vehicle);
       litersByVehicle.set(vehicle.id, (litersByVehicle.get(vehicle.id) ?? 0) + (refill.liters || 0));
       const row = unmatched.get(vehicle.id) ?? emptyRow(vehicle);
-      row.stopCount += 1;
-      row.liters = (row.liters ?? 0) + (refill.liters || 0);
-      row.timestamp = Math.max(row.timestamp, refill.timestamp);
-      row.placeName = `${refill.stationName} · sem veículo no percurso do dia`;
-      row.events.push({
-        day: slice.day,
-        placeName: `${refill.stationName} · sem veículo no percurso do dia`,
-        arrivedAt: refill.timestamp,
-        departedAt: refill.timestamp,
-        durationMinutes: 0,
-        liters: refill.liters,
-        kind: "refill"
-      });
+      addFueling(row, refill, slice.day, "sem veículo no percurso do dia");
       unmatched.set(vehicle.id, row);
     }
   }
@@ -270,7 +269,7 @@ export function buildFuelAudit(slices: DaySlice[]): FuelAudit {
   const semParada = [...unmatched.values()]
     .map((row) => ({
       ...row,
-      metricLabel: formatLiters(row.liters ?? 0),
+      metricLabel: row.liters ? formatLiters(row.liters) : `${formatLiters(row.arlaLiters ?? 0)} de Arla`,
       sortValue: row.liters ?? 0,
       days: new Set(row.events.map((event) => event.day)).size
     }))

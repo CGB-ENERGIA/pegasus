@@ -30,9 +30,13 @@ export interface StopPoint {
   jumpMeters?: number;
   isFuelStop?: boolean;
   fuelStationName?: string | null;
+  /** Só combustível; o Arla vai à parte. */
   fuelLiters?: number | null;
+  arlaLiters?: number;
   fuelType?: string | null;
   fuelRefillId?: string | null;
+  /** Tudo o que foi passado no cartão nesta parada: diesel e Arla, ou dois tanques. */
+  fuelRefillIds?: string[];
   isHotelStop?: boolean;
   hotelName?: string | null;
   /** Parada no lugar onde o carro costuma dormir, fora da base: o nome do hotel ou da cidade. */
