@@ -7,6 +7,7 @@ import { annotateStopsWithBeds } from "../src/map/bed-stops";
 import type { FuelStation, FuelRefill, StopPoint, Vehicle } from "../src/types";
 import { buildFuelAudit, type FuelAudit } from "../src/map/fuel-audit";
 import { firstServiceEvent, firstServiceRows, type FirstServiceEvent } from "../src/map/first-service";
+import { fillRestaurantLunch, joinRestaurantLunch } from "../src/map/restaurant-lunch";
 import { annotateStopsWithWorkshop } from "../src/map/workshop";
 import { totalsByPlate, type VehicleTotals } from "../src/map/insights";
 import { vehicleMoved } from "../src/map/movement";
@@ -15,6 +16,7 @@ import { fetchFuelStations, peekFuelStations } from "./fuel-stations";
 import { placesRevision } from "./poi-cache";
 import { mapPool } from "./pool";
 import { loadRouteDashboard } from "./route-report";
+import { teamPlaces } from "./team-places";
 import { attachWorkshop, workshopSource } from "./workshop";
 
 export type AnalyticsEvent = {
@@ -229,6 +231,7 @@ function mergeInsight(
 }
 
 const analyticsCache = new Map<string, { builtAt: number; payload: RangeAnalytics }>();
+let cachedPlaces: Awaited<ReturnType<typeof teamPlaces>> | null = null;
 const ANALYTICS_CACHE_MS = 10 * 60_000;
 /** Faltando os postos: quando eles chegam a chave muda; até lá não se refaz a conta inteira a cada pedido. */
 const PENDING_CACHE_MS = 30_000;
@@ -294,7 +297,11 @@ export async function buildRangeAnalytics(
 
   const days = daysBetween(from, to, probe.availableDays);
   const fuelStamp = days.length ? await fuelRefillsStamp(days[0], days[days.length - 1]) : "";
-  const cacheKey = `v15:${days[0] ?? from}:${days[days.length - 1] ?? to}:${days.length}:${fuelStamp}:${placesRevision()}`;
+  // Lista de restaurantes nova: o almoço de cada dia pode ser outro.
+  const places = await teamPlaces();
+  if (cachedPlaces !== places) analyticsCache.clear();
+  cachedPlaces = places;
+  const cacheKey = `v16:${days[0] ?? from}:${days[days.length - 1] ?? to}:${days.length}:${fuelStamp}:${placesRevision()}`;
   const cached = analyticsCache.get(cacheKey);
   if (cached && Date.now() - cached.builtAt < (cached.payload.placesReady ? ANALYTICS_CACHE_MS : PENDING_CACHE_MS)) {
     return cached.payload;
@@ -409,8 +416,10 @@ export async function buildRangeAnalytics(
       const withBases = annotateStopsWithBases(withPlaces, vehicle.team?.base);
       // Tempo na base não é campo.
       const { workday, stops: dayStops } = markWorkday(withBases, { day, now: Date.now(), moved: true, route: vehicle.route });
-      const workStops = dayStops.filter((stop) => !stop.rest && !stop.meal && !stop.support && !stop.baseName);
-      const firstEvent = firstServiceEvent(day, workday, annotateStopsWithWorkshop(dayStops, vehicle.workshop, Date.now()), vehicle.silences);
+      const lunched = fillRestaurantLunch(joinRestaurantLunch({ workday, stops: annotateStopsWithWorkshop(dayStops, vehicle.workshop, Date.now()) }, places), places, { day });
+      const meals = new Set(lunched.stops.filter((stop) => stop.meal).map((stop) => stop.timestamp));
+      const workStops = dayStops.filter((stop) => !stop.rest && !meals.has(stop.timestamp) && !stop.support && !stop.baseName);
+      const firstEvent = firstServiceEvent(day, lunched.workday, lunched.stops, vehicle.silences);
       if (firstEvent) firstService.set(vehicle.id, { vehicle, events: [...(firstService.get(vehicle.id)?.events ?? []), firstEvent] });
       const fuelStops = workStops.filter((stop) => stop.isFuelStop && stop.durationMinutes > 0);
       const hotelStops = workStops.filter((stop) => stop.isHotelStop && stop.durationMinutes > 0);

@@ -192,7 +192,7 @@ export function compareDays(traces: DayTrace[], hotels: Hotel[], sleeps?: readon
   return {
     days: days.map((day, index) => {
       const visits = [pairs[index - 1], pairs[index]].flatMap((item) => (item?.proof ? [{ at: item.proof.baseAt, base: `Base ${item.proof.base.name}` }] : []));
-      return { ...day, moments: dayMoments(proofs[index], [...staysOfDay[index].values()], visits, RULE_HOTELS), stops: dayStops(sorted[index]) };
+      return { ...day, moments: dayMoments(proofs[index], [...staysOfDay[index].values()], visits, RULE_HOTELS, sorted[index].stops), stops: dayStops(sorted[index]) };
     }),
     pairs
   };

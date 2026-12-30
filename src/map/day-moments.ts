@@ -1,4 +1,4 @@
-import type { Coordinate, Hotel } from "../types";
+import type { Coordinate, Hotel, StopPoint } from "../types";
 import type { Visit } from "./base-return";
 import { nearestBase } from "./bases";
 import { isWork, placeAt, type DayTrace, type Place } from "./day-trace";
@@ -125,8 +125,8 @@ export function positionAt({ route, stops }: Pick<DayTrace, "route" | "stops">, 
 const dateOf = (day: string) => `${day.slice(8, 10)}/${day.slice(5, 7)}`;
 const at = (label: string) => (label.startsWith("Base ") ? `na ${label}` : label.startsWith("a ") || label === UNNAMED ? label : `em ${label}`);
 
-/** `visits`: passagens pela base que provam a volta, com o nome dela. */
-export function dayMoments(trace: DayTrace, stays: readonly NamedStay[], visits: ReadonlyArray<{ at: number; base: string }>, hotels: Hotel[]): DayMoment[] {
+/** `visits`: passagens pela base que provam a volta, com o nome dela. `shown`: as paradas como a tela as lista. */
+export function dayMoments(trace: DayTrace, stays: readonly NamedStay[], visits: ReadonlyArray<{ at: number; base: string }>, hotels: Hotel[], shown: readonly StopPoint[] = trace.stops): DayMoment[] {
   const { day, workday, route } = trace;
   if (!route.length) return [];
   const clock = (time: number) => clockOf(day, time);
@@ -143,7 +143,7 @@ export function dayMoments(trace: DayTrace, stays: readonly NamedStay[], visits:
   }));
 
   if (!stays.length) {
-    const work = trace.stops.filter(isWork).sort((a, b) => a.timestamp - b.timestamp);
+    const work = shown.filter(isWork).sort((a, b) => a.timestamp - b.timestamp);
     const last = work[work.length - 1];
     if (last) {
       const minutes = Math.round(work.reduce((sum, stop) => sum + stop.durationMinutes, 0));

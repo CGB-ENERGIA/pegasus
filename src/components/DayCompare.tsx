@@ -11,6 +11,7 @@ import { annotateStopsWithHotels } from "../map/hotels";
 import { nameStops, type TeamPlace } from "../map/team-places";
 import { ruleTrace, type RawDay } from "../map/rule-trace";
 import { estimateLunch, needsSi } from "../map/estimated-lunch";
+import { fillRestaurantLunch, joinRestaurantLunch } from "../map/restaurant-lunch";
 import { formatWorkdayDuration, markWorkday } from "../map/workday";
 import { annotateStopsWithWorkshop } from "../map/workshop";
 import { plateKey } from "../map/checklist";
@@ -96,7 +97,8 @@ export function useDayCompare(selection: CompareSelection | null, hotels: Hotel[
       if (!raw) continue;
       const annotated = annotateStopsWithBases(annotateStopsWithHotels(annotateStopsWithFuel(raw.stops, stations), hotels), selection.base);
       const { workday, stops } = markWorkday(annotated, { day: raw.day, now: Date.now(), moved: raw.route.length > 1, route: raw.route });
-      traces.push({ day: raw.day, route: raw.route, stops: nameStops(annotateStopsWithWorkshop(stops, raw.workshop, Date.now()), places), workday, distanceKm: raw.distanceKm, workshop: raw.workshop });
+      const seenLunch = joinRestaurantLunch({ workday, stops: annotateStopsWithWorkshop(stops, raw.workshop, Date.now()) }, places);
+      traces.push({ day: raw.day, route: raw.route, stops: nameStops(seenLunch.stops, places), workday: seenLunch.workday, distanceKm: raw.distanceKm, workshop: raw.workshop });
     }
     return traces;
   }, [selection, loaded, key, hotels, stations, places]);
@@ -108,7 +110,7 @@ export function useDayCompare(selection: CompareSelection | null, hotels: Hotel[
   return useMemo(() => {
     if (!selection || !loaded || !seen) return { loading: Boolean(selection), traces: [] as DayTrace[], missing: [] as string[], days: [] as ComparedDay[], pairs: [] as PairSummary[] };
     const missing: string[] = [];
-    const traces = seen.map((trace) => estimateLunch(trace, si?.ok ? (si.dias[trace.day] ?? null) : null, { day: trace.day, now: Date.now() }));
+    const traces = seen.map((trace) => fillRestaurantLunch(estimateLunch(trace, si?.ok ? (si.dias[trace.day] ?? null) : null, { day: trace.day, now: Date.now() }), places, { day: trace.day }));
     for (const day of selection.days) if (!traces.some((trace) => trace.day === day) || !traces.find((trace) => trace.day === day)!.route.length) missing.push(day);
     const moved = loaded.days.filter((raw): raw is LoadedDay => raw !== null && raw.route.length > 1);
     const { days, pairs } = compareDays(
@@ -118,7 +120,7 @@ export function useDayCompare(selection: CompareSelection | null, hotels: Hotel[
       moved.map((raw) => ruleTrace(raw))
     );
     return { loading: false, traces, missing, days, pairs };
-  }, [selection, loaded, seen, si, hotels]);
+  }, [selection, loaded, seen, si, hotels, places]);
 }
 
 /** O que o mapa desenha: um traçado por dia, com onde acordou, onde dormiu e as paradas de trabalho. */
