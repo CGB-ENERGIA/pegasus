@@ -62,6 +62,7 @@ import { LayerToggle, Segmented, Switch } from "./components/controls";
 import { useTheme } from "./theme/useTheme";
 import { annotateStopsWithPlan } from "./map/plan-stops";
 import { pollWhileVisible } from "./map/poll";
+import { mergeHotels, nameStops } from "./map/team-places";
 import { activeOrder, annotateStopsWithWorkshop, workshopMinutes, workshopNotice } from "./map/workshop";
 import { syncErrorDetail } from "./map/sync-detail";
 import { summaryPages } from "./map/summary-pages";
@@ -119,6 +120,7 @@ import { TeamsUpload } from "./components/TeamsUpload";
 import { FleetUpload } from "./components/FleetUpload";
 import { TeamTree } from "./components/TeamTree";
 import { ChecklistButton, ChecklistDot, useChecklistDay } from "./components/Checklist";
+import { useTeamPlaces } from "./components/useTeamPlaces";
 import { ChecklistsPage } from "./components/ChecklistsPage";
 import { CareNotices } from "./components/VehicleCare";
 import { PlanVisits } from "./components/PlanVisits";
@@ -366,7 +368,9 @@ export default function App() {
   const { theme, toggle: toggleTheme } = useTheme();
   const [fuelStations, setFuelStations] = useState<FuelStation[]>([]);
   const [showFuelStations, setShowFuelStations] = useState(initialView.showFuelStations);
-  const [hotels, setHotels] = useState<Hotel[]>([]);
+  const [mapHotels, setHotels] = useState<Hotel[]>([]);
+  const teamPlaces = useTeamPlaces();
+  const hotels = useMemo(() => mergeHotels(mapHotels, teamPlaces), [mapHotels, teamPlaces]);
   const [stationsReady, setStationsReady] = useState(false);
   const [hotelsReady, setHotelsReady] = useState(false);
   const [showHotels, setShowHotels] = useState(initialView.showHotels);
@@ -470,7 +474,7 @@ export default function App() {
   // Comparação de dias da mesma equipe.
   const [compareOpen, setCompareOpen] = useState(false);
   const compareHidden = useHiddenDays();
-  const compareData = useDayCompare(compare, hotels, fuelStations);
+  const compareData = useDayCompare(compare, hotels, fuelStations, teamPlaces);
   const compareOptions = useMemo<CompareVehicleOption[]>(() => {
     const seen = new globalThis.Map<string, CompareVehicleOption>();
     for (const vehicle of data.vehicles) {
@@ -918,7 +922,7 @@ export default function App() {
 
   const { workday, stops: journeyPoints } = useMemo(() => {
     const works = planDay?.day === planDayKey ? (planDay.teams.find((team) => team.vehicleId !== null && team.vehicleId === selectedId)?.works ?? null) : null;
-    const numbered = (result: ReturnType<typeof markWorkday>) => ({ ...result, stops: markLastSignal(numberStops(annotateStopsWithWorkshop(annotateStopsWithPlan(result.stops, works), selectedVehicle?.workshop, Date.now())), result.workday) });
+    const numbered = (result: ReturnType<typeof markWorkday>) => ({ ...result, stops: markLastSignal(numberStops(nameStops(annotateStopsWithWorkshop(annotateStopsWithPlan(result.stops, works), selectedVehicle?.workshop, Date.now()), teamPlaces)), result.workday) });
     const base = playbackStops.length ? playbackStops : selectedVehicle?.stops ?? [];
     const withCard = annotateStopsWithRefills(base, selectedPlateRefills);
     const withPlaces = annotateStopsWithBases(
@@ -931,7 +935,7 @@ export default function App() {
       moved: !selectedIdle,
       route: playbackRoute.length >= 2 ? playbackRoute : selectedVehicle?.route ?? []
     }));
-  }, [fuelStations, hotels, planDay, planDayKey, playbackRoute, playbackStops, selectedId, selectedIdle, selectedPlateRefills, selectedVehicle]);
+  }, [fuelStations, hotels, planDay, planDayKey, playbackRoute, playbackStops, selectedId, selectedIdle, selectedPlateRefills, selectedVehicle, teamPlaces]);
 
   /** Ao vivo, os veículos com EME sem local, cujas paradas de hoje o painel não traz. */
   const emeVehicles = useMemo(

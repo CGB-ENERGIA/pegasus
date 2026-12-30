@@ -109,6 +109,11 @@ test("almoço, base, posto e hotel dizem o que são; almoço não conta como par
   expect(day.parked).toEqual({ minutes: 100, count: 4 });
 });
 
+test("o almoço num lugar conhecido leva o nome dele, e não a cidade", () => {
+  const day = build({ entries: [event("stop", point("stop", "12:00", 60, { meal: true, place: "Restaurante A" }), 1)] });
+  expect(places(day.rows)[0]).toMatchObject({ title: "Restaurante A", note: "Ponto 1 · Almoço, fora da jornada" });
+});
+
 test("turno que vem de ontem ou segue amanhã não fala em sair nem chegar", () => {
   const list = [event("start", point("start", "00:00")), leg("00:00", "23:59", 90, true), event("end", point("end", "23:59"))];
   const [start, end] = places(build({ entries: list, workday: { ...workday, carried: true, continues: true } }).rows);

@@ -42,6 +42,7 @@ import { ordersForDay } from "../src/map/workshop";
 import { onVercel, store } from "./storage";
 import { programacaoDaEquipe, tabletKeyConfigured, tabletKeyMatches } from "./tablet";
 import { normalizeKey } from "./keys";
+import { teamPlaces } from "./team-places";
 import { attachTeams, buildTeamsStatus, currentTeams, importTeams, loadTeams } from "./teams";
 import { parseGeofence } from "./geofence";
 import { fetchGeofenceRecords, isApiOwner } from "./trackceo";
@@ -588,6 +589,9 @@ async function route(request: Request): Promise<Response | null> {
       return failure(error, "Não foi possível consultar hotéis.");
     }
   }
+
+  // Hotéis e lugares de alimentação das equipes, para dar nome às paradas.
+  if (pathname === "/api/lugares" && request.method === "GET") return json({ places: await teamPlaces() });
 
   if (pathname === "/api/sync/status") {
     const [trackceo, ticketlog] = await Promise.all([readTrackceoSyncStatus(), readTicketlogSyncStatus()]);

@@ -26,8 +26,8 @@ function kindOf(stop: StopPoint): string {
   if (stop.kind === "start") return "Início";
   if (stop.kind === "end") return stop.lastSignal ? "Último sinal" : "Fim";
   if (stop.workshop && !stop.meal) return "Oficina";
-  if (stop.rest) return "Descanso";
-  if (stop.meal) return "Almoço";
+  if (stop.rest) return stop.place ? `Descanso · ${stop.place}` : "Descanso";
+  if (stop.meal) return stop.place ? `Almoço · ${stop.place}` : "Almoço";
   if (stop.support) return "Ponto de apoio";
   if (stop.baseName) return stop.baseName;
   if (stop.isFuelStop) return named("Posto", stop.fuelStationName);

@@ -23,7 +23,7 @@ const inPlace = (name: string | null) => (name ? ` ${/^a \d/.test(name) ? "" : "
 
 /** Aqui toda parada tem nome, também as que a lista de serviço deixa de fora: posto, hotel, apoio, oficina. */
 export function stopName(stop: StopPoint): string {
-  if (stop.meal) return "Almoço";
+  if (stop.meal) return stop.place ? `Almoço, ${stop.place}` : "Almoço";
   if (stop.workshop) return stop.workshop.base ? `Oficina, ${stop.workshop.base}` : "Oficina";
   if (stop.baseName) return stop.baseName;
   if (stop.isFuelStop) return stop.fuelStationName ? (/^posto\b/i.test(stop.fuelStationName) ? stop.fuelStationName : `Posto ${stop.fuelStationName}`) : "Posto";

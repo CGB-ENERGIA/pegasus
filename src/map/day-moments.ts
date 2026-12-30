@@ -57,6 +57,8 @@ export interface MomentPoint {
 /** Uma parada da jornada: serviço em campo ou o almoço. São os pontos coloridos do mapa. */
 export interface DayStop extends MomentPoint {
   kind: "service" | "meal";
+  /** Onde almoçou, quando o lugar é conhecido. */
+  place?: string;
   until: string;
   minutes: number;
 }
@@ -69,6 +71,7 @@ export function dayStops({ day, stops }: Pick<DayTrace, "day" | "stops">): DaySt
       const [time, until] = [clockOf(day, stop.timestamp), clockOf(day, stop.timestamp + stop.durationMinutes * 60_000)];
       return {
         kind: stop.meal ? "meal" : "service",
+        ...(stop.meal && stop.place ? { place: stop.place } : {}),
         time,
         until,
         minutes: Math.round(stop.durationMinutes),
