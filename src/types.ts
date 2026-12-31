@@ -101,6 +101,8 @@ export interface FuelRefill {
   address: string | null;
   driver: string | null;
   odometer: number | null;
+  /** O carro estava no posto quando o cartão passou, mesmo que por poucos minutos. Ausente não quer dizer que não estava. */
+  atStation?: boolean;
 }
 
 export interface FuelStation {

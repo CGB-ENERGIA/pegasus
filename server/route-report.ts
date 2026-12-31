@@ -50,6 +50,7 @@ const MAX_MAP_STOPS = 12;
 /** Abaixo disso o relatório só diverge no GPS do mesmo lugar. */
 const JUMP_METERS = 3000;
 const ANCHOR_METERS = 80;
+const STANDING_KMH = 5;
 
 function distanceMeters(
   latitudeA: number,
@@ -574,6 +575,38 @@ export async function loadRouteDashboard(selectedDay: string | null = null) {
   // Resultado parcial (API fora do ar) não vai para o cache: a próxima chamada tenta de novo.
   if (covered) cached?.byDay.set(day, dashboard);
   return dashboard;
+}
+
+/** Horário como o histórico escreve: comparar texto evita converter cada trecho da frota. */
+const stampOf = (time: number) => new Date(time - 3 * 3_600_000).toISOString().slice(0, 19).replace("T", " ");
+type Around = (plate: string, at: number, windowMs: number) => Array<{ latitude: number; longitude: number; still: boolean }>;
+const aroundOf = new WeakMap<ParsedRouteReport, Around>();
+
+/** Por onde um carro passou em volta de um horário. A mesma função enquanto o histórico for o mesmo; null sem histórico. */
+export async function carsAround(): Promise<Around | null> {
+  const parsed = await getParsed();
+  if (!parsed) return null;
+  const known = aroundOf.get(parsed);
+  if (known) return known;
+  const byPlate = new Map(parsed.vehicles.map((item) => [plateKey(item.plate), item]));
+  const around: Around = (plate, at, windowMs) => {
+    const [from, to] = [stampOf(at - windowMs), stampOf(at + windowMs)];
+    const found: ReturnType<Around> = [];
+    for (const segment of byPlate.get(plate)?.segments ?? []) {
+      if (segment.startTime > to || segment.endTime < from) continue;
+      const place = segment.end ?? segment.start;
+      if (segment.state === "park") {
+        if (place) found.push({ latitude: place.latitude, longitude: place.longitude, still: true });
+        continue;
+      }
+      for (const [latitude, longitude, seconds, speed] of segment.path ?? []) {
+        if (Math.abs(seconds * 1000 - at) <= windowMs) found.push({ latitude, longitude, still: speed < STANDING_KMH });
+      }
+    }
+    return found;
+  };
+  aroundOf.set(parsed, around);
+  return around;
 }
 
 /** Km medido pelo GPS em cada dia pedido, por placa. */

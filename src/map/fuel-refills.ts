@@ -30,6 +30,8 @@ export interface Fueling {
   /** Só combustível. */
   liters: number;
   arlaLiters: number;
+  /** O carro estava no posto em alguma das passadas do cartão. */
+  atStation?: boolean;
 }
 
 /** Diesel e Arla, ou dois tanques, passam no cartão com poucos minutos de diferença. */
@@ -46,6 +48,7 @@ export function fuelings(refills: readonly FuelRefill[]): Fueling[] {
     own.liters += fuelLiters(refill);
     if (isArla(refill)) own.arlaLiters += refill.liters || 0;
     own.last = refill.timestamp;
+    if (refill.atStation) own.atStation = true;
   }
   return found.map(({ last: _last, station: _station, ...fueling }) => fueling);
 }

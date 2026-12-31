@@ -23,7 +23,7 @@ import {
 } from "./fuel-refills";
 import { syncFuelApi, type FuelSyncResult } from "./fuel-api";
 import { fetchFuelStations } from "./fuel-stations";
-import { loadAvailableDays, pendingHistoryDays, speedingAlertsForDay, SPEED_LIMIT_KMH } from "./history";
+import { brtDay, loadAvailableDays, pendingHistoryDays, speedingAlertsForDay, SPEED_LIMIT_KMH } from "./history";
 import { fetchEquipeDias, fetchPontoPessoas } from "./gerenciador";
 import { pontoDaEquipe, siDaEquipe } from "./ponto-equipe";
 import { checklistPeriod } from "./checklist-period";
@@ -50,6 +50,7 @@ import { fillGerencia, fleetStatus, importFleet, withFleet } from "./fleet";
 import { withAliases } from "./name-aliases";
 import { lastKnownBefore, markMorningArrival } from "./morning-arrival";
 import { checklistSource } from "./checklists";
+import { locateRefills } from "./refuel-places";
 import { repetitionRanking, vehicleSleeps } from "./repetition";
 import { alertsWithPlan } from "./stop-alerts";
 import { careSource, withPreventiveAlerts } from "./fleet-care";
@@ -515,7 +516,10 @@ async function route(request: Request): Promise<Response | null> {
         ? await getFuelRefillsForPlateDay(plate, day)
         : from && to
           ? await getFuelRefillsForRange(from, to)
-          : await getFuelRefillsForDay(day);
+          : // O histórico só tem dia fechado, e o dia de hoje não espera por ele.
+            day && day < brtDay(0)
+            ? await locateRefills(await getFuelRefillsForDay(day))
+            : await getFuelRefillsForDay(day);
       const stats = await fuelRefillStats();
       return json({
         refills,

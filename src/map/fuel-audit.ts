@@ -1,7 +1,7 @@
 import { annotateStopsWithFuel } from "./fuel";
 import { annotateStopsWithRefills, fuelingPlace, fuelings, fuelLiters, normalizePlate, type Fueling } from "./fuel-refills";
 import { vehicleMoved } from "./movement";
-import type { FuelRefill, FuelStation, Vehicle } from "../types";
+import type { FuelRefill, FuelStation, StopPoint, Vehicle } from "../types";
 
 export type AuditEvent = {
   day: string;
@@ -51,7 +51,16 @@ type DaySlice = {
   vehicles: Vehicle[];
   refills: FuelRefill[];
   stations: FuelStation[];
+  /** Por veículo, os horários das paradas que já têm explicação: não são idas ao posto. */
+  explained?: ReadonlyMap<string, ReadonlySet<number>>;
 };
+
+/**
+ * Base, almoço, descanso, apoio, oficina e onde o carro dorme: havendo um posto ao lado, a parada não é uma ida a ele.
+ * Rode com as paradas já marcadas pela jornada.
+ */
+export const explainedStops = (stops: readonly StopPoint[]): Set<number> =>
+  new Set(stops.filter((stop) => stop.baseName || stop.meal || stop.rest || stop.support || stop.workshop || stop.bed || stop.isHotelStop).map((stop) => stop.timestamp));
 
 // Criar um formatador custa muito mais que usar, e a conta de um mês passa por aqui dezenas de milhares de vezes.
 const CLOCK = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
@@ -195,6 +204,8 @@ export function buildFuelAudit(slices: DaySlice[]): FuelAudit {
 
       for (const refill of fuelings(plateRefills)) {
         if (matchedIds.has(refill.ids[0])) continue;
+        // Abasteceu rápido demais para virar parada, mas estava lá.
+        if (refill.atStation) continue;
 
         const reason = !moved
           ? "equipe não trabalhou · sem movimentação no dia"
@@ -212,7 +223,7 @@ export function buildFuelAudit(slices: DaySlice[]): FuelAudit {
 
       for (const stop of withFuel) {
         if (!moved || !covered) continue;
-        if (!stop.isFuelStop || stop.fuelRefillId || stop.durationMinutes <= 0) continue;
+        if (!stop.isFuelStop || stop.fuelRefillId || stop.durationMinutes <= 0 || slice.explained?.get(vehicle.id)?.has(stop.timestamp)) continue;
         const row = stationOnly.get(vehicle.id) ?? emptyRow(vehicle);
         row.stopCount += 1;
         row.totalMinutes += stop.durationMinutes;
