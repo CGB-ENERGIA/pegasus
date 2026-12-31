@@ -75,12 +75,12 @@ export const ANALYSIS_VIEWS = [
   },
   {
     id: "semParada", label: "Cartão sem parada", group: "combustivel", needsStops: true,
-    how: "Abastecimentos no cartão sem parada do carro no horário, do maior volume para o menor.", empty: "Todo abastecimento tem parada no GPS",
+    how: "Abastecimentos no cartão sem o carro no posto naquele horário, do maior volume para o menor.", empty: "Todo abastecimento tem parada no GPS",
     headline: ({ audit }) => formatNumber(audit.unmatchedCount), rows: (i) => i.audit.semParada
   },
   {
     id: "postoSemCartao", label: "Posto sem cartão", group: "combustivel", needsStops: true,
-    how: "Paradas em posto sem uso do cartão no mesmo horário, da mais longa para a menor.", empty: "Toda parada em posto tem cartão",
+    how: "Paradas em posto sem uso do cartão, fora da base, do almoço e do descanso, da mais longa para a menor.", empty: "Toda parada em posto tem cartão",
     headline: ({ audit }) => formatNumber(audit.stationOnlyCount), rows: (i) => i.audit.postoSemCartao
   },
   {

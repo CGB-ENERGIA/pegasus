@@ -5,7 +5,7 @@ import { annotateStopsWithRefills, fuelingPlace, fuelings, fuelLiters, refillIns
 import { annotateStopsWithFuel } from "../src/map/fuel";
 import { annotateStopsWithBeds } from "../src/map/bed-stops";
 import type { FuelStation, FuelRefill, StopPoint, Vehicle } from "../src/types";
-import { buildFuelAudit, type FuelAudit } from "../src/map/fuel-audit";
+import { buildFuelAudit, explainedStops, type FuelAudit } from "../src/map/fuel-audit";
 import { firstServiceEvent, firstServiceRows, type FirstServiceEvent } from "../src/map/first-service";
 import { fillRestaurantLunch, joinRestaurantLunch } from "../src/map/restaurant-lunch";
 import { annotateStopsWithWorkshop } from "../src/map/workshop";
@@ -16,6 +16,7 @@ import { fetchFuelStations, peekFuelStations } from "./fuel-stations";
 import { placesRevision } from "./poi-cache";
 import { mapPool } from "./pool";
 import { loadRouteDashboard } from "./route-report";
+import { locateRefills } from "./refuel-places";
 import { teamPlaces } from "./team-places";
 import { attachWorkshop, workshopSource } from "./workshop";
 
@@ -301,7 +302,7 @@ export async function buildRangeAnalytics(
   const places = await teamPlaces();
   if (cachedPlaces !== places) analyticsCache.clear();
   cachedPlaces = places;
-  const cacheKey = `v16:${days[0] ?? from}:${days[days.length - 1] ?? to}:${days.length}:${fuelStamp}:${placesRevision()}`;
+  const cacheKey = `v17:${days[0] ?? from}:${days[days.length - 1] ?? to}:${days.length}:${fuelStamp}:${placesRevision()}`;
   const cached = analyticsCache.get(cacheKey);
   if (cached && Date.now() - cached.builtAt < (cached.payload.placesReady ? ANALYTICS_CACHE_MS : PENDING_CACHE_MS)) {
     return cached.payload;
@@ -331,7 +332,7 @@ export async function buildRangeAnalytics(
     }
   }
 
-  const rangeRefills = await getFuelRefillsForRange(days[0], days[days.length - 1]);
+  const rangeRefills = await locateRefills(await getFuelRefillsForRange(days[0], days[days.length - 1]));
   const refillsByDay = new Map<string, FuelRefill[]>();
   for (const refill of rangeRefills) {
     const list = refillsByDay.get(refill.day) ?? [];
@@ -368,6 +369,7 @@ export async function buildRangeAnalytics(
     vehicles: Vehicle[];
     refills: FuelRefill[];
     stations: FuelStation[];
+    explained: Map<string, Set<number>>;
   }> = [];
 
   for (const { day, dashboard } of dashboards) {
@@ -380,14 +382,8 @@ export async function buildRangeAnalytics(
     }
 
     const dayRefills = refillsByDay.get(day) ?? [];
-    if (dashboard) {
-      auditSlices.push({
-        day,
-        vehicles: dashboard.vehicles,
-        refills: dayRefills,
-        stations: fuelStations
-      });
-    }
+    const explained = new Map<string, Set<number>>();
+    auditSlices.push({ day, vehicles: dashboard.vehicles, refills: dayRefills, stations: fuelStations, explained });
     const refillsByPlate = new Map<string, FuelRefill[]>();
     for (const refill of dayRefills) {
       const list = refillsByPlate.get(refill.plate) ?? [];
@@ -417,6 +413,7 @@ export async function buildRangeAnalytics(
       // Tempo na base não é campo.
       const { workday, stops: dayStops } = markWorkday(withBases, { day, now: Date.now(), moved: true, route: vehicle.route });
       const lunched = fillRestaurantLunch(joinRestaurantLunch({ workday, stops: annotateStopsWithWorkshop(dayStops, vehicle.workshop, Date.now()) }, places), places, { day });
+      explained.set(vehicle.id, explainedStops(lunched.stops));
       const meals = new Set(lunched.stops.filter((stop) => stop.meal).map((stop) => stop.timestamp));
       const workStops = dayStops.filter((stop) => !stop.rest && !meals.has(stop.timestamp) && !stop.support && !stop.baseName);
       const firstEvent = firstServiceEvent(day, lunched.workday, lunched.stops, vehicle.silences);

@@ -46,7 +46,7 @@ import {
   normalizePlate,
   refillInsightsByPlate
 } from "./map/fuel-refills";
-import { buildFuelAudit } from "./map/fuel-audit";
+import { buildFuelAudit, explainedStops } from "./map/fuel-audit";
 import { SEEN_KEY, attentionCount, buildInbox, fieldOnly, readSeen, readWholeFleet, writeWholeFleet, type SeenAlert } from "./map/alert-inbox";
 import type { AnalysisViewId } from "./map/analysis-views";
 import { firstServiceEvent, firstServiceRows, type FirstServiceEvent } from "./map/first-service";
@@ -1576,6 +1576,7 @@ export default function App() {
     let distanceKm = 0;
     const perVehicle = totalsByPlate();
     const firstService: Array<{ vehicle: Vehicle; events: FirstServiceEvent[] }> = [];
+    const explained = new globalThis.Map<string, Set<number>>();
 
     for (const vehicle of data.vehicles) {
       const baseStops = vehicle.stops ?? [];
@@ -1596,6 +1597,7 @@ export default function App() {
         { day: dayKey || planDayKey }
       );
       const dayStops = lunched.stops;
+      explained.set(vehicle.id, explainedStops(dayStops));
       const workStops = dayStops.filter((stop) => !stop.workshop && !stop.rest && !stop.meal && !stop.support && !stop.baseName);
       const firstEvent = office.has(normalizePlate(vehicle.plate)) ? null : firstServiceEvent(dayKey, lunched.workday, dayStops, vehicle.silences);
       if (firstEvent) firstService.push({ vehicle, events: [firstEvent] });
@@ -1775,7 +1777,7 @@ export default function App() {
         withEvents([...fuelRows.values()]),
         withEvents(hotelRows)
       ),
-      audit: buildFuelAudit([{ day: dayKey, vehicles: data.vehicles, refills: fuelRefills, stations: fuelStations }]),
+      audit: buildFuelAudit([{ day: dayKey, vehicles: data.vehicles, refills: fuelRefills, stations: fuelStations, explained }]),
       perVehicle: perVehicle.list(),
       totals: {
         movingMinutes,
